@@ -1,0 +1,139 @@
+name: VISPL HRMS CD (Azure App Service)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_env:
+        description: 'Target Azure environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - staging
+          - prod
+      resource_group:
+        description: 'Azure Resource Group'
+        required: true
+        default: 'rg-kapson-platform-dev'
+        type: string
+      webapp_name:
+        description: 'Azure Web App Name'
+        required: true
+        default: 'app-kapson-hrms-dev-um4u7q'
+        type: string
+
+concurrency:
+  group: hrms-cd-${{ inputs.target_env }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  verify-and-package:
+    name: Build, Test & Package Linux Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore, Build & Test
+        run: |
+          dotnet restore kapson/Vispl.HRManagement.Host/Vispl.HRManagement.Host.csproj
+          dotnet restore kapson/Vispl.HRManagement.Tests/Vispl.HRManagement.Tests.csproj
+          dotnet build kapson/Vispl.HRManagement.Host/Vispl.HRManagement.Host.csproj -c Release --no-restore --nologo
+          dotnet build kapson/Vispl.HRManagement.Tests/Vispl.HRManagement.Tests.csproj -c Release --no-restore --nologo
+          dotnet test kapson/Vispl.HRManagement.Tests/Vispl.HRManagement.Tests.csproj -c Release --no-build --nologo --verbosity minimal --filter "Category!=Smoke"
+
+      - name: Publish & assert POSIX ZIP root
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish kapson/Vispl.HRManagement.Host/Vispl.HRManagement.Host.csproj \
+            -c Release -r linux-x64 --self-contained false \
+            -o ./artifacts/publish --nologo
+          (cd ./artifacts/publish && zip -qr ../hrms-host.zip .)
+          unzip -Z1 ./artifacts/hrms-host.zip | grep -qx "Vispl.HRManagement.Host.dll"
+
+      - name: Upload verified package
+        uses: actions/upload-artifact@v4
+        with:
+          name: hrms-cd-package
+          path: ./artifacts/hrms-host.zip
+          retention-days: 3
+
+  deploy-azure:
+    name: Deploy to Azure App Service (${{ inputs.target_env }})
+    needs: verify-and-package
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target_env }}
+
+    steps:
+      - name: Download verified package
+        uses: actions/download-artifact@v4
+        with:
+          name: hrms-cd-package
+          path: ./pkg
+
+      - name: Azure Login (OIDC Federated Identity)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy ZIP package & restart Linux App Service
+        shell: bash
+        run: |
+          set -euo pipefail
+          az webapp deploy \
+            --resource-group "${{ inputs.resource_group }}" \
+            --name "${{ inputs.webapp_name }}" \
+            --src-path ./pkg/hrms-host.zip \
+            --type zip \
+            --clean true \
+            --restart true
+          az webapp restart \
+            --resource-group "${{ inputs.resource_group }}" \
+            --name "${{ inputs.webapp_name }}"
+
+      - name: Live HTTPS Smoke, Auth Guard & Correlation ID Verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_URL="https://${{ inputs.webapp_name }}.azurewebsites.net"
+          CID="ci-hrms-cd-${{ github.run_id }}"
+
+          READY=0
+          for i in $(seq 1 36); do
+            HTTP_CODE=$(curl -sS -o /tmp/hrms-health.json -D /tmp/hrms-health.hdr -w "%{http_code}" \
+              -H "X-Correlation-ID: ${CID}" "${BASE_URL}/identity/health" || true)
+            if [ "${HTTP_CODE}" = "200" ]; then
+              READY=1
+              break
+            fi
+            echo "Attempt ${i}/36: /identity/health returned HTTP ${HTTP_CODE}, retrying in 5s..."
+            sleep 5
+          done
+
+          if [ "${READY}" -ne 1 ]; then
+            echo "::error::HRMS /identity/health did not return 200 OK after deployment."
+            exit 1
+          fi
+
+          grep -iq "^x-correlation-id: *${CID}" /tmp/hrms-health.hdr
+          curl -fsSL "${BASE_URL}/api/public/v1/openings?tenant=kapson" > /dev/null
+          UNAUTH_CODE=$(curl -sS -o /dev/null -w "%{http_code}" "${BASE_URL}/api/internal/v1/kapmanage/accounting/outbox?tenant=kapson")
+          if [ "${UNAUTH_CODE}" != "401" ]; then
+            echo "::error::Expected HTTP 401 for anonymous /api/internal/v1/kapmanage/accounting/outbox, got ${UNAUTH_CODE}."
+            exit 1
+          fi
+          echo "Post-deploy HTTPS smoke checks PASSED for ${BASE_URL} (X-Correlation-ID: ${CID})."

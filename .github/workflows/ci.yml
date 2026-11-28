@@ -1,0 +1,93 @@
+name: VISPL HRMS CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+      - 'release/**'
+      - 'backup/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: hrms-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-package:
+    name: Build, Test, Standalone Guardrails & Linux Package (.NET 9)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Verify Standalone VISPL HRMS default safety
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f kapson/Vispl.HRManagement.Host/appsettings.json ]; then
+            jq -e '(.EnterpriseSso == null) or (.EnterpriseSso.Enabled == false and .EnterpriseSso.Mode == "Standalone")' \
+              kapson/Vispl.HRManagement.Host/appsettings.json > /dev/null
+            echo "Standalone VISPL HRMS default safety guardrail passed."
+          fi
+
+      - name: Restore Host & Test projects
+        run: |
+          dotnet restore kapson/Vispl.HRManagement.Host/Vispl.HRManagement.Host.csproj
+          dotnet restore kapson/Vispl.HRManagement.Tests/Vispl.HRManagement.Tests.csproj
+
+      - name: Build Host & Test projects (Release)
+        run: |
+          dotnet build kapson/Vispl.HRManagement.Host/Vispl.HRManagement.Host.csproj -c Release --no-restore --nologo
+          dotnet build kapson/Vispl.HRManagement.Tests/Vispl.HRManagement.Tests.csproj -c Release --no-restore --nologo
+
+      - name: Run unit test suite (non-smoke)
+        run: >
+          dotnet test kapson/Vispl.HRManagement.Tests/Vispl.HRManagement.Tests.csproj
+          -c Release --no-build --nologo --verbosity normal
+          --filter "Category!=Smoke"
+          --logger "trx;LogFileName=hrms-tests.trx"
+          --results-directory ./artifacts/test-results
+
+      - name: Publish Linux deployment artifact and validate ZIP root
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish kapson/Vispl.HRManagement.Host/Vispl.HRManagement.Host.csproj \
+            -c Release -r linux-x64 --self-contained false \
+            -o ./artifacts/publish --nologo
+          (cd ./artifacts/publish && zip -qr ../hrms-host.zip .)
+          if ! unzip -Z1 ./artifacts/hrms-host.zip | grep -qx "Vispl.HRManagement.Host.dll"; then
+            echo "::error::Vispl.HRManagement.Host.dll is missing from ZIP root!"
+            exit 1
+          fi
+          echo "Verified Vispl.HRManagement.Host.dll at ZIP root."
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hrms-test-results
+          path: ./artifacts/test-results/*.trx
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload verified Linux deployment package
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hrms-host-linux-x64
+          path: ./artifacts/hrms-host.zip
+          retention-days: 7
