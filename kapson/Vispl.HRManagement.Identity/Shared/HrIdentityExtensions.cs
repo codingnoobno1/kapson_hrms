@@ -76,6 +76,7 @@ public static class HrIdentityExtensions
         services.AddSingleton<IEnterpriseSsoTokenValidator, EnterpriseSsoTokenValidator>();
         services.AddScoped<IEnterpriseSsoProvisioner, EnterpriseSsoProvisioner>();
         services.AddHttpClient<IEnterpriseLifecyclePublisher, EnterpriseLifecycleHttpPublisher>();
+        services.AddHttpClient<IAccountingJournalTransport, EnterpriseAccountingHttpTransport>();
         services.AddCascadingAuthenticationState();
 
         var ssoOptions = configuration.GetSection(EnterpriseSsoOptions.SectionName).Get<EnterpriseSsoOptions>()

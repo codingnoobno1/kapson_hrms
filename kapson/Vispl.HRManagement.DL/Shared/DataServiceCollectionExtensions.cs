@@ -26,6 +26,10 @@ public static class DataServiceCollectionExtensions
             options.UseSqlServer(connectionString, sql =>
                 sql.EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null)));
 
+        services.AddDbContext<AccountingOutboxDbContext>(options =>
+            options.UseSqlServer(connectionString, sql =>
+                sql.EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null)));
+
         services.AddScoped<ICareerSiteRepository, CareerSiteRepository>();
         services.AddScoped<IMailSettingsRepository, MailSettingsRepository>();
         services.AddScoped<IEmployeeAppSettingsRepository, EmployeeAppSettingsRepository>();
@@ -53,6 +57,8 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<IEmployeeWorkspaceRepository, EmployeeWorkspaceRepository>();
         services.AddScoped<IKapmanageSummaryRepository, KapmanageSummaryRepository>();
         services.AddScoped<IHrmsMasterSyncRepository, HrmsMasterSyncRepository>();
+        services.AddScoped<IAccountingOutboxRepository, AccountingOutboxRepository>();
+        services.AddScoped<AccountingOutboxSchemaInitializer>();
         services.AddScoped<HrManagementDatabaseInitializer>();
         return services;
     }

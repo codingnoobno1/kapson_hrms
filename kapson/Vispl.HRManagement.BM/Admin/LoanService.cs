@@ -21,7 +21,8 @@ namespace Vispl.HRManagement.BM.Admin;
 public sealed class LoanService(
     ILoanRepository loans,
     IEmployeeRepository employees,
-    IMasterOptionRepository masters) : ILoanService
+    IMasterOptionRepository masters,
+    IAccountingOutboxService? accountingOutbox = null) : ILoanService
 {
     private const string ViewPermission = "PAYROLL.LOAN.VIEW";
     private const string ManagePermission = "PAYROLL.LOAN.MANAGE";
@@ -304,6 +305,30 @@ public sealed class LoanService(
         loan.UpdatedUtc = now;
 
         await loans.UpdateLoanAsync(loan, cancellationToken);
+
+        if (request.Approve && accountingOutbox is not null && loan.Principal > 0m)
+        {
+            var employee = await employees.GetAsync(caller.TenantKey, loan.EmployeeId, cancellationToken);
+            if (employee is not null)
+            {
+                var envelope = PayrollJournalBuilder.BuildLoanDisbursement(
+                    caller.TenantKey,
+                    employee.CompanyCode ?? "KAPSON-RETAIL",
+                    loan.VoucherNo,
+                    loan.Type,
+                    employee.EmployeeNumber,
+                    employee.LocationCode,
+                    employee.DepartmentCode,
+                    employee.CostCentre,
+                    loan.Principal,
+                    loan.DisbursedOn ?? DateOnly.FromDateTime(DateTime.Today),
+                    caller.UserId,
+                    now);
+
+                await accountingOutbox.EnqueueEnvelopeAsync(envelope, cancellationToken);
+            }
+        }
+
         return (await LoadAsync(caller.TenantKey, cancellationToken)).ToItem(loan);
     }
 
@@ -327,7 +352,8 @@ public sealed class LoanService(
                 "REPAYMENT_INVALID", $"Enter an amount between ₹1 and the outstanding {Rupees(outstanding)}.");
         }
 
-        await loans.AddRepaymentAsync(new LoanRepaymentRecord
+        var recordedUtc = DateTimeOffset.UtcNow;
+        var added = await loans.AddRepaymentAsync(new LoanRepaymentRecord
         {
             TenantKey = caller.TenantKey,
             LoanId = loan.Id,
@@ -338,8 +364,32 @@ public sealed class LoanService(
             RecordedOn = request.RecordedOn,
             Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
             RecordedBy = caller.UserId,
-            CreatedUtc = DateTimeOffset.UtcNow
+            CreatedUtc = recordedUtc
         }, cancellationToken);
+
+        if (added && accountingOutbox is not null)
+        {
+            var employee = await employees.GetAsync(caller.TenantKey, loan.EmployeeId, cancellationToken);
+            if (employee is not null)
+            {
+                var envelope = PayrollJournalBuilder.BuildLoanManualRepayment(
+                    caller.TenantKey,
+                    employee.CompanyCode ?? "KAPSON-RETAIL",
+                    loan.VoucherNo,
+                    $"{request.RecordedOn:yyyyMMdd}-{recordedUtc:HHmmssfff}",
+                    loan.Type,
+                    employee.EmployeeNumber,
+                    employee.LocationCode,
+                    employee.DepartmentCode,
+                    employee.CostCentre,
+                    amount,
+                    request.RecordedOn,
+                    caller.UserId,
+                    recordedUtc);
+
+                await accountingOutbox.EnqueueEnvelopeAsync(envelope, cancellationToken);
+            }
+        }
 
         await CloseIfSettledAsync(loan, cancellationToken);
         return (await LoadAsync(caller.TenantKey, cancellationToken)).ToItem(loan);

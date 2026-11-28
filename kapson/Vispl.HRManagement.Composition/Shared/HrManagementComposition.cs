@@ -68,6 +68,9 @@ public static class HrManagementComposition
             application.Configuration.GetValue("Database:SeedOnEmpty", true),
             cancellationToken);
 
+        var outboxInitializer = scope.ServiceProvider.GetRequiredService<DL.Admin.AccountingOutboxSchemaInitializer>();
+        await outboxInitializer.EnsureSchemaAsync(cancellationToken);
+
         var identityInitializer = scope.ServiceProvider.GetRequiredService<AdminIdentityInitializer>();
         await identityInitializer.InitializeAsync(cancellationToken);
 

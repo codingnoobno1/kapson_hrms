@@ -26,6 +26,8 @@ public static class ImplementedEndpoints
         ("POST", "api/internal/v1/kapmanage/masters/sync"),
         ("POST", "api/internal/v1/kapmanage/tenant-policy/sync"),
         ("GET",  "api/internal/v1/kapmanage/masters/locations"),
+        ("GET",  "api/internal/v1/kapmanage/accounting/outbox"),
+        ("POST", "api/internal/v1/kapmanage/accounting/dispatch"),
 
         // Candidate-owned routes, authorised by the candidate_id claim.
         ("GET",  "api/candidate/v1/me"),
@@ -204,6 +206,7 @@ public static class ImplementedEndpoints
         typeof(BM.ITF.Admin.IThemeTemplateService),
         typeof(BM.ITF.Admin.IMediaLibraryService),
         typeof(BM.ITF.Admin.IHrmsMasterSyncService),
+        typeof(BM.ITF.Admin.IAccountingOutboxService),
         typeof(BM.ITF.Mobile.IMobileSessionService),
         typeof(BM.ITF.Mobile.IMobileEmployeeService),
         typeof(BM.ITF.Employee.IEmployeeProvisioning),

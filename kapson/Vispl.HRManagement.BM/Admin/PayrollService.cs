@@ -31,7 +31,8 @@ public sealed class PayrollService(
     IBankAccountService bankAccounts,
     ITenantService tenants,
     ILoanService loans,
-    ITF.Shared.IExcelExporter excel) : IPayrollService
+    ITF.Shared.IExcelExporter excel,
+    IAccountingOutboxService? accountingOutbox = null) : IPayrollService
 {
     private const string ViewPermission = "PAYROLL.VIEW";
     private const string ManagePermission = "PAYROLL.MANAGE";
@@ -205,7 +206,8 @@ public sealed class PayrollService(
                 "PAYROLL_PENDING", $"{pending} employee(s) are still pending for {MonthLabel(scope)}. Generate them before approving — approval locks the month.");
         }
 
-        await payroll.ApproveRunAsync(caller.TenantKey, run.Id, caller.UserId, DateTimeOffset.UtcNow, cancellationToken);
+        var approvedUtc = DateTimeOffset.UtcNow;
+        await payroll.ApproveRunAsync(caller.TenantKey, run.Id, caller.UserId, approvedUtc, cancellationToken);
 
         // Approval is when a month's loan deductions become real: record each as a repayment.
         // Idempotent per loan per month, so a retried approval cannot recover twice.
@@ -218,6 +220,42 @@ public sealed class PayrollService(
         {
             await loans.RecordPayrollRecoveriesAsync(
                 caller.TenantKey, run.Id, scope.Year, scope.Month, loanRecoveries, caller.UserId, cancellationToken);
+        }
+
+        if (accountingOutbox is not null)
+        {
+            var accrualInputs = context.Calculations
+                .Where(item => item.Line is not null && item.Line.Gross > 0m)
+                .Select(item => new PayrollAccrualInputLine(
+                    EmployeeNumber: item.Employee.EmployeeNumber,
+                    CompanyCode: item.Employee.CompanyCode ?? "KAPSON-RETAIL",
+                    LocationCode: item.Employee.LocationCode,
+                    DepartmentCode: item.Line!.DepartmentCode,
+                    CostCentreCode: item.Employee.CostCentre ?? $"CC-{item.Employee.LocationCode}",
+                    Basic: item.Line.Basic,
+                    Hra: item.Line.Hra,
+                    Gross: item.Line.Gross,
+                    Pf: item.Line.Pf,
+                    Esi: item.Line.Esi,
+                    Tds: item.Line.Tds,
+                    Deductions: item.Line.Deductions,
+                    NetPayable: item.Line.NetPayable,
+                    LoanRecoveries: LoanRecoveryDetailsIn(item.Line.BreakdownJson).ToList()))
+                .ToList();
+
+            if (accrualInputs.Count > 0)
+            {
+                var envelope = PayrollJournalBuilder.BuildPayrollAccrual(
+                    caller.TenantKey,
+                    run.Id,
+                    scope.Year,
+                    scope.Month,
+                    caller.UserId,
+                    approvedUtc,
+                    accrualInputs);
+
+                await accountingOutbox.EnqueueEnvelopeAsync(envelope, cancellationToken);
+            }
         }
     }
 
@@ -273,10 +311,29 @@ public sealed class PayrollService(
             throw new MobileValidationException("NOTHING_TO_TRANSFER", "None of the selected salaries are waiting for transfer.");
         }
 
+        var totalTransferred = changed.Sum(line => line.NetPayable);
+        if (accountingOutbox is not null && totalTransferred > 0m)
+        {
+            var envelope = PayrollJournalBuilder.BuildPayrollDisbursement(
+                caller.TenantKey,
+                "KAPSON-RETAIL",
+                reference,
+                request.TransferDate,
+                request.TransferMode,
+                account.Id,
+                account.AccountLabel,
+                totalTransferred,
+                changed.Count,
+                caller.UserId,
+                now);
+
+            await accountingOutbox.EnqueueEnvelopeAsync(envelope, cancellationToken);
+        }
+
         return new BankTransferResultDto(
             changed[0].TransferBatchId?.ToString() ?? string.Empty,
             reference,
-            changed.Sum(line => line.NetPayable),
+            totalTransferred,
             changed.Count);
     }
 
@@ -691,6 +748,33 @@ public sealed class PayrollService(
                 long.TryParse(line.Code[LoanRecoveryPrefix.Length..], out var loanId))
             {
                 yield return (loanId, line.Amount);
+            }
+        }
+    }
+
+    private static IEnumerable<PayrollAccrualLoanRecovery> LoanRecoveryDetailsIn(string breakdownJson)
+    {
+        SalaryBreakdownDto? breakdown;
+        try
+        {
+            breakdown = JsonSerializer.Deserialize<SalaryBreakdownDto>(breakdownJson, Json);
+        }
+        catch (JsonException)
+        {
+            yield break;
+        }
+
+        foreach (var line in breakdown?.Deductions ?? [])
+        {
+            if (line.Amount > 0 && line.Code.StartsWith(LoanRecoveryPrefix, StringComparison.Ordinal))
+            {
+                var loanType = line.Name.Contains("advance", StringComparison.OrdinalIgnoreCase)
+                    ? LoanTypes.Advance
+                    : LoanTypes.Loan;
+                var voucher = string.IsNullOrWhiteSpace(line.Note)
+                    ? line.Code
+                    : line.Note.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+                yield return new PayrollAccrualLoanRecovery(loanType, voucher, line.Amount);
             }
         }
     }
