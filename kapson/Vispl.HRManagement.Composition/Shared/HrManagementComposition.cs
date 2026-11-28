@@ -1,17 +1,22 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Vispl.HRManagement.Composition.Admin;
 using Vispl.HRManagement.Composition.Candidate;
 using Vispl.HRManagement.Composition.Employee;
 using Vispl.HRManagement.Composition.Recruitment;
 using Vispl.HRManagement.BM.Shared;
+using Vispl.HRManagement.Contracts.Admin;
+using Vispl.HRManagement.DL.Admin;
 using Vispl.HRManagement.DL.Shared;
 using Vispl.HRManagement.Identity.Shared;
 using Vispl.HRManagement.Identity.Admin;
+using Vispl.HRManagement.Identity.Sso;
 using Vispl.HRManagement.Worker.Shared;
 using Vispl.HRManagement.Mail.Shared;
 
@@ -39,6 +44,43 @@ public static class HrManagementComposition
     public static IEndpointRouteBuilder MapHrManagement(
         this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet("/health/ready", async (
+            HrManagementDbContext hrDb,
+            AdminIdentityDbContext identityDb,
+            AccountingOutboxDbContext outboxDb,
+            IConfiguration config,
+            IOptions<EnterpriseSsoOptions> ssoOptions,
+            CancellationToken ct) =>
+        {
+            var hrOk = await hrDb.Database.CanConnectAsync(ct);
+            var idOk = await identityDb.Database.CanConnectAsync(ct);
+            var outboxOk = await outboxDb.Database.CanConnectAsync(ct);
+            var pendingOutbox = outboxOk
+                ? await outboxDb.OutboxMessages.CountAsync(x => x.Status == "Pending", ct)
+                : -1;
+
+            var healthy = hrOk && idOk && outboxOk;
+            var payload = new
+            {
+                status = healthy ? "Ready" : "Degraded",
+                service = "Vispl.HRManagement",
+                checks = new
+                {
+                    hrDb = hrOk,
+                    identityDb = idOk,
+                    accountingOutboxDb = outboxOk,
+                    pendingAccountingOutbox = pendingOutbox,
+                    workersEnabled = config.GetValue("Workers:Enabled", true),
+                    ssoMode = ssoOptions.Value.Mode,
+                    ssoEnabled = ssoOptions.Value.Enabled
+                }
+            };
+
+            return healthy
+                ? Results.Ok(payload)
+                : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }).AllowAnonymous();
+
         endpoints.MapHrIdentityEndpoints();
         endpoints.MapAdmin();
         endpoints.MapRecruitment();

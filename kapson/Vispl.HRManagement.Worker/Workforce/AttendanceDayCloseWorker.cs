@@ -1,8 +1,10 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Vispl.HRManagement.BM.ITF.Admin;
 using Vispl.HRManagement.BM.ITF.Workforce;
+using Vispl.HRManagement.Contracts.Shared;
 
 namespace Vispl.HRManagement.Worker.Workforce;
 
@@ -19,8 +21,12 @@ namespace Vispl.HRManagement.Worker.Workforce;
 /// </summary>
 public sealed class AttendanceDayCloseWorker(
     IServiceScopeFactory scopes,
-    ILogger<AttendanceDayCloseWorker> logger) : BackgroundService
+    ILogger<AttendanceDayCloseWorker> logger,
+    IDistributedWorkerLock? distributedLock = null,
+    IConfiguration? configuration = null) : BackgroundService
 {
+    public const string LockName = "vispl.hr.worker.attendance-day-close";
+
     /// <summary>
     /// Every day in this window is checked on each pass, so a server that was down over a
     /// weekend catches up instead of leaving a hole in the register.
@@ -37,6 +43,12 @@ public sealed class AttendanceDayCloseWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (configuration?.GetValue("Workers:Enabled", true) == false)
+        {
+            logger.LogInformation("AttendanceDayCloseWorker disabled via Workers:Enabled=false.");
+            return;
+        }
+
         try
         {
             await Task.Delay(StartupDelay, stoppingToken);
@@ -61,10 +73,22 @@ public sealed class AttendanceDayCloseWorker(
         }
     }
 
-    private async Task RunOnceAsync(CancellationToken ct)
+    internal async Task RunOnceAsync(CancellationToken ct)
     {
         try
         {
+            IAsyncDisposable? lease = null;
+            if (distributedLock is not null)
+            {
+                lease = await distributedLock.TryAcquireAsync(LockName, ct);
+                if (lease is null)
+                {
+                    logger.LogDebug("AttendanceDayCloseWorker skipped cycle; lock '{LockName}' held by another node.", LockName);
+                    return;
+                }
+            }
+
+            await using var _ = lease;
             using var scope = scopes.CreateScope();
 
             var tenants = scope.ServiceProvider.GetRequiredService<ITenantService>();

@@ -28,6 +28,7 @@ public static class ImplementedEndpoints
         ("GET",  "api/internal/v1/kapmanage/masters/locations"),
         ("GET",  "api/internal/v1/kapmanage/accounting/outbox"),
         ("POST", "api/internal/v1/kapmanage/accounting/dispatch"),
+        ("GET",  "api/internal/v1/kapmanage/audits"),
 
         // Candidate-owned routes, authorised by the candidate_id claim.
         ("GET",  "api/candidate/v1/me"),

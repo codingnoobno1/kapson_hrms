@@ -10,9 +10,9 @@ namespace Vispl.HRManagement.Mobile.Client.Http;
 /// <summary>Options the app head supplies once.</summary>
 public sealed class MobileApiOptions
 {
-    // The hosted server (Cloudflare tunnel). Users can still change it on the sign-in screen.
-    // server-tools\vertex-links\pipeline.ps1 rewrites this line with the live address before each APK build.
-    public const string DefaultBaseAddress = "https://arnold-notes-relief-net.trycloudflare.com";
+    // Permanent Azure App Service HTTPS origin (replaces ephemeral Cloudflare tunnels).
+    // Users can still override the host on the sign-in screen or via tenant discovery.
+    public const string DefaultBaseAddress = "https://app-kapson-hrms-dev-um4u7q.azurewebsites.net";
 
     /// <summary>Host root, without the api path. For example https://hr.kapsons.com.</summary>
     public string BaseAddress { get; set; } = DefaultBaseAddress;

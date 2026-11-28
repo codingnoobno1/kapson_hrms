@@ -50,3 +50,13 @@ public sealed record KapmanageHrmsSummaryDto(
     bool IsLive,
     string StatusMessage,
     DateTimeOffset AsOfUtc);
+
+public sealed record HrmsIdentityAuditDto(
+    long Id,
+    string? TenantKey,
+    string? ActorUserId,
+    string Action,
+    string SubjectType,
+    string SubjectId,
+    string? DetailJson,
+    DateTimeOffset OccurredUtc);

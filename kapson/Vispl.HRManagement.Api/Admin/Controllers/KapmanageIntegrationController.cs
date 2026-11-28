@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
 using Vispl.HRManagement.BM.ITF.Admin;
 using Vispl.HRManagement.Contracts.Admin;
+using Vispl.HRManagement.Identity.Admin;
 using Vispl.HRManagement.Identity.Sso;
 
 namespace Vispl.HRManagement.Api.Admin.Controllers;
@@ -53,7 +54,8 @@ public sealed class KapmanageIntegrationController(
     IEnterpriseSsoTokenValidator tokenValidator,
     IKapmanageSummaryService summaryService,
     IHrmsMasterSyncService? masterSyncService = null,
-    IAccountingOutboxService? accountingOutbox = null) : ControllerBase
+    IAccountingOutboxService? accountingOutbox = null,
+    IIdentityAuditReader? auditReader = null) : ControllerBase
 {
     [HttpGet("summary")]
     [RequireEnterpriseM2mScope("hrms.admin.read")]
@@ -187,6 +189,30 @@ public sealed class KapmanageIntegrationController(
 
         var result = await accountingOutbox.DispatchPendingAsync(tenant, cancellationToken);
         return Ok(result);
+    }
+
+    [HttpGet("audits")]
+    [RequireEnterpriseM2mScope("hrms.admin.read")]
+    [ProducesResponseType(typeof(IReadOnlyList<HrmsIdentityAuditDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetIdentityAudits(
+        [FromQuery] string tenant = "kapson",
+        [FromQuery] int take = 50,
+        CancellationToken cancellationToken = default)
+    {
+        if (await EnsureScopeAsync("hrms.admin.read", cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
+        if (auditReader is null)
+        {
+            return Ok(Array.Empty<HrmsIdentityAuditDto>());
+        }
+
+        var audits = await auditReader.GetRecentAsync(tenant, take, cancellationToken);
+        return Ok(audits);
     }
 
     private async Task<IActionResult?> EnsureScopeAsync(string requiredScope, CancellationToken cancellationToken)

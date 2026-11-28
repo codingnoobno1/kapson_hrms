@@ -58,6 +58,7 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<IKapmanageSummaryRepository, KapmanageSummaryRepository>();
         services.AddScoped<IHrmsMasterSyncRepository, HrmsMasterSyncRepository>();
         services.AddScoped<IAccountingOutboxRepository, AccountingOutboxRepository>();
+        services.AddSingleton<Vispl.HRManagement.Contracts.Shared.IDistributedWorkerLock, SqlDistributedWorkerLock>();
         services.AddScoped<AccountingOutboxSchemaInitializer>();
         services.AddScoped<HrManagementDatabaseInitializer>();
         return services;

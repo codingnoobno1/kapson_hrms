@@ -9,6 +9,11 @@ public static class HrWorkerExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        if (!configuration.GetValue("Workers:Enabled", true))
+        {
+            return services;
+        }
+
         // Register module-owned hosted services here as they are implemented.
         services.AddHostedService<Workforce.AttendanceDayCloseWorker>();
         services.AddHostedService<Workforce.OverdueMovementWorker>();

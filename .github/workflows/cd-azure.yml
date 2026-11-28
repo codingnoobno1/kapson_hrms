@@ -130,6 +130,7 @@ jobs:
           fi
 
           grep -iq "^x-correlation-id: *${CID}" /tmp/hrms-health.hdr
+          curl -fsSL -H "X-Correlation-ID: ${CID}" "${BASE_URL}/health/ready" | jq -e '.status == "Ready" and .checks.hrDb == true and .checks.identityDb == true'
           curl -fsSL "${BASE_URL}/api/public/v1/openings?tenant=kapson" > /dev/null
           UNAUTH_CODE=$(curl -sS -o /dev/null -w "%{http_code}" "${BASE_URL}/api/internal/v1/kapmanage/accounting/outbox?tenant=kapson")
           if [ "${UNAUTH_CODE}" != "401" ]; then

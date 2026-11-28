@@ -1,8 +1,10 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Vispl.HRManagement.BM.ITF.Admin;
 using Vispl.HRManagement.BM.ITF.Workforce;
+using Vispl.HRManagement.Contracts.Shared;
 
 namespace Vispl.HRManagement.Worker.Workforce;
 
@@ -18,8 +20,12 @@ namespace Vispl.HRManagement.Worker.Workforce;
 /// </summary>
 public sealed class OverdueMovementWorker(
     IServiceScopeFactory scopes,
-    ILogger<OverdueMovementWorker> logger) : BackgroundService
+    ILogger<OverdueMovementWorker> logger,
+    IDistributedWorkerLock? distributedLock = null,
+    IConfiguration? configuration = null) : BackgroundService
 {
+    public const string LockName = "vispl.hr.worker.overdue-movement";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
 
     /// <summary>
@@ -30,6 +36,12 @@ public sealed class OverdueMovementWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (configuration?.GetValue("Workers:Enabled", true) == false)
+        {
+            logger.LogInformation("OverdueMovementWorker disabled via Workers:Enabled=false.");
+            return;
+        }
+
         try
         {
             await Task.Delay(StartupDelay, stoppingToken);
@@ -54,10 +66,22 @@ public sealed class OverdueMovementWorker(
         }
     }
 
-    private async Task RunOnceAsync(CancellationToken ct)
+    internal async Task RunOnceAsync(CancellationToken ct)
     {
         try
         {
+            IAsyncDisposable? lease = null;
+            if (distributedLock is not null)
+            {
+                lease = await distributedLock.TryAcquireAsync(LockName, ct);
+                if (lease is null)
+                {
+                    logger.LogDebug("OverdueMovementWorker skipped cycle; lock '{LockName}' held by another node.", LockName);
+                    return;
+                }
+            }
+
+            await using var _ = lease;
             using var scope = scopes.CreateScope();
 
             var tenants = scope.ServiceProvider.GetRequiredService<ITenantService>();

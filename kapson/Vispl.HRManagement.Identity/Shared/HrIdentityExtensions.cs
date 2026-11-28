@@ -66,6 +66,7 @@ public static class HrIdentityExtensions
         services.AddScoped<DevelopmentHrAccountSeeder>();
         services.AddScoped<IAccessAccountService, AccessAccountService>();
         services.AddScoped<IAccessRoleService, AccessRoleService>();
+        services.AddScoped<IIdentityAuditReader, IdentityAuditReader>();
         services.AddSingleton<MobileSigningKeyProvider>();
         services.AddScoped<IMobileTokenService, MobileTokenService>();
         services.AddScoped<Candidate.ICandidateActivationService, Candidate.CandidateActivationService>();
