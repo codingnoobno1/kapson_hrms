@@ -17,7 +17,8 @@ public sealed class EmployeeWorkspaceService(
     IGradeSalaryService gradeSalaries,
     IMediaAssetRepository mediaAssets,
     IMediaStorage mediaStorage,
-    ISensitiveValueProtector protector) : IEmployeeWorkspaceService
+    ISensitiveValueProtector protector,
+    IEnterpriseLifecyclePublisher? lifecyclePublisher = null) : IEmployeeWorkspaceService
 {
     private const string ViewPermission = "EMPLOYEES.VIEW";
     private const string CreatePermission = "EMPLOYEES.CREATE";
@@ -534,6 +535,72 @@ public sealed class EmployeeWorkspaceService(
         };
 
         var savedId = await repository.SaveAsync(aggregate, cancellationToken);
+
+        if (!asDraft && lifecyclePublisher is not null)
+        {
+            var normalizedTenant = caller.TenantKey.Trim().ToLowerInvariant();
+            var fullDisplayName = $"{firstName} {(lastName == "—" ? string.Empty : lastName)}".Trim();
+            var jobTitle = p.JobTitle ?? string.Empty;
+            var isManager = jobTitle.Contains("Manager", StringComparison.OrdinalIgnoreCase) ||
+                            jobTitle.Contains("Lead", StringComparison.OrdinalIgnoreCase) ||
+                            jobTitle.Contains("Head", StringComparison.OrdinalIgnoreCase);
+
+            if (!isActive)
+            {
+                await lifecyclePublisher.PublishAsync(
+                    new EnterpriseLifecycleEventDto(
+                        IdempotencyKey: $"term:{normalizedTenant}:{employeeNumber}:{Guid.NewGuid():N}",
+                        EventType: EnterpriseLifecycleEventTypes.EmployeeTerminated,
+                        TenantKey: normalizedTenant,
+                        EmployeeNumber: employeeNumber,
+                        DisplayName: fullDisplayName,
+                        Email: email,
+                        DepartmentCode: aggregate.Personal.DepartmentCode,
+                        LocationCode: locationCode,
+                        CompanyCode: null,
+                        IsManager: isManager,
+                        Reason: workspace.Leaving.IsDismissed ? "Dismissed in HRMS" : "Exited in HRMS",
+                        OccurredUtc: DateTimeOffset.UtcNow),
+                    cancellationToken);
+            }
+            else if (existingId is null)
+            {
+                await lifecyclePublisher.PublishAsync(
+                    new EnterpriseLifecycleEventDto(
+                        IdempotencyKey: $"hire:{normalizedTenant}:{employeeNumber}",
+                        EventType: EnterpriseLifecycleEventTypes.EmployeeHired,
+                        TenantKey: normalizedTenant,
+                        EmployeeNumber: employeeNumber,
+                        DisplayName: fullDisplayName,
+                        Email: email,
+                        DepartmentCode: aggregate.Personal.DepartmentCode,
+                        LocationCode: locationCode,
+                        CompanyCode: null,
+                        IsManager: isManager,
+                        Reason: "Created in HRMS Employee Workspace",
+                        OccurredUtc: DateTimeOffset.UtcNow),
+                    cancellationToken);
+            }
+            else
+            {
+                await lifecyclePublisher.PublishAsync(
+                    new EnterpriseLifecycleEventDto(
+                        IdempotencyKey: $"xfer:{normalizedTenant}:{employeeNumber}:{locationCode}:{Guid.NewGuid():N}",
+                        EventType: EnterpriseLifecycleEventTypes.EmployeeTransferred,
+                        TenantKey: normalizedTenant,
+                        EmployeeNumber: employeeNumber,
+                        DisplayName: fullDisplayName,
+                        Email: email,
+                        DepartmentCode: aggregate.Personal.DepartmentCode,
+                        LocationCode: locationCode,
+                        CompanyCode: null,
+                        IsManager: isManager,
+                        Reason: "Updated placement in HRMS Employee Workspace",
+                        OccurredUtc: DateTimeOffset.UtcNow),
+                    cancellationToken);
+            }
+        }
+
         return savedId.ToString(CultureInfo.InvariantCulture);
     }
 

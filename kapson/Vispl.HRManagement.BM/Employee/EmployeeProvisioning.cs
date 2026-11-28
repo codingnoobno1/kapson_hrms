@@ -24,7 +24,8 @@ public sealed class EmployeeProvisioning(
     IDesignationService designations,
     IGradeSalaryService gradeSalaries,
     IMediaAssetRepository mediaAssets,
-    ISensitiveValueProtector protector) : IEmployeeProvisioning
+    ISensitiveValueProtector protector,
+    IEnterpriseLifecyclePublisher? lifecyclePublisher = null) : IEmployeeProvisioning
 {
     private const string BankAccountPurpose = "EmployeeBankAccount.AccountNumber";
     private const string AadhaarPurpose = "EmployeeStatutory.Aadhaar";
@@ -379,6 +380,29 @@ public sealed class EmployeeProvisioning(
                     true,
                     true,
                     now),
+                cancellationToken);
+        }
+
+        if (lifecyclePublisher is not null)
+        {
+            var isManager = jobTitle.Contains("Manager", StringComparison.OrdinalIgnoreCase) ||
+                            jobTitle.Contains("Lead", StringComparison.OrdinalIgnoreCase) ||
+                            jobTitle.Contains("Head", StringComparison.OrdinalIgnoreCase);
+
+            await lifecyclePublisher.PublishAsync(
+                new EnterpriseLifecycleEventDto(
+                    IdempotencyKey: $"hire:{tenant}:{employeeNumber}",
+                    EventType: EnterpriseLifecycleEventTypes.EmployeeHired,
+                    TenantKey: tenant,
+                    EmployeeNumber: employeeNumber,
+                    DisplayName: fullName,
+                    Email: email,
+                    DepartmentCode: deptCode,
+                    LocationCode: locationCode,
+                    CompanyCode: companyCode,
+                    IsManager: isManager,
+                    Reason: "Provisioned via HRMS Recruitment Onboarding",
+                    OccurredUtc: now),
                 cancellationToken);
         }
 

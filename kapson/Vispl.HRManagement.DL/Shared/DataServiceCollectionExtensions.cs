@@ -52,6 +52,7 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<Vispl.HRManagement.DL.ITF.Employee.IEmployeeRepository, Employee.EmployeeRepository>();
         services.AddScoped<IEmployeeWorkspaceRepository, EmployeeWorkspaceRepository>();
         services.AddScoped<IKapmanageSummaryRepository, KapmanageSummaryRepository>();
+        services.AddScoped<IHrmsMasterSyncRepository, HrmsMasterSyncRepository>();
         services.AddScoped<HrManagementDatabaseInitializer>();
         return services;
     }

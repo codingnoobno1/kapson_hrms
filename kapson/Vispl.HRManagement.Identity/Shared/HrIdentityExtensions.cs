@@ -75,6 +75,7 @@ public static class HrIdentityExtensions
         services.AddHttpClient("EnterpriseOidcDiscovery");
         services.AddSingleton<IEnterpriseSsoTokenValidator, EnterpriseSsoTokenValidator>();
         services.AddScoped<IEnterpriseSsoProvisioner, EnterpriseSsoProvisioner>();
+        services.AddHttpClient<IEnterpriseLifecyclePublisher, EnterpriseLifecycleHttpPublisher>();
         services.AddCascadingAuthenticationState();
 
         var ssoOptions = configuration.GetSection(EnterpriseSsoOptions.SectionName).Get<EnterpriseSsoOptions>()
