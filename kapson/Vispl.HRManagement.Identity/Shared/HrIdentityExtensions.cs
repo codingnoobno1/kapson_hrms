@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -8,7 +9,11 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 using Vispl.HRManagement.Identity.Admin;
+using Vispl.HRManagement.Identity.Sso;
 using Vispl.HRManagement.BM.ITF.Admin;
 using Vispl.HRManagement.Contracts.Admin;
 
@@ -66,9 +71,16 @@ public static class HrIdentityExtensions
         services.AddScoped<Candidate.ICandidateActivationService, Candidate.CandidateActivationService>();
         services.AddScoped<BM.ITF.Candidate.ICandidateInvitation, Candidate.CandidateInvitation>();
         services.AddScoped<Vispl.HRManagement.BM.ITF.Shared.IPermissionAudience, PermissionAudience>();
+        services.Configure<EnterpriseSsoOptions>(configuration.GetSection(EnterpriseSsoOptions.SectionName));
+        services.AddHttpClient("EnterpriseOidcDiscovery");
+        services.AddSingleton<IEnterpriseSsoTokenValidator, EnterpriseSsoTokenValidator>();
+        services.AddScoped<IEnterpriseSsoProvisioner, EnterpriseSsoProvisioner>();
         services.AddCascadingAuthenticationState();
 
-        services
+        var ssoOptions = configuration.GetSection(EnterpriseSsoOptions.SectionName).Get<EnterpriseSsoOptions>()
+            ?? new EnterpriseSsoOptions();
+
+        var authBuilder = services
             .AddAuthentication(options =>
             {
                 options.DefaultAuthenticateScheme = IdentityConstants.ApplicationScheme;
@@ -135,6 +147,11 @@ public static class HrIdentityExtensions
                         context.Principal.HasClaim("must_change_password", "true") != user.MustChangePassword ||
                         !cookiePermissions.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(currentPermissions))
                     {
+                        var authMethod = context.Principal.FindFirst("auth_method")?.Value;
+                        if (!string.IsNullOrWhiteSpace(authMethod) && current.Identity is ClaimsIdentity currentIdentity)
+                        {
+                            currentIdentity.AddClaim(new Claim("auth_method", authMethod));
+                        }
                         context.ReplacePrincipal(current);
                         context.ShouldRenew = true;
                     }
@@ -200,6 +217,100 @@ public static class HrIdentityExtensions
                     return Task.CompletedTask;
                 };
             });
+
+        if (ssoOptions.Enabled && !string.IsNullOrWhiteSpace(ssoOptions.Authority))
+        {
+            authBuilder.AddOpenIdConnect(EnterpriseSsoOptions.OidcScheme, options =>
+            {
+                options.SignInScheme = IdentityConstants.ApplicationScheme;
+                options.Authority = ssoOptions.Authority.Trim().TrimEnd('/');
+                options.RequireHttpsMetadata = ssoOptions.RequireHttpsMetadata;
+                options.ClientId = ssoOptions.ClientId;
+                options.ClientSecret = ssoOptions.ClientSecret;
+                options.ResponseType = OpenIdConnectResponseType.Code;
+                options.ResponseMode = OpenIdConnectResponseMode.Query;
+                options.UsePkce = true;
+                options.SaveTokens = false;
+                options.GetClaimsFromUserInfoEndpoint = false;
+                options.MapInboundClaims = false;
+                options.CallbackPath = "/signin-oidc";
+                options.CorrelationCookie.Path = "/";
+                options.CorrelationCookie.SameSite = SameSiteMode.Lax;
+                options.CorrelationCookie.HttpOnly = true;
+                options.CorrelationCookie.IsEssential = true;
+                options.CorrelationCookie.SecurePolicy = ssoOptions.RequireHttpsMetadata
+                    ? CookieSecurePolicy.Always
+                    : CookieSecurePolicy.SameAsRequest;
+                options.NonceCookie.Path = "/";
+                options.NonceCookie.SameSite = SameSiteMode.Lax;
+                options.NonceCookie.HttpOnly = true;
+                options.NonceCookie.IsEssential = true;
+                options.NonceCookie.SecurePolicy = ssoOptions.RequireHttpsMetadata
+                    ? CookieSecurePolicy.Always
+                    : CookieSecurePolicy.SameAsRequest;
+                options.Scope.Clear();
+                options.Scope.Add("openid");
+                options.Scope.Add("profile");
+                options.Scope.Add("email");
+                options.Scope.Add("enterprise");
+                options.Scope.Add("hr");
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = ssoOptions.EffectiveIssuer,
+                    ValidateAudience = true,
+                    ValidAudience = ssoOptions.ClientId,
+                    NameClaimType = "preferred_username",
+                    RoleClaimType = "role"
+                };
+                options.Events = new OpenIdConnectEvents
+                {
+                    OnTokenValidated = async context =>
+                    {
+                        if (context.Principal is null)
+                        {
+                            context.HandleResponse();
+                            context.Response.Redirect("/hr?error=sso_failed");
+                            return;
+                        }
+
+                        var provisioner = context.HttpContext.RequestServices
+                            .GetRequiredService<IEnterpriseSsoProvisioner>();
+                        var outcome = await provisioner.ProvisionAndCreatePrincipalAsync(
+                            context.Principal,
+                            context.HttpContext.RequestAborted);
+
+                        if (!outcome.Succeeded || outcome.Principal is null)
+                        {
+                            context.HandleResponse();
+                            var err = outcome.ErrorCode ?? "sso_denied";
+                            var path = string.IsNullOrWhiteSpace(outcome.TenantKey)
+                                ? $"/hr?error={err}"
+                                : $"/hr/{Sanitise(outcome.TenantKey)}?error={err}";
+                            context.Response.Redirect(path);
+                            return;
+                        }
+
+                        context.Principal = outcome.Principal;
+                        if (string.IsNullOrWhiteSpace(context.Properties?.RedirectUri) &&
+                            !string.IsNullOrWhiteSpace(outcome.TenantKey))
+                        {
+                            context.Properties ??= new AuthenticationProperties();
+                            context.Properties.RedirectUri = $"/hr/{Sanitise(outcome.TenantKey)}/dashboard";
+                        }
+                    },
+                    OnRemoteFailure = context =>
+                    {
+                        context.HandleResponse();
+                        var err = context.Failure?.Message?.Contains("access_denied", StringComparison.OrdinalIgnoreCase) == true
+                            ? "sso_denied"
+                            : "sso_failed";
+                        context.Response.Redirect($"/hr?error={err}");
+                        return Task.CompletedTask;
+                    }
+                };
+            });
+        }
 
         services.AddAuthorization(options =>
         {
@@ -334,6 +445,48 @@ public static class HrIdentityExtensions
             Results.Ok(new { module = "Identity", status = "Healthy" }))
             .AllowAnonymous();
 
+        // Federated Enterprise OIDC Single Sign-On launch endpoint (no-op redirect in Standalone mode)
+        endpoints.MapGet("/identity/hr/sso/login", (
+            string? tenant,
+            string? returnUrl,
+            IOptions<EnterpriseSsoOptions> ssoOpts) =>
+        {
+            var cfg = ssoOpts.Value;
+            var client = Sanitise(tenant) ?? Sanitise(cfg.TenantKey);
+            var fallbackLogin = client is null ? "/hr" : $"/hr/{client}";
+
+            if (!cfg.Enabled || string.IsNullOrWhiteSpace(cfg.Authority))
+            {
+                return Results.Redirect(fallbackLogin);
+            }
+
+            var defaultHome = client is null ? "/hr/dashboard" : $"/hr/{client}/dashboard";
+            var safeRedirect = SafeReturnUrl(returnUrl, defaultHome);
+            var props = new AuthenticationProperties { RedirectUri = safeRedirect };
+            return Results.Challenge(props, [EnterpriseSsoOptions.OidcScheme]);
+        }).AllowAnonymous();
+
+        // Back-channel revocation endpoint called by Kapson Enterprise IdP via RS256 M2M Bearer JWT
+        endpoints.MapPost("/identity/sso/revoke", async (
+            HttpContext httpContext,
+            [FromBody] EnterpriseSsoRevocationRequest request,
+            IEnterpriseSsoTokenValidator tokenValidator,
+            IEnterpriseSsoProvisioner provisioner,
+            CancellationToken ct) =>
+        {
+            var auth = await tokenValidator.ValidateServiceTokenAsync(
+                httpContext.Request.Headers.Authorization.FirstOrDefault(),
+                "hrms.identity.revoke",
+                ct);
+            if (!auth.Succeeded)
+            {
+                return Results.Json(new { error = auth.Error }, statusCode: auth.StatusCode);
+            }
+
+            var result = await provisioner.RevokeAsync(request, ct);
+            return Results.Ok(result);
+        }).AllowAnonymous().DisableAntiforgery();
+
         return endpoints;
     }
 
@@ -459,9 +612,22 @@ public static class HrIdentityExtensions
             return Results.Redirect(scope is null ? homePath : $"{loginPath}/{scope}/dashboard");
         }).RequireAuthorization(authenticatedPolicy);
 
-        group.MapPost("/logout", async (SignInManager<AdminUser> signInManager) =>
+        group.MapPost("/logout", async (
+            HttpContext httpContext,
+            SignInManager<AdminUser> signInManager,
+            IOptions<EnterpriseSsoOptions> ssoOpts) =>
         {
+            var isSsoSession = httpContext.User.HasClaim("auth_method", "enterprise_oidc");
             await signInManager.SignOutAsync();
+
+            var cfg = ssoOpts.Value;
+            if (isSsoSession && cfg.Enabled && !string.IsNullOrWhiteSpace(cfg.Authority))
+            {
+                var postLogout = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}{loginPath}";
+                var sloUrl = $"{cfg.Authority.Trim().TrimEnd('/')}/connect/logout?post_logout_redirect_uri={Uri.EscapeDataString(postLogout)}";
+                return Results.Redirect(sloUrl);
+            }
+
             return Results.Redirect(loginPath);
         }).RequireAuthorization(authenticatedPolicy);
     }

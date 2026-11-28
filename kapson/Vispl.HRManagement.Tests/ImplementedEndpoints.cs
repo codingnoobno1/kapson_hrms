@@ -21,6 +21,9 @@ public static class ImplementedEndpoints
         ("POST", "api/public/v1/candidate/activation-link"),
         ("POST", "api/public/v1/candidate/activate"),
 
+        // Internal RS256 M2M endpoints for Kapson Enterprise Control Plane (/kapmanage/hr).
+        ("GET",  "api/internal/v1/kapmanage/summary"),
+
         // Candidate-owned routes, authorised by the candidate_id claim.
         ("GET",  "api/candidate/v1/me"),
         ("POST", "api/candidate/v1/applications/{}/offer"),

@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Vispl.HRManagement.Identity.Admin;
@@ -23,13 +23,17 @@ public static class MobileApiServiceCollectionExtensions
             .Validate(options => !string.IsNullOrWhiteSpace(options.Audience), "MobileApi:Audience is required.")
             .ValidateOnStart();
 
-        var mobileOptions = configuration
-            .GetSection(MobileApiOptions.SectionName)
-            .Get<MobileApiOptions>() ?? new MobileApiOptions();
-
         services.AddAuthentication()
-            .AddJwtBearer(MobileAuthenticationDefaults.BearerScheme, options =>
+            .AddJwtBearer(MobileAuthenticationDefaults.BearerScheme, _ => { });
+
+        // Deferred DI binding eliminates services.BuildServiceProvider() during ConfigureServices
+        // while preserving fail-closed signing key resolution from MobileSigningKeyProvider.
+        services.AddOptions<JwtBearerOptions>(MobileAuthenticationDefaults.BearerScheme)
+            .Configure<MobileSigningKeyProvider, IConfiguration>((options, keyProvider, cfg) =>
             {
+                var mobileOptions = cfg.GetSection(MobileApiOptions.SectionName).Get<MobileApiOptions>()
+                    ?? new MobileApiOptions();
+
                 options.MapInboundClaims = false;
                 options.RequireHttpsMetadata = mobileOptions.RequireHttpsMetadata;
                 options.Audience = mobileOptions.Audience;
@@ -52,22 +56,14 @@ public static class MobileApiServiceCollectionExtensions
                 }
                 else
                 {
-                    // No external authority, so this host issues and validates its own tokens.
-                    // The key is resolved by MobileSigningKeyProvider, which fails closed
-                    // outside Development rather than inventing a key.
-                    var signingKey = services
-                        .BuildServiceProvider()
-                        .GetRequiredService<MobileSigningKeyProvider>()
-                        .Key;
-
                     options.TokenValidationParameters = new TokenValidationParameters
                     {
                         ValidateIssuer = true,
-                        ValidIssuer = configuration["MobileApi:Issuer"] ?? "vispl.hr",
+                        ValidIssuer = cfg["MobileApi:Issuer"] ?? "vispl.hr",
                         ValidateAudience = true,
                         ValidAudience = mobileOptions.Audience,
                         ValidateIssuerSigningKey = true,
-                        IssuerSigningKey = new SymmetricSecurityKey(signingKey),
+                        IssuerSigningKey = new SymmetricSecurityKey(keyProvider.Key),
                         ValidateLifetime = true,
                         ClockSkew = TimeSpan.FromSeconds(30)
                     };

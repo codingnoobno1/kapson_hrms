@@ -23,6 +23,7 @@ public static class BusinessServiceCollectionExtensions
         services.AddScoped<IPayrollService, PayrollService>();
         services.AddScoped<IEmployeeReportService, EmployeeReportService>();
         services.AddScoped<IEmployeeWorkspaceService, EmployeeWorkspaceService>();
+        services.AddScoped<IKapmanageSummaryService, KapmanageSummaryService>();
         services.AddScoped<ILoanService, LoanService>();
 
         // Stateless workbook builder for every Excel download (Syncfusion XlsIO).

@@ -14,7 +14,8 @@ public abstract class MobileApiControllerBase : ControllerBase
     /// <summary>Client-supplied replay key. Every mutating action must forward it.</summary>
     public const string IdempotencyKeyHeader = "Idempotency-Key";
 
-    protected string? TenantKey => User.FindFirst("tenant_id")?.Value;
+    protected string? TenantKey =>
+        User.FindFirst("tenant_id")?.Value ?? User.FindFirst("tenant_key")?.Value;
 
     /// <summary>
     /// The caller's own employee record. MobileTokenService emits this as "employee_number";

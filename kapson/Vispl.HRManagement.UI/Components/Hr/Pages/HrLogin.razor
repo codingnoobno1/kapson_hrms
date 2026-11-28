@@ -1,9 +1,11 @@
 @page "/hr"
 @page "/hr/{TenantKey}"
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.Options
 @attribute [AllowAnonymous]
 @inject NavigationManager Navigation
 @inject ITenantService TenantService
+@inject IOptions<EnterpriseSsoOptions> SsoOptions
 
 <PageTitle>@(Client?.DisplayName ?? "HR Portal") | Sign in</PageTitle>
 
@@ -106,23 +108,35 @@ else
                         <div class="hr-alert error">@ErrorMessage</div>
                     }
 
-                    <form method="post" action="/identity/hr/login" class="hr-login-form">
-                        <AntiforgeryToken />
-                        <input type="hidden" name="returnUrl" value="@ReturnUrl" />
-                        <input type="hidden" name="tenantKey" value="@TenantKey" />
+                    @if (SsoOptions.Value.Enabled && !string.IsNullOrWhiteSpace(SsoOptions.Value.Authority))
+                    {
+                        <div style="margin-bottom:18px;">
+                            <a class="hr-button" style="display:block;text-align:center;text-decoration:none;" href="@SsoLaunchHref">
+                                Sign in with @SsoOptions.Value.DisplayName →
+                            </a>
+                        </div>
+                    }
 
-                        <label>
-                            User name
-                            <input name="userName" autocomplete="username" required autofocus />
-                        </label>
+                    @if (!SsoOptions.Value.Enabled || SsoOptions.Value.AllowLocalFallbackLogin)
+                    {
+                        <form method="post" action="/identity/hr/login" class="hr-login-form">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                            <input type="hidden" name="tenantKey" value="@TenantKey" />
 
-                        <label>
-                            Password
-                            <input name="password" type="password" autocomplete="current-password" required />
-                        </label>
+                            <label>
+                                User name
+                                <input name="userName" autocomplete="username" required autofocus />
+                            </label>
 
-                        <button class="hr-button" type="submit">Sign in</button>
-                    </form>
+                            <label>
+                                Password
+                                <input name="password" type="password" autocomplete="current-password" required />
+                            </label>
+
+                            <button class="hr-button" type="submit">Sign in</button>
+                        </form>
+                    }
 
                     <p class="hr-login-note">
                         This is the HR portal. Platform administration is at
@@ -147,6 +161,16 @@ else
 
     private string DashboardPath =>
         TenantKey is null ? "/hr/dashboard" : $"/hr/{TenantKey}/dashboard";
+
+    private string SsoLaunchHref
+    {
+        get
+        {
+            var tenant = string.IsNullOrWhiteSpace(TenantKey) ? SsoOptions.Value.TenantKey : TenantKey;
+            var target = string.IsNullOrWhiteSpace(ReturnUrl) ? DashboardPath : ReturnUrl;
+            return $"/identity/hr/sso/login?tenant={Uri.EscapeDataString(tenant ?? "kapson")}&returnUrl={Uri.EscapeDataString(target)}";
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -177,6 +201,8 @@ else
                 "locked" => "That account is locked. Try again in 15 minutes, or ask an administrator to unlock it.",
                 "disabled" => "The HR portal is switched off for this client. An administrator can re-enable it.",
                 "denied" => "That account cannot use the HR portal.",
+                "sso_denied" => "Your enterprise account does not have permission to access the HR portal.",
+                "sso_failed" => "Enterprise single sign-on could not be completed. Please try again or use local credentials.",
                 // The same message for a wrong name, a wrong password and an account belonging to
                 // another client: anything else would let someone map accounts to clients.
                 _ => "Those credentials were not recognised."
