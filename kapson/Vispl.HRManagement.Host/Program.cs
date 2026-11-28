@@ -23,7 +23,10 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.Logging.AddDebug();
 
-if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
+var isAzureAppService = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"));
+if (!isAzureAppService &&
+    string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")) &&
+    string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PORT")))
 {
     builder.WebHost.UseUrls("http://localhost:7000");
 }
@@ -70,6 +73,11 @@ builder.Services.AddAntiforgery(options =>
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    if (isAzureAppService || builder.Configuration.GetValue("ForwardedHeaders:TrustAllProxies", false))
+    {
+        options.KnownNetworks.Clear();
+        options.KnownProxies.Clear();
+    }
     foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
     {
         if (IPAddress.TryParse(proxy, out var address))
@@ -98,7 +106,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-if (!app.Environment.IsDevelopment())
+if (!app.Environment.IsDevelopment() && !isAzureAppService)
 {
     app.UseHttpsRedirection();
 }
@@ -109,6 +117,7 @@ app.UseAuthorization();
 app.UseMobileRealtimeNotifications();
 app.UseAntiforgery();
 
+app.MapGet("/health/live", () => Results.Ok(new { status = "Live", service = "Vispl.HRManagement", utc = DateTimeOffset.UtcNow })).AllowAnonymous();
 app.MapGet("/", () => Results.Redirect("/kapson_home"));
 
 // Target of UseExceptionHandler. Without it the handler returned 404 and hid the real error.

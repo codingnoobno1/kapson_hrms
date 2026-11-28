@@ -16,10 +16,56 @@ namespace Vispl.HRManagement.Api.Recruitment.Controllers;
 [AllowAnonymous]
 [Route("api/public/v1")]
 public sealed class PublicApplyController(
+    IJobOpeningService openings,
     IApplicationService applications,
     Vispl.HRManagement.BM.ITF.Candidate.ICandidateInvitation invitation) : ControllerBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Lists active, non-expired published job openings for a tenant's external career storefront.
+    /// </summary>
+    [HttpGet("openings")]
+    [ProducesResponseType<IReadOnlyList<PublicOpeningSummaryDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<IReadOnlyList<PublicOpeningSummaryDto>>> ListOpeningsAsync(
+        [FromQuery] string tenant,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(tenant))
+        {
+            return BadRequest(Problem("TENANT_REQUIRED", "A company must be specified."));
+        }
+
+        var published = await openings.GetPublishedAsync(tenant, cancellationToken);
+        var active = published
+            .Where(item =>
+                item.IsPublished &&
+                !string.Equals(item.Status, "Expired", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(item.Status, "Inactive", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(item => item.PublishedUtc ?? item.UpdatedUtc)
+            .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+            .Select(item => new PublicOpeningSummaryDto(
+                item.Id,
+                item.Slug,
+                item.Title,
+                item.Department,
+                item.Location,
+                item.EmploymentType,
+                item.WorkMode,
+                item.Experience,
+                item.Summary,
+                item.ExpiresOn,
+                item.PublishedUtc))
+            .ToList();
+
+        if (HttpContext?.Response is not null)
+        {
+            Response.Headers.CacheControl = "public, max-age=120";
+        }
+
+        return Ok(active);
+    }
 
     [HttpGet("openings/{slug}")]
     [ProducesResponseType<PublicOpeningDto>(StatusCodes.Status200OK)]

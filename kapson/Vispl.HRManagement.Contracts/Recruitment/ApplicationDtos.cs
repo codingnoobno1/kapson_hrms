@@ -88,6 +88,23 @@ public static class ApplicationDocumentRules
 
 // ---- Public apply ---------------------------------------------------------
 
+/// <summary>
+/// Sanitized public job listing item for external career storefronts (e.g. kapson.com/careers).
+/// Deliberately excludes internal draft metadata and unapproved salary bands.
+/// </summary>
+public sealed record PublicOpeningSummaryDto(
+    long Id,
+    string Slug,
+    string Title,
+    string Department,
+    string Location,
+    string EmploymentType,
+    string WorkMode,
+    string Experience,
+    string Summary,
+    DateOnly? ExpiresOn,
+    DateTimeOffset? PublishedUtc);
+
 public sealed record ScreeningQuestionDto(
     string Key,
     string Prompt,

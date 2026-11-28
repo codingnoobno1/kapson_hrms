@@ -15,6 +15,7 @@ public static class ImplementedEndpoints
     public static IReadOnlyList<(string Method, string Template)> Routes { get; } =
     [
         // Public career site: apply without an account.
+        ("GET",  "api/public/v1/openings"),
         ("GET",  "api/public/v1/openings/{}"),
         ("POST", "api/public/v1/openings/{}/apply"),
         ("POST", "api/public/v1/candidate/activation-link"),
