@@ -78,6 +78,7 @@ public sealed class EnterpriseAccountingHttpTransport(
             Content = JsonContent.Create(envelope)
         };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        req.Headers.TryAddWithoutValidation("X-Correlation-ID", $"hrms-acc-{Guid.NewGuid().ToString("N")[..12]}");
 
         using var postResp = await httpClient.SendAsync(req, timeoutCts.Token);
         if (postResp.IsSuccessStatusCode || postResp.StatusCode == HttpStatusCode.UnprocessableEntity)

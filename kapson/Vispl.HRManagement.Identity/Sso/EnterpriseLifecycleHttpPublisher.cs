@@ -67,6 +67,7 @@ public sealed class EnterpriseLifecycleHttpPublisher(
                 Content = JsonContent.Create(lifecycleEvent)
             };
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            req.Headers.TryAddWithoutValidation("X-Correlation-ID", $"hrms-life-{Guid.NewGuid().ToString("N")[..12]}");
 
             using var pushResp = await httpClient.SendAsync(req, timeoutCts.Token);
             if (!pushResp.IsSuccessStatusCode)
