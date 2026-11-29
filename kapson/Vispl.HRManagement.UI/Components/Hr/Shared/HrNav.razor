@@ -1,14 +1,17 @@
 @using System.Globalization
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.Options
 @using Vispl.HRManagement.BM.ITF.Mobile
 @using Vispl.HRManagement.BM.ITF.Shared
+@using Vispl.HRManagement.Contracts.Admin
 @using Vispl.HRManagement.Contracts.Mobile.Home
 @inject AuthenticationStateProvider Authentication
 @inject HrPortalCaller PortalCaller
 @inject IMobileNotificationService Notifications
 @inject ITenantClock Clock
 @inject NavigationManager Navigation
+@inject IOptions<EnterpriseSsoOptions> SsoOptions
 
 @*
     The locked HR chrome (phase D, D-3): the blue left sidebar and the blue top bar from the
@@ -38,6 +41,7 @@
     private string _today = DateTime.Today.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
     private string _lastLogin = "—";
     private long _unread;
+    private string? _kapsonErpReturnUrl;
 
     private sealed record NavItem(string Label, string Icon, string Suffix);
 
@@ -91,6 +95,12 @@
 
             var role = user.FindAll(ClaimTypes.Role).Select(claim => claim.Value).FirstOrDefault();
             _roleLabel = role is null ? "HR Portal" : Pretty(role);
+
+            if (user.HasClaim("auth_method", "enterprise_oidc") &&
+                !string.IsNullOrWhiteSpace(SsoOptions.Value.Authority))
+            {
+                _kapsonErpReturnUrl = $"{SsoOptions.Value.Authority.TrimEnd('/')}/kapmanage";
+            }
 
             if (DateTimeOffset.TryParse(user.FindFirst("previous_login_utc")?.Value, CultureInfo.InvariantCulture,
                     DateTimeStyles.RoundtripKind, out var previous))
@@ -187,6 +197,11 @@
             <small>Employee Leave Status, Attendance &amp; Milestone Tracking System</small>
         </span>
     </a>
+
+    @if (!string.IsNullOrWhiteSpace(_kapsonErpReturnUrl))
+    {
+        <a class="hr-topbar-erp-back" href="@_kapsonErpReturnUrl" title="Return to KAPSON ERP">← KAPSON ERP</a>
+    }
 
     <div class="hr-topbar-meta">
         <span><HrIcon Name="calendar" Size="15" /> CURRENT: <strong>@_today</strong></span>

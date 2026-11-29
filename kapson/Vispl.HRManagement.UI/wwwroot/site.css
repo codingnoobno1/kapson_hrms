@@ -1753,6 +1753,8 @@ td.att-cell { display: table-cell; border-radius: 0; }
 .hr-topbar-title { display: flex; flex-direction: column; line-height: 1.25; font-size: 1.15rem; white-space: nowrap; }
 .hr-topbar-title strong { font-weight: 700; }
 .hr-topbar-title small { font-size: .7rem; color: #D6E4FF; }
+.hr-topbar-erp-back { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: #5A8FEF; color: #fff; font-size: .78rem; font-weight: 600; text-decoration: none; white-space: nowrap; transition: background .15s ease; }
+.hr-topbar-erp-back:hover { background: #4B82EA; color: #fff; }
 .hr-topbar-meta { display: flex; align-items: center; gap: 18px; font-size: .78rem; white-space: nowrap; }
 .hr-topbar-meta span { display: inline-flex; align-items: center; gap: 6px; }
 .hr-topbar-meta strong { font-size: .95rem; }
