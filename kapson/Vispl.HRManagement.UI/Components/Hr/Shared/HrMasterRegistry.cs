@@ -111,8 +111,10 @@ public static class HrMasterRegistry
         HrMasterEntry.Dedicated("designation", "Designation", "Manage job designations", "🔤", EmployeeMasters),
         HrMasterEntry.Generic("department-sub-department", "Department & Sub Department", "Configure department structure", "🏛️", EmployeeMasters, MasterCategories.Department)
             .WithColumns("Department", parentLabel: "Parent Department"),
-        HrMasterEntry.Generic("gender", "Gender", "Configure gender categories", "👥", EmployeeMasters, MasterCategories.Gender),
-        HrMasterEntry.Generic("qualification", "Qualification", "Manage qualifications", "🎓", EmployeeMasters, MasterCategories.Qualification),
+        HrMasterEntry.Generic("gender", "Gender", "Configure gender categories", "👥", EmployeeMasters, MasterCategories.Gender)
+            .WithColumns("Gender", description: true),
+        HrMasterEntry.Generic("qualification", "Qualification", "Manage qualifications", "🎓", EmployeeMasters, MasterCategories.Qualification)
+            .WithColumns("Qualification", description: true),
         HrMasterEntry.Generic("skills", "Skills", "Manage employee skills", "⭐", EmployeeMasters, MasterCategories.Skill)
             .WithColumns("Skill", parentLabel: "Category", description: true),
         HrMasterEntry.Generic("education-level", "Education Level", "Configure education levels & certifications", "🎓", EmployeeMasters, MasterCategories.EducationLevel),
@@ -122,32 +124,40 @@ public static class HrMasterRegistry
 
         // Payroll & Compensation
         HrMasterEntry.Generic("allowance-deduction", "Allowance/Deduction", "Manage salary allowances & deductions", "💰", PayrollAndCompensation, MasterCategories.AllowanceType, MasterCategories.DeductionType),
-        HrMasterEntry.Generic("grade", "Grade", "Configure employee grades", "📊", PayrollAndCompensation, MasterCategories.Grade),
+        HrMasterEntry.Generic("grade", "Grade", "Configure employee grades", "📊", PayrollAndCompensation, MasterCategories.Grade)
+            .WithColumns("Grade"),
         HrMasterEntry.Dedicated("link-allowances-deductions-with-grade", "Link Allowances / Deductions With Grade", "Allocate Allowances/Deductions with Grade", "📊", PayrollAndCompensation),
 
         // Leave & Attendance
-        HrMasterEntry.Module("shift", "Shift", "Configure work shifts", "💰", LeaveAndAttendance),
-        HrMasterEntry.Missing("link-employee-to-shift", "Link Employee to Shift", "Assign employees to shifts", "🔗", LeaveAndAttendance),
-        HrMasterEntry.Module("holiday", "Holiday", "Manage holidays and festivals", "🎉", LeaveAndAttendance),
-        HrMasterEntry.Generic("leave-type", "Leave Type", "Manage leave types and policies", "⛱️", LeaveAndAttendance, MasterCategories.LeaveType),
-        HrMasterEntry.Generic("leaving-reason", "Leaving Reason", "Manage exit reasons & resignation categories", "🚪", LeaveAndAttendance, MasterCategories.LeavingReason, MasterCategories.ExitType),
+        HrMasterEntry.Dedicated("shift", "Shift", "Configure work shifts", "💰", LeaveAndAttendance),
+        HrMasterEntry.Dedicated("link-employee-to-shift", "Link Employee to Shift", "Assign employees to shifts", "🔗", LeaveAndAttendance),
+        HrMasterEntry.Dedicated("holiday", "Holiday", "Manage holidays and festivals", "🎉", LeaveAndAttendance),
+        HrMasterEntry.Dedicated("leave-type", "Leave Type", "Manage leave types and policies", "⛱️", LeaveAndAttendance),
+        HrMasterEntry.Generic("leaving-reason", "Leaving Reason", "Manage exit reasons & resignation categories", "🚪", LeaveAndAttendance, MasterCategories.LeavingReason, MasterCategories.ExitType)
+            .WithColumns("Leaving Reason", description: true),
 
         // Personal & Demographics
-        HrMasterEntry.Generic("marital-status", "Marital Status", "Configure marital status options", "🎎", PersonalAndDemographics, MasterCategories.MaritalStatus),
+        HrMasterEntry.Generic("marital-status", "Marital Status", "Configure marital status options", "🎎", PersonalAndDemographics, MasterCategories.MaritalStatus)
+            .WithColumns("Marital Status", description: true),
         HrMasterEntry.Generic("relation", "Relation", "Configure family relationships", "🧍", PersonalAndDemographics, MasterCategories.Relation),
 
         // Organization & Location
-        HrMasterEntry.Generic("division-office-location", "Division/Office Location", "Configure office divisions and locations", "🎎", OrganizationAndLocation, MasterCategories.Division),
+        HrMasterEntry.Generic("division-office-location", "Division/Office Location", "Configure office divisions and locations", "🎎", OrganizationAndLocation, MasterCategories.Division)
+            .WithColumns("Division"),
         HrMasterEntry.Generic("country", "Country", "Manage country data", "🏳️", OrganizationAndLocation, MasterCategories.Country),
-        HrMasterEntry.Generic("state", "State", "Manage state/province data", "🗺️", OrganizationAndLocation, MasterCategories.State),
-        HrMasterEntry.Generic("city", "City", "Manage city data", "🌆", OrganizationAndLocation, MasterCategories.City),
-        HrMasterEntry.Missing("state-city-link", "State City Link", "Link states with cities", "🔗", OrganizationAndLocation),
+        HrMasterEntry.Generic("state", "State", "Manage state/province data", "🗺️", OrganizationAndLocation, MasterCategories.State)
+            .WithColumns("State", parentLabel: "Country", description: true),
+        HrMasterEntry.Generic("city", "City", "Manage city data", "🌆", OrganizationAndLocation, MasterCategories.City)
+            .WithColumns("City", parentLabel: "State"),
+        HrMasterEntry.Dedicated("state-city-link", "State City Link", "Link states with cities", "🔗", OrganizationAndLocation),
 
         // Document Management
-        HrMasterEntry.Generic("document-category", "Document Category", "Manage document categories & subcategories", "📂", DocumentManagement, MasterCategories.DocumentCategory),
+        HrMasterEntry.Generic("document-category", "Document Category", "Manage document categories & subcategories", "📂", DocumentManagement, MasterCategories.DocumentCategory)
+            .WithColumns("Category", description: true),
 
         // Other
-        HrMasterEntry.Generic("occupation", "Occupation", "Configure occupation categories", "💼", Other, MasterCategories.Occupation),
+        HrMasterEntry.Generic("occupation", "Occupation", "Configure occupation categories", "💼", Other, MasterCategories.Occupation)
+            .WithColumns("Occupation", description: true),
 
         // Other Configurations — not in the locked design (fifth column)
         HrMasterEntry.Dedicated("employee-app", "Employee App Controls", "Punching, corrections, gate passes and what employees see", "📱", OtherConfigurations),

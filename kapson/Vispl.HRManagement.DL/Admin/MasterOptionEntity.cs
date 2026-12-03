@@ -10,6 +10,7 @@ public sealed class MasterOptionEntity
     public int SortOrder { get; set; }
     public string? ParentCode { get; set; }
     public string? Description { get; set; }
+    public string? MetadataJson { get; set; }
     public bool IsActive { get; set; }
     public DateTimeOffset UpdatedUtc { get; set; }
     public byte[] RowVersion { get; set; } = [];

@@ -27,6 +27,7 @@ public sealed class MasterDataService(IMasterOptionRepository repository) : IMas
             Code = option.Code.Trim().ToUpperInvariant(), Name = option.Name.Trim(), SortOrder = option.SortOrder,
             ParentCode = parentCode,
             Description = string.IsNullOrWhiteSpace(option.Description) ? null : option.Description.Trim(),
+            MetadataJson = string.IsNullOrWhiteSpace(option.MetadataJson) ? null : option.MetadataJson.Trim(),
             IsActive = option.IsActive, UpdatedUtc = DateTimeOffset.UtcNow
         }, cancellationToken);
     }
@@ -54,6 +55,7 @@ public sealed class MasterDataService(IMasterOptionRepository repository) : IMas
     {
         Id = item.Id, TenantKey = item.TenantKey, Category = item.Category, Code = item.Code,
         Name = item.Name, SortOrder = item.SortOrder, ParentCode = item.ParentCode, Description = item.Description,
+        MetadataJson = item.MetadataJson,
         IsActive = item.IsActive, UpdatedUtc = item.UpdatedUtc
     };
     private static string Normalize(string value) { ArgumentException.ThrowIfNullOrWhiteSpace(value); return value.Trim().ToLowerInvariant(); }

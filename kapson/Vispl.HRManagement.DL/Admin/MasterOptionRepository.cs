@@ -28,6 +28,7 @@ public sealed class MasterOptionRepository(HrManagementDbContext dbContext) : IM
         entity.SortOrder = option.SortOrder;
         entity.ParentCode = option.ParentCode;
         entity.Description = option.Description;
+        entity.MetadataJson = option.MetadataJson;
         entity.IsActive = option.IsActive;
         entity.UpdatedUtc = option.UpdatedUtc;
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -38,6 +39,7 @@ public sealed class MasterOptionRepository(HrManagementDbContext dbContext) : IM
     {
         Id = entity.Id, TenantKey = entity.TenantKey, Category = entity.Category, Code = entity.Code,
         Name = entity.Name, SortOrder = entity.SortOrder, ParentCode = entity.ParentCode, Description = entity.Description,
+        MetadataJson = entity.MetadataJson,
         IsActive = entity.IsActive, UpdatedUtc = entity.UpdatedUtc
     };
 }

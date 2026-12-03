@@ -1,0 +1,223 @@
+@page "/hr/settings/masters/holiday"
+@page "/hr/{TenantKey}/settings/masters/holiday"
+@attribute [Authorize(Policy = "HrPortal")]
+@inject ILeaveConfigurationService LeaveConfig
+@inject HrPortalCaller PortalCaller
+@inject HrToastService Toast
+
+<PageTitle>Holiday | HR Portal</PageTitle>
+
+<HrSettingsPage TenantKey="@TenantKey" Title="Holiday" Error="@PageError">
+    <section class="hr-panel hr-crud-card">
+        <div class="hr-crud-head">
+            <h2>Holiday (@SelectedYear)</h2>
+            <div class="hr-crud-tools">
+                <select class="hr-year-select" @bind="SelectedYear" @bind:after="LoadAsync">
+                    @for (var y = DateTime.Today.Year - 1; y <= DateTime.Today.Year + 2; y++)
+                    {
+                        <option value="@y">@y</option>
+                    }
+                </select>
+                <button class="hr-icon-button" type="button" title="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
+                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search" @onclick="() => ShowSearch = !ShowSearch"><HrIcon Name="search" /></button>
+                @if (CanManage)
+                {
+                    <button class="hr-button small" type="button" @onclick="OpenNew">
+                        <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Holiday
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (ShowSearch)
+        {
+            <input class="hr-crud-search" type="search" placeholder="Search holiday by name" @bind="Search" @bind:event="oninput" />
+        }
+
+        @if (ListError is not null) { <div class="hr-alert error compact">@ListError</div> }
+
+        <div class="hr-table-scroll">
+            <table class="hr-table hr-crud-table">
+                <thead>
+                    <tr>
+                        <th class="hr-col-narrow">S.No.</th>
+                        <th>Holiday Name</th>
+                        <th>Holiday Date</th>
+                        <th>Day</th>
+                        <th>Location / Scope</th>
+                        <th>Status</th>
+                        @if (CanManage) { <th class="hr-col-actions">Actions</th> }
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Filtered.Count == 0)
+                    {
+                        <tr class="hr-crud-empty-row"><td colspan="7">No holidays configured for @SelectedYear.</td></tr>
+                    }
+                    @for (var i = 0; i < Filtered.Count; i++)
+                    {
+                        var h = Filtered[i];
+                        <tr>
+                            <td class="hr-col-narrow">@(i + 1)</td>
+                            <td><strong>@h.Name</strong></td>
+                            <td>@h.Date.ToString("dd-MMM-yyyy")</td>
+                            <td>@h.Date.DayOfWeek</td>
+                            <td>@(string.IsNullOrWhiteSpace(h.LocationCode) ? "National / All Locations" : h.LocationCode)</td>
+                            <td><span class="hr-status-pill active">ACTIVE</span></td>
+                            @if (CanManage)
+                            {
+                                <td class="hr-col-actions">
+                                    <button class="hr-action-icon" type="button" title="Edit" @onclick="() => OpenEdit(h)"><HrIcon Name="edit" Size="17" /></button>
+                                    <button class="hr-action-icon danger" type="button" title="Delete" @onclick="() => DeleteAsync(h)"><HrIcon Name="trash" Size="17" /></button>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</HrSettingsPage>
+
+@if (Editor is not null)
+{
+    <div class="hr-modal-backdrop" @onclick="() => Editor = null"></div>
+    <div class="hr-modal" role="dialog" aria-modal="true" aria-label="Add Holiday">
+        <div class="hr-modal-head">
+            <h2>@(Editor.Id == 0 ? "Add Holiday" : "Edit Holiday")</h2>
+            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="() => Editor = null">✕</button>
+        </div>
+        <div class="hr-modal-body">
+            @if (SaveError is not null) { <div class="hr-alert error compact">@SaveError</div> }
+
+            <h3 class="hr-modal-section-title">Basic Information</h3>
+            <div class="hr-form-grid">
+                <label>Holiday Name<span class="hr-req">*</span><input @bind="Editor.Name" placeholder="e.g., Diwali..." /></label>
+                <label>Holiday Date<span class="hr-req">*</span><input type="date" @bind="Editor.Date" /></label>
+            </div>
+
+            <h3 class="hr-modal-section-title">Holiday Details</h3>
+            <div class="hr-form-grid">
+                <label>Holiday Type<span class="hr-req">*</span>
+                    <select @bind="HolidayType">
+                        <option value="National">National</option>
+                        <option value="Regional">Regional</option>
+                        <option value="Restricted">Restricted</option>
+                        <option value="Company">Company</option>
+                    </select>
+                </label>
+                <label>Location Code (blank = All)<input @bind="Editor.LocationCode" placeholder="e.g., STR-CHD-01" /></label>
+            </div>
+
+            <h3 class="hr-modal-section-title">Description &amp; Details</h3>
+            <div class="hr-form-grid">
+                <label class="hr-form-wide">Description<input @bind="HolidayDesc" placeholder="e.g., Festival celebration description" /></label>
+            </div>
+
+            <h3 class="hr-modal-section-title">Status</h3>
+            <div class="hr-form-grid">
+                <label>Status<span class="hr-req">*</span>
+                    <select><option value="Active">Active</option></select>
+                </label>
+            </div>
+        </div>
+        <div class="hr-modal-foot">
+            <span></span>
+            <div class="hr-modal-actions">
+                <button type="button" class="hr-button small ghost" @onclick="() => Editor = null">✕ Cancel</button>
+                <button type="button" class="hr-button small" disabled="@IsSaving" @onclick="SaveAsync">@(IsSaving ? "Saving…" : "💾 Save")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string? TenantKey { get; set; }
+
+    private string EffectiveTenant = "kapson";
+    private bool CanManage;
+    private bool IsBusy;
+    private bool IsSaving;
+    private bool ShowSearch;
+    private string Search = string.Empty;
+    private int SelectedYear = DateTime.Today.Year;
+    private string? PageError;
+    private string? ListError;
+    private string? SaveError;
+
+    private List<LeaveHolidayAdminDto> Items = [];
+    private LeaveHolidayAdminDto? Editor;
+    private string HolidayType = "National";
+    private string HolidayDesc = string.Empty;
+
+    private List<LeaveHolidayAdminDto> Filtered => Items
+        .Where(h => string.IsNullOrWhiteSpace(Search) || h.Name.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var caller = await PortalCaller.GetAsync();
+            EffectiveTenant = string.IsNullOrWhiteSpace(TenantKey) ? caller.TenantKey : TenantKey;
+            CanManage = await PortalCaller.HasAsync("LEAVE.MANAGE") || await PortalCaller.HasAsync("MASTERS.MANAGE");
+            await LoadAsync();
+        }
+        catch (Exception ex) { PageError = ex.Message; }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            IsBusy = true;
+            ListError = null;
+            Items = (await LeaveConfig.GetHolidaysAsync(EffectiveTenant, SelectedYear)).ToList();
+        }
+        catch (Exception ex) { ListError = ex.Message; }
+        finally { IsBusy = false; }
+    }
+
+    private void OpenNew()
+    {
+        SaveError = null;
+        HolidayType = "National";
+        HolidayDesc = string.Empty;
+        Editor = new LeaveHolidayAdminDto { TenantKey = EffectiveTenant, Date = new DateOnly(SelectedYear, DateTime.Today.Month, DateTime.Today.Day) };
+    }
+
+    private void OpenEdit(LeaveHolidayAdminDto h)
+    {
+        SaveError = null;
+        Editor = new LeaveHolidayAdminDto { Id = h.Id, TenantKey = h.TenantKey, Date = h.Date, Name = h.Name, LocationCode = h.LocationCode };
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Editor is null) return;
+        try
+        {
+            IsSaving = true;
+            SaveError = null;
+            if (string.IsNullOrWhiteSpace(Editor.Name)) { SaveError = "Holiday Name is required."; return; }
+            await LeaveConfig.SaveHolidayAsync(Editor);
+            Toast.Success($"Holiday '{Editor.Name}' saved.");
+            SelectedYear = Editor.Date.Year;
+            Editor = null;
+            await LoadAsync();
+        }
+        catch (Exception ex) { SaveError = ex.Message; }
+        finally { IsSaving = false; }
+    }
+
+    private async Task DeleteAsync(LeaveHolidayAdminDto h)
+    {
+        try
+        {
+            await LeaveConfig.DeleteHolidayAsync(EffectiveTenant, h.Id);
+            Toast.Success($"Holiday '{h.Name}' removed.");
+            await LoadAsync();
+        }
+        catch (Exception ex) { ListError = ex.Message; }
+    }
+}

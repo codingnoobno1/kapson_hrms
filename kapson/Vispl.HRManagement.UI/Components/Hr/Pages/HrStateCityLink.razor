@@ -1,0 +1,271 @@
+@page "/hr/settings/masters/state-city-link"
+@page "/hr/{TenantKey}/settings/masters/state-city-link"
+@attribute [Authorize(Policy = "HrPortal")]
+@inject IMasterDataService Masters
+@inject HrPortalCaller PortalCaller
+@inject HrToastService Toast
+
+<PageTitle>Link City with State | HR Portal</PageTitle>
+
+<HrSettingsPage TenantKey="@TenantKey" Title="Link City with State" Error="@PageError">
+    <section class="hr-panel hr-crud-card">
+        <div class="hr-crud-head">
+            <h2>Link City with State</h2>
+            <div class="hr-crud-tools">
+                <button class="hr-icon-button" type="button" title="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
+                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search" @onclick="() => ShowSearch = !ShowSearch"><HrIcon Name="search" /></button>
+                @if (CanManage)
+                {
+                    <button class="hr-button small" type="button" @onclick="OpenModal">
+                        <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Link
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (ShowSearch)
+        {
+            <input class="hr-crud-search" type="search" placeholder="Search by state or city" @bind="Search" @bind:event="oninput" />
+        }
+
+        @if (ListError is not null) { <div class="hr-alert error compact">@ListError</div> }
+
+        <div class="hr-table-scroll">
+            <table class="hr-table hr-crud-table">
+                <thead>
+                    <tr>
+                        <th class="hr-col-narrow">S.No.</th>
+                        <th>State Name</th>
+                        <th>City Name</th>
+                        <th>Status</th>
+                        @if (CanManage) { <th class="hr-col-actions">Actions</th> }
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (LinkedRows.Count == 0)
+                    {
+                        <tr class="hr-crud-empty-row"><td colspan="5">No state-city links configured yet. Click + Add Link to assign cities to a state.</td></tr>
+                    }
+                    @for (var i = 0; i < LinkedRows.Count; i++)
+                    {
+                        var city = LinkedRows[i];
+                        var stateName = States.FirstOrDefault(s => string.Equals(s.Code, city.ParentCode, StringComparison.OrdinalIgnoreCase))?.Name ?? city.ParentCode;
+                        <tr>
+                            <td class="hr-col-narrow">@(i + 1)</td>
+                            <td><strong>@stateName</strong></td>
+                            <td>@city.Name</td>
+                            <td><span class="hr-status-pill @(city.IsActive ? "active" : "inactive")">@(city.IsActive ? "ACTIVE" : "INACTIVE")</span></td>
+                            @if (CanManage)
+                            {
+                                <td class="hr-col-actions">
+                                    <button class="hr-action-icon danger" type="button" title="Unlink" @onclick="() => UnlinkCityAsync(city)"><HrIcon Name="trash" Size="17" /></button>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</HrSettingsPage>
+
+@if (ShowModal)
+{
+    <div class="hr-modal-backdrop" @onclick="() => ShowModal = false"></div>
+    <div class="hr-modal" role="dialog" aria-modal="true" aria-label="Add Link City with State">
+        <div class="hr-modal-head">
+            <h2>Add Link City with State</h2>
+            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="() => ShowModal = false">✕</button>
+        </div>
+        <div class="hr-modal-body">
+            @if (SaveError is not null) { <div class="hr-alert error compact">@SaveError</div> }
+
+            <div class="hr-form-grid">
+                <label class="hr-form-wide">Select State<span class="hr-req">*</span>
+                    <select @bind="SelectedStateCode" @bind:after="OnStateSelected">
+                        <option value="">Choose a State..</option>
+                        @foreach (var st in States)
+                        {
+                            <option value="@st.Code">@st.Name (@st.Code)</option>
+                        }
+                    </select>
+                </label>
+            </div>
+
+            <div style="margin-top:12px;">
+                <strong style="font-size:.86rem;color:#1E293B;">📍 Select Multiple Cities to Link:</strong>
+                <div style="border:1px solid #D8E2F0;border-radius:8px;padding:12px;margin-top:6px;min-height:140px;max-height:220px;overflow:auto;background:#FAFCFF;">
+                    @if (string.IsNullOrWhiteSpace(SelectedStateCode))
+                    {
+                        <p style="text-align:center;color:#94A3B8;margin:40px 0;">Select a state first to see available cities</p>
+                    }
+                    else
+                    {
+                        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+                            @foreach (var c in Cities)
+                            {
+                                var code = c.Code;
+                                var isChecked = SelectedCityCodes.Contains(code);
+                                <label class="hr-check">
+                                    <input type="checkbox" checked="@isChecked" @onchange="e => ToggleCity(code, e.Value is true)" />
+                                    <span>@c.Name</span>
+                                </label>
+                            }
+                        </div>
+                    }
+                </div>
+                <div style="display:flex;gap:8px;justify-content:center;margin-top:8px;">
+                    <button type="button" class="hr-button small ghost" disabled="@string.IsNullOrWhiteSpace(SelectedStateCode)" @onclick="SelectAllCities">Select All</button>
+                    <button type="button" class="hr-button small ghost" disabled="@string.IsNullOrWhiteSpace(SelectedStateCode)" @onclick="() => SelectedCityCodes.Clear()">Deselect All</button>
+                </div>
+            </div>
+
+            <h3 class="hr-modal-section-title">Status</h3>
+            <div class="hr-form-grid">
+                <label>Status<span class="hr-req">*</span>
+                    <select><option value="Active">Active</option></select>
+                </label>
+            </div>
+
+            <div class="hr-tip-box">
+                <strong>Tip:</strong>
+                <p>Select one state and multiple cities to create multiple links at once. This saves time for state-city relationships.</p>
+            </div>
+        </div>
+        <div class="hr-modal-foot">
+            <span></span>
+            <div class="hr-modal-actions">
+                <button type="button" class="hr-button small ghost" @onclick="() => ShowModal = false">✕ Cancel</button>
+                <button type="button" class="hr-button small" disabled="@(IsSaving || string.IsNullOrWhiteSpace(SelectedStateCode))" @onclick="SaveLinksAsync">@(IsSaving ? "Saving…" : "💾 Save")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string? TenantKey { get; set; }
+
+    private string EffectiveTenant = "kapson";
+    private bool CanManage;
+    private bool IsBusy;
+    private bool IsSaving;
+    private bool ShowSearch;
+    private bool ShowModal;
+    private string Search = string.Empty;
+    private string SelectedStateCode = string.Empty;
+    private readonly HashSet<string> SelectedCityCodes = new(StringComparer.OrdinalIgnoreCase);
+    private string? PageError;
+    private string? ListError;
+    private string? SaveError;
+
+    private List<MasterOptionDto> States = [];
+    private List<MasterOptionDto> Cities = [];
+
+    private List<MasterOptionDto> LinkedRows => Cities
+        .Where(c => !string.IsNullOrWhiteSpace(c.ParentCode))
+        .Where(c => string.IsNullOrWhiteSpace(Search) ||
+            c.Name.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            (States.FirstOrDefault(s => string.Equals(s.Code, c.ParentCode, StringComparison.OrdinalIgnoreCase))?.Name.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) == true))
+        .OrderBy(c => c.ParentCode).ThenBy(c => c.Name)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var caller = await PortalCaller.GetAsync();
+            EffectiveTenant = string.IsNullOrWhiteSpace(TenantKey) ? caller.TenantKey : TenantKey;
+            CanManage = await PortalCaller.HasAsync("MASTERS.MANAGE");
+            await LoadAsync();
+        }
+        catch (Exception ex) { PageError = ex.Message; }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            IsBusy = true;
+            ListError = null;
+            var all = await Masters.GetAllAsync(EffectiveTenant);
+            States = all.Where(x => x.Category == MasterCategories.State && x.IsActive).OrderBy(x => x.Name).ToList();
+            Cities = all.Where(x => x.Category == MasterCategories.City).OrderBy(x => x.Name).ToList();
+        }
+        catch (Exception ex) { ListError = ex.Message; }
+        finally { IsBusy = false; }
+    }
+
+    private void OpenModal()
+    {
+        SaveError = null;
+        SelectedStateCode = string.Empty;
+        SelectedCityCodes.Clear();
+        ShowModal = true;
+    }
+
+    private void OnStateSelected()
+    {
+        SelectedCityCodes.Clear();
+        if (string.IsNullOrWhiteSpace(SelectedStateCode)) return;
+        foreach (var c in Cities.Where(x => string.Equals(x.ParentCode, SelectedStateCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            SelectedCityCodes.Add(c.Code);
+        }
+    }
+
+    private void ToggleCity(string code, bool isChecked)
+    {
+        if (isChecked) SelectedCityCodes.Add(code);
+        else SelectedCityCodes.Remove(code);
+    }
+
+    private void SelectAllCities()
+    {
+        SelectedCityCodes.Clear();
+        foreach (var c in Cities) SelectedCityCodes.Add(c.Code);
+    }
+
+    private async Task SaveLinksAsync()
+    {
+        try
+        {
+            IsSaving = true;
+            SaveError = null;
+            var updated = 0;
+            foreach (var city in Cities)
+            {
+                var shouldLink = SelectedCityCodes.Contains(city.Code);
+                var isLinkedToThis = string.Equals(city.ParentCode, SelectedStateCode, StringComparison.OrdinalIgnoreCase);
+                if (shouldLink && !isLinkedToThis)
+                {
+                    city.ParentCode = SelectedStateCode;
+                    await Masters.SaveAsync(city);
+                    updated++;
+                }
+                else if (!shouldLink && isLinkedToThis)
+                {
+                    city.ParentCode = null;
+                    await Masters.SaveAsync(city);
+                    updated++;
+                }
+            }
+            Toast.Success($"Updated {updated} state-city link(s).");
+            ShowModal = false;
+            await LoadAsync();
+        }
+        catch (Exception ex) { SaveError = ex.Message; }
+        finally { IsSaving = false; }
+    }
+
+    private async Task UnlinkCityAsync(MasterOptionDto city)
+    {
+        try
+        {
+            city.ParentCode = null;
+            await Masters.SaveAsync(city);
+            Toast.Success($"Unlinked '{city.Name}'.");
+            await LoadAsync();
+        }
+        catch (Exception ex) { ListError = ex.Message; }
+    }
+}

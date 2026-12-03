@@ -25,6 +25,15 @@ public sealed class HrManagementDatabaseInitializer(
         logger.LogInformation("Applying HR Management SQL Server migrations.");
         await dbContext.Database.MigrateAsync(cancellationToken);
 
+        if (dbContext.Database.IsSqlServer())
+        {
+            const string upgradeSql = """
+                IF COL_LENGTH('platform.MasterOptions', 'MetadataJson') IS NULL
+                    ALTER TABLE [platform].[MasterOptions] ADD [MetadataJson] nvarchar(max) NULL;
+                """;
+            await dbContext.Database.ExecuteSqlRawAsync(upgradeSql, cancellationToken);
+        }
+
         if (!seedOnEmpty)
         {
             return;

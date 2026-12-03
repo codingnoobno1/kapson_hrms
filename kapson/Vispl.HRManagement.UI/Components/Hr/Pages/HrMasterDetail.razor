@@ -1,6 +1,7 @@
 @page "/hr/settings/masters/{MasterKey}"
 @page "/hr/{TenantKey}/settings/masters/{MasterKey}"
 @attribute [Authorize(Policy = "HrPortal")]
+@using System.Text.Json
 @inject IMasterDataService MasterDataService
 @inject HrPortalCaller PortalCaller
 @inject HrToastService Toast
@@ -138,6 +139,10 @@
                                     {
                                         <th>@(Entry.ParentLabel ?? MasterCategories.DisplayName(parentCategory))</th>
                                     }
+                                    @foreach (var col in ExtraColumns(MasterKey))
+                                    {
+                                        <th>@col.Header</th>
+                                    }
                                     @if (showDescription)
                                     {
                                         <th>Description</th>
@@ -173,6 +178,10 @@
                                         @if (parentCategory is not null)
                                         {
                                             <td>@ParentName(parentCategory, option.ParentCode)</td>
+                                        }
+                                        @foreach (var col in ExtraColumns(MasterKey))
+                                        {
+                                            <td>@GetMeta(option, col.Key)</td>
                                         }
                                         @if (showDescription)
                                         {
@@ -240,13 +249,14 @@
                 }
                 <ValidationSummary class="hr-validation" />
 
+                <h3 class="hr-modal-section-title">@PrimarySectionTitle(MasterKey)</h3>
                 <div class="hr-form-grid">
                     <label>
-                        @ItemLabel(editor.Category) Name
+                        @ItemLabel(editor.Category) Name<span class="hr-req">*</span>
                         <InputText @bind-Value="editor.Name" />
                     </label>
                     <label>
-                        Code
+                        @CodeLabel(MasterKey)<span class="hr-req">*</span>
                         <InputText @bind-Value="editor.Code" placeholder="CAPITALS_OR_DIGITS" disabled="@(editor.Id != 0)" />
                         @if (editor.Id != 0)
                         {
@@ -266,18 +276,176 @@
                             </InputSelect>
                         </label>
                     }
-                    @if (Entry?.ShowDescription == true)
-                    {
+                </div>
+
+                @* Exact reference-screen grouped fields per MasterKey (persisted in MetadataJson) *@
+                @if (string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase))
+                {
+                    <h3 class="hr-modal-section-title">Sub Department Information</h3>
+                    <div class="hr-form-grid">
+                        <label>Sub Department Name<span class="hr-req">*</span><input value="@MetaVal("subDeptName")" @onchange='e => SetMeta("subDeptName", e.Value)' placeholder="e.g., Retail Ops" /></label>
+                        <label>Sub Department Short Name<span class="hr-req">*</span><input value="@MetaVal("subDeptShort")" @onchange='e => SetMeta("subDeptShort", e.Value)' placeholder="e.g., OPS" /></label>
+                    </div>
+                    <h3 class="hr-modal-section-title">Head Information</h3>
+                    <div class="hr-form-grid">
+                        <label>Department Head<input value="@MetaVal("deptHead")" @onchange='e => SetMeta("deptHead", e.Value)' placeholder="e.g., EMP001" /></label>
+                        <label>HOD Code<input value="@MetaVal("hodCode")" @onchange='e => SetMeta("hodCode", e.Value)' placeholder="e.g., HD001" /></label>
+                    </div>
+                }
+                else if (string.Equals(MasterKey, "qualification", StringComparison.OrdinalIgnoreCase))
+                {
+                    <h3 class="hr-modal-section-title">Educational Details</h3>
+                    <div class="hr-form-grid">
+                        <label>Level<span class="hr-req">*</span>
+                            <select value="@MetaVal("level")" @onchange='e => SetMeta("level", e.Value)'>
+                                <option value="">Select Level</option>
+                                <option>School / Secondary</option><option>Diploma</option><option>Undergraduate</option><option>Postgraduate</option><option>Doctorate</option><option>Certification</option>
+                            </select>
+                        </label>
+                        <label>Duration<span class="hr-req">*</span><input value="@MetaVal("duration")" @onchange='e => SetMeta("duration", e.Value)' placeholder="e.g., 4 years, 2 years" /></label>
+                        <label>Field
+                            <select value="@MetaVal("field")" @onchange='e => SetMeta("field", e.Value)'>
+                                <option value="">Select Field</option>
+                                <option>Commerce</option><option>Business Administration</option><option>Engineering / Technology</option><option>Arts / Humanities</option><option>Fashion &amp; Retail</option><option>Science</option>
+                            </select>
+                        </label>
+                    </div>
+                }
+                else if (string.Equals(MasterKey, "allowance-deduction", StringComparison.OrdinalIgnoreCase))
+                {
+                    <h3 class="hr-modal-section-title">Type &amp; Mode</h3>
+                    <div class="hr-form-grid">
+                        <label>Account Type<span class="hr-req">*</span>
+                            <select value="@MetaVal("accountType")" @onchange='e => SetMeta("accountType", e.Value)'>
+                                <option value="">Select Account Type</option><option>Salary Expense</option><option>Statutory Liability</option><option>Reimbursement</option><option>Deduction Recovery</option>
+                            </select>
+                        </label>
+                        <label>Allowance or Deduction<span class="hr-req">*</span>
+                            <select value="@MetaVal("headKind")" @onchange='e => SetMeta("headKind", e.Value)'>
+                                <option value="">Select Type</option><option>Allowance</option><option>Deduction</option>
+                            </select>
+                        </label>
+                        <label>Allowance/Deduction Type<span class="hr-req">*</span>
+                            <select value="@MetaVal("subType")" @onchange='e => SetMeta("subType", e.Value)'>
+                                <option value="">Select Sub Type</option><option>Fixed</option><option>Percentage of Basic</option><option>Formula / Variable</option>
+                            </select>
+                        </label>
+                        <label>Rounding Mode<span class="hr-req">*</span>
+                            <select value="@MetaVal("roundingMode")" @onchange='e => SetMeta("roundingMode", e.Value)'>
+                                <option value="">Select Mode</option><option>Normal Rounding</option><option>Round Up</option><option>Round Down</option><option>No Rounding</option>
+                            </select>
+                        </label>
+                    </div>
+                    <h3 class="hr-modal-section-title">Settings</h3>
+                    <div class="hr-form-grid">
+                        <label>Apply Max Limit<span class="hr-req">*</span>
+                            <select value="@MetaVal("applyMaxLimit")" @onchange='e => SetMeta("applyMaxLimit", e.Value)'>
+                                <option value="No">No</option><option value="Yes">Yes</option>
+                            </select>
+                        </label>
+                        <label>For Present Days<span class="hr-req">*</span>
+                            <select value="@MetaVal("forPresentDays")" @onchange='e => SetMeta("forPresentDays", e.Value)'>
+                                <option value="No">No</option><option value="Yes">Yes</option>
+                            </select>
+                        </label>
+                    </div>
+                }
+                else if (string.Equals(MasterKey, "grade", StringComparison.OrdinalIgnoreCase))
+                {
+                    <h3 class="hr-modal-section-title">Salary Information</h3>
+                    <div class="hr-form-grid">
+                        <label>Minimum Basic Salary<input type="number" value="@MetaVal("minBasic", "0")" @onchange='e => SetMeta("minBasic", e.Value)' /></label>
+                        <label>Maximum Basic Salary<input type="number" value="@MetaVal("maxBasic", "0")" @onchange='e => SetMeta("maxBasic", e.Value)' /></label>
+                        <label>Fixed Basic Salary<input type="number" value="@MetaVal("fixedBasic", "0")" @onchange='e => SetMeta("fixedBasic", e.Value)' /></label>
+                    </div>
+                    <h3 class="hr-modal-section-title">Benefits</h3>
+                    <div class="hr-form-grid">
+                        <label>Holiday Benefit<span class="hr-req">*</span>
+                            <select value="@MetaVal("holidayBenefit", "Paid Benefit")" @onchange='e => SetMeta("holidayBenefit", e.Value)'>
+                                <option>Paid Benefit</option><option>Double Pay</option><option>Comp Off</option><option>No Benefit</option>
+                            </select>
+                        </label>
+                        <label>Leave Allowed (Per Month)<span class="hr-req">*</span><input type="number" value="@MetaVal("leaveAllowedMonth", "0")" @onchange='e => SetMeta("leaveAllowedMonth", e.Value)' /></label>
+                        <label class="hr-form-wide">No. Of Leaves To Cancel Benefit Of Allowed Leaves<span class="hr-req">*</span><input type="number" value="@MetaVal("cancelBenefitLeaves", "0")" @onchange='e => SetMeta("cancelBenefitLeaves", e.Value)' /></label>
+                    </div>
+                }
+                else if (string.Equals(MasterKey, "marital-status", StringComparison.OrdinalIgnoreCase))
+                {
+                    <h3 class="hr-modal-section-title">Family Benefits</h3>
+                    <div class="hr-form-grid">
+                        <label>Default Dependents<input type="number" value="@MetaVal("defaultDependents", "0")" @onchange='e => SetMeta("defaultDependents", e.Value)' placeholder="e.g., 0, 1" /></label>
+                        <label>Allow Family Benefits
+                            <select value="@MetaVal("allowFamilyBenefits", "No")" @onchange='e => SetMeta("allowFamilyBenefits", e.Value)'>
+                                <option value="No">No</option><option value="Yes">Yes</option>
+                            </select>
+                        </label>
+                    </div>
+                }
+                else if (string.Equals(MasterKey, "division-office-location", StringComparison.OrdinalIgnoreCase))
+                {
+                    <h3 class="hr-modal-section-title">Office Location Information</h3>
+                    <div class="hr-form-grid">
+                        <label>Office Location<span class="hr-req">*</span><input value="@MetaVal("officeLocation")" @onchange='e => SetMeta("officeLocation", e.Value)' placeholder="e.g., Chandigarh" /></label>
+                        <label>Office Address<span class="hr-req">*</span><input value="@MetaVal("officeAddress")" @onchange='e => SetMeta("officeAddress", e.Value)' placeholder="e.g., Sector 17, Chandigarh" /></label>
+                        <label>City<span class="hr-req">*</span><input value="@MetaVal("city")" @onchange='e => SetMeta("city", e.Value)' placeholder="e.g., Chandigarh" /></label>
+                        <label>State<span class="hr-req">*</span><input value="@MetaVal("state")" @onchange='e => SetMeta("state", e.Value)' placeholder="e.g., Punjab" /></label>
+                        <label>Country<span class="hr-req">*</span><input value="@MetaVal("country", "India")" @onchange='e => SetMeta("country", e.Value)' placeholder="e.g., India" /></label>
+                    </div>
+                    <h3 class="hr-modal-section-title">In Charge Information</h3>
+                    <div class="hr-form-grid">
+                        <label>In Charge Head<input value="@MetaVal("inChargeHead")" @onchange='e => SetMeta("inChargeHead", e.Value)' placeholder="e.g., EMP001" /></label>
+                        <label>In Charge Code<input value="@MetaVal("inChargeCode")" @onchange='e => SetMeta("inChargeCode", e.Value)' placeholder="e.g., IC001" /></label>
+                    </div>
+                }
+                else if (string.Equals(MasterKey, "document-category", StringComparison.OrdinalIgnoreCase))
+                {
+                    <h3 class="hr-modal-section-title">Category Details</h3>
+                    <div class="hr-form-grid">
+                        <label>Sub Category<span class="hr-req">*</span><input value="@MetaVal("subCategory")" @onchange='e => SetMeta("subCategory", e.Value)' placeholder="e.g., Personal" /></label>
+                    </div>
+                }
+                else if (string.Equals(MasterKey, "occupation", StringComparison.OrdinalIgnoreCase))
+                {
+                    <h3 class="hr-modal-section-title">Category &amp; Details</h3>
+                    <div class="hr-form-grid">
+                        <label>Category<span class="hr-req">*</span>
+                            <select value="@MetaVal("occCategory")" @onchange='e => SetMeta("occCategory", e.Value)'>
+                                <option value="">Select Category</option>
+                                <option>Government Service</option><option>Private Service</option><option>Business / Self-Employed</option><option>Professional</option><option>Agriculture</option><option>Other</option>
+                            </select>
+                        </label>
+                    </div>
+                }
+
+                @if (Entry?.ShowDescription == true)
+                {
+                    <h3 class="hr-modal-section-title">Description</h3>
+                    <div class="hr-form-grid">
                         <label class="hr-form-wide">
                             Description
                             <InputTextArea @bind-Value="editor.Description" rows="3" />
                         </label>
-                    }
-                    <label class="hr-check">
-                        <InputCheckbox @bind-Value="editor.IsActive" />
-                        <span>Active</span>
+                    </div>
+                }
+
+                <h3 class="hr-modal-section-title">Status</h3>
+                <div class="hr-form-grid">
+                    <label>
+                        Status<span class="hr-req">*</span>
+                        <select value="@(editor.IsActive ? "Active" : "Inactive")" @onchange='e => editor.IsActive = e.Value?.ToString() != "Inactive"'>
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
                     </label>
                 </div>
+
+                @if (string.Equals(MasterKey, "leaving-reason", StringComparison.OrdinalIgnoreCase))
+                {
+                    <div class="hr-tip-box warn">
+                        <strong>Tip:</strong>
+                        <p>Define exit reasons to track and analyze employee attrition trends. Categories help in grouping similar resignation reasons.</p>
+                    </div>
+                }
             </div>
 
             <div class="hr-modal-foot">
@@ -328,6 +496,7 @@
     private IReadOnlyList<MasterOptionDto> AllOptions = [];
 
     private MasterOptionDto? Editor;
+    private Dictionary<string, string> EditorMeta = new(StringComparer.OrdinalIgnoreCase);
     private MasterOptionDto? PendingDelete;
     private List<MasterOptionDto> OrderDraft = [];
 
@@ -455,12 +624,14 @@
             IsActive = true,
             SortOrder = count + 1
         };
+        EditorMeta = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private void OpenEdit(MasterOptionDto option)
     {
         SaveError = null;
         Editor = Copy(option);
+        EditorMeta = ParseMeta(option.MetadataJson);
     }
 
     private void CloseEditor()
@@ -483,6 +654,7 @@
         {
             Editor.Code = Editor.Code.Trim().ToUpperInvariant();
             Editor.Name = Editor.Name.Trim();
+            Editor.MetadataJson = EditorMeta.Count == 0 ? null : JsonSerializer.Serialize(EditorMeta);
             var isNew = Editor.Id == 0;
             var savedName = Editor.Name;
             var savedLabel = CardTitle(Editor.Category);
@@ -597,8 +769,63 @@
         SortOrder = option.SortOrder,
         ParentCode = option.ParentCode,
         Description = option.Description,
+        MetadataJson = option.MetadataJson,
         IsActive = option.IsActive,
         UpdatedUtc = option.UpdatedUtc
+    };
+
+    private string MetaVal(string key, string fallback = "") =>
+        EditorMeta.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val) ? val : fallback;
+
+    private void SetMeta(string key, object? val)
+    {
+        var str = val?.ToString()?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(str)) EditorMeta.Remove(key);
+        else EditorMeta[key] = str;
+    }
+
+    private static Dictionary<string, string> ParseMeta(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new(StringComparer.OrdinalIgnoreCase);
+        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? new(StringComparer.OrdinalIgnoreCase); }
+        catch { return new(StringComparer.OrdinalIgnoreCase); }
+    }
+
+    private static string GetMeta(MasterOptionDto option, string key)
+    {
+        var map = ParseMeta(option.MetadataJson);
+        return map.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v : "—";
+    }
+
+    private static IReadOnlyList<(string Key, string Header)> ExtraColumns(string key) => (key ?? string.Empty).ToLowerInvariant() switch
+    {
+        "department-sub-department" => [("subDeptName", "Sub Department"), ("deptHead", "Department Head"), ("hodCode", "HOD Code")],
+        "qualification" => [("level", "Level"), ("duration", "Duration"), ("field", "Field")],
+        "allowance-deduction" => [("accountType", "Account Type"), ("roundingMode", "Rounding Mode"), ("forPresentDays", "For Present Days")],
+        "grade" => [("minBasic", "Min Basic"), ("maxBasic", "Max Basic"), ("holidayBenefit", "Holiday Benefit"), ("leaveAllowedMonth", "Leaves / Mo")],
+        "marital-status" => [("defaultDependents", "Default Dependents"), ("allowFamilyBenefits", "Allow Family Benefits")],
+        "division-office-location" => [("officeLocation", "Office Location"), ("city", "City"), ("state", "State"), ("inChargeHead", "In Charge Head"), ("inChargeCode", "In Charge Code")],
+        "document-category" => [("subCategory", "Sub Category")],
+        "occupation" => [("occCategory", "Category")],
+        _ => []
+    };
+
+    private static string PrimarySectionTitle(string key) => (key ?? string.Empty).ToLowerInvariant() switch
+    {
+        "department-sub-department" => "Department Information",
+        "division-office-location" => "Division Information",
+        "leaving-reason" => "Reason Information",
+        "marital-status" => "Marital Status Information",
+        "occupation" => "Occupation Information",
+        _ => "Basic Information"
+    };
+
+    private static string CodeLabel(string key) => (key ?? string.Empty).ToLowerInvariant() switch
+    {
+        "department-sub-department" => "Department Short Name",
+        "grade" => "Grade Short Name",
+        "division-office-location" => "Division Short Name",
+        _ => "Code"
     };
 
     private string BackLink() =>

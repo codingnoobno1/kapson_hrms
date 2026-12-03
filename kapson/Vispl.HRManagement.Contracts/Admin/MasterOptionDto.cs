@@ -104,6 +104,8 @@ public static class MasterCategories
         // Sub Department (Report Configuration): a department can name another department of the
         // same category as its parent, rather than needing a second category just for that.
         Department => Department,
+        State => Country,
+        City => State,
         _ => null
     };
 
@@ -135,6 +137,9 @@ public sealed class MasterOptionDto
     [StringLength(80)] public string? ParentCode { get; set; }
 
     [StringLength(500)] public string? Description { get; set; }
+
+    /// <summary>Structured JSON for master-specific fields (e.g. Grade salary bands, Division address/in-charge, Qualification level/duration).</summary>
+    public string? MetadataJson { get; set; }
 
     public bool IsActive { get; set; } = true;
     public DateTimeOffset UpdatedUtc { get; set; }

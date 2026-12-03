@@ -1,0 +1,250 @@
+@page "/hr/settings/masters/link-employee-to-shift"
+@page "/hr/{TenantKey}/settings/masters/link-employee-to-shift"
+@attribute [Authorize(Policy = "HrPortal")]
+@inject IShiftConfigurationService Shifts
+@inject HrPortalCaller PortalCaller
+@inject HrToastService Toast
+
+<PageTitle>Link Employees To Working Shift | HR Portal</PageTitle>
+
+<HrSettingsPage TenantKey="@TenantKey" Title="Link Employees To Working Shift" Error="@PageError">
+    <section class="hr-panel hr-crud-card">
+        <div class="hr-crud-head" style="flex-wrap:wrap;gap:12px;">
+            <div>
+                <h2>Link Employees To Working Shift</h2>
+                <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+                    <span class="hr-shift-pill total">👥 Total: @Employees.Count</span>
+                    <span class="hr-shift-pill linked">✓ Linked: @Employees.Count(e => !string.IsNullOrWhiteSpace(e.CurrentShiftCode))</span>
+                    <span class="hr-shift-pill unlinked">⏳ Unlinked: @Employees.Count(e => string.IsNullOrWhiteSpace(e.CurrentShiftCode))</span>
+                </div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#F8FAFD;padding:8px 12px;border:1px solid #E2E8F0;border-radius:8px;">
+                <button class="hr-button small" type="button" disabled="@(SelectedShiftId == 0 || IsSaving)" @onclick="LinkFilteredAsync">
+                    + Link Filtered &gt; Shift
+                </button>
+                <span style="font-size:.78rem;color:#64748B;">Select a shift on the right, then use these buttons to bulk link/unlink</span>
+                <button class="hr-button small danger" type="button" disabled="@(SelectedShiftId == 0 || LinkedEmployees.Count == 0 || IsSaving)" @onclick="UnlinkAllFromShiftAsync">
+                    ✕ Unlink All From Shift
+                </button>
+            </div>
+        </div>
+
+        @if (ListError is not null) { <div class="hr-alert error compact">@ListError</div> }
+
+        <div class="hr-split-link-grid">
+            @* Left Pane: All Employees *@
+            <div class="hr-link-pane">
+                <div class="hr-link-pane-head navy">
+                    <span>All Employees</span>
+                    <span class="hr-link-badge">@FilteredAll.Count</span>
+                </div>
+                <div class="hr-link-pane-body">
+                    <input class="hr-crud-search" type="search" placeholder="Search by name, ID, dept..."
+                           @bind="LeftSearch" @bind:event="oninput" />
+                    <div class="hr-link-list">
+                        @foreach (var emp in FilteredAll)
+                        {
+                            var e = emp;
+                            var isInSelected = SelectedShift is not null && string.Equals(e.CurrentShiftCode, SelectedShift.Code, StringComparison.OrdinalIgnoreCase);
+                            <div class="hr-link-row">
+                                <span class="hr-link-avatar">@Initials(e.Name)</span>
+                                <div class="hr-link-meta">
+                                    <strong>@e.Name</strong>
+                                    <small>ID #@e.Id · @(e.DepartmentCode ?? "General")</small>
+                                </div>
+                                <span class="hr-status-pill @(string.IsNullOrWhiteSpace(e.CurrentShiftCode) ? "inactive" : "active")">
+                                    @(string.IsNullOrWhiteSpace(e.CurrentShiftCode) ? "Unassigned" : $"✓ {e.CurrentShiftCode}")
+                                </span>
+                                @if (isInSelected)
+                                {
+                                    <button type="button" class="hr-action-icon danger" title="Unlink from shift" @onclick="() => UnlinkOneAsync(e.Id)">✕</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="hr-action-icon" title="Link to selected shift" disabled="@(SelectedShiftId == 0 || IsSaving)" @onclick="() => LinkOneAsync(e.Id)">+</button>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @* Right Pane: Linked Employees *@
+            <div class="hr-link-pane">
+                <div class="hr-link-pane-head green">
+                    <span>Linked Employees</span>
+                    <span class="hr-link-badge">@LinkedEmployees.Count</span>
+                </div>
+                <div class="hr-link-pane-body">
+                    <select class="hr-crud-search" style="margin-bottom:8px;" @bind="SelectedShiftId">
+                        @foreach (var sh in ShiftDefs)
+                        {
+                            <option value="@sh.Id">@sh.Name (@sh.Code · @sh.StartTime.ToString("hh:mm tt") – @sh.EndTime.ToString("hh:mm tt"))</option>
+                        }
+                    </select>
+                    <input class="hr-crud-search" type="search" placeholder="Search Linked employees..."
+                           @bind="RightSearch" @bind:event="oninput" />
+                    <div class="hr-link-list">
+                        @if (LinkedEmployees.Count == 0)
+                        {
+                            <p class="hr-empty" style="padding:18px;">No employees linked to this shift yet.</p>
+                        }
+                        @foreach (var emp in LinkedEmployees)
+                        {
+                            var e = emp;
+                            <div class="hr-link-row">
+                                <span class="hr-link-avatar">@Initials(e.Name)</span>
+                                <div class="hr-link-meta">
+                                    <strong>@e.Name</strong>
+                                    <small>ID #@e.Id · @(e.DepartmentCode ?? "General")</small>
+                                </div>
+                                <button type="button" class="hr-action-icon danger" title="Remove from shift" disabled="@IsSaving" @onclick="() => UnlinkOneAsync(e.Id)">✕</button>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</HrSettingsPage>
+
+@code {
+    [Parameter] public string? TenantKey { get; set; }
+
+    private string EffectiveTenant = "kapson";
+    private string ActorName = "HR";
+    private bool IsSaving;
+    private string? PageError;
+    private string? ListError;
+    private string LeftSearch = string.Empty;
+    private string RightSearch = string.Empty;
+
+    private List<ShiftDefinitionAdminDto> ShiftDefs = [];
+    private List<AssignableEmployeeDto> Employees = [];
+    private List<ShiftAssignmentAdminDto> Assignments = [];
+    private long SelectedShiftId;
+
+    private ShiftDefinitionAdminDto? SelectedShift => ShiftDefs.FirstOrDefault(s => s.Id == SelectedShiftId);
+
+    private List<AssignableEmployeeDto> FilteredAll => Employees
+        .Where(e => string.IsNullOrWhiteSpace(LeftSearch) ||
+            e.Name.Contains(LeftSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            (e.DepartmentCode?.Contains(LeftSearch.Trim(), StringComparison.OrdinalIgnoreCase) == true) ||
+            e.Id.ToString().Contains(LeftSearch.Trim()))
+        .ToList();
+
+    private List<AssignableEmployeeDto> LinkedEmployees => SelectedShift is null
+        ? []
+        : Employees
+            .Where(e => string.Equals(e.CurrentShiftCode, SelectedShift.Code, StringComparison.OrdinalIgnoreCase))
+            .Where(e => string.IsNullOrWhiteSpace(RightSearch) ||
+                e.Name.Contains(RightSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                (e.DepartmentCode?.Contains(RightSearch.Trim(), StringComparison.OrdinalIgnoreCase) == true))
+            .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var caller = await PortalCaller.GetAsync();
+            EffectiveTenant = string.IsNullOrWhiteSpace(TenantKey) ? caller.TenantKey : TenantKey;
+            ActorName = caller.UserId;
+            await LoadAsync();
+        }
+        catch (Exception ex) { PageError = ex.Message; }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            ListError = null;
+            ShiftDefs = (await Shifts.GetDefinitionsAsync(EffectiveTenant)).Where(s => s.IsActive).ToList();
+            Employees = (await Shifts.GetAssignableEmployeesAsync(EffectiveTenant)).ToList();
+            Assignments = (await Shifts.GetAssignmentsAsync(EffectiveTenant)).ToList();
+            if (SelectedShiftId == 0 && ShiftDefs.Count > 0) SelectedShiftId = ShiftDefs[0].Id;
+        }
+        catch (Exception ex) { ListError = ex.Message; }
+    }
+
+    private async Task LinkOneAsync(long employeeId)
+    {
+        if (SelectedShiftId == 0) return;
+        try
+        {
+            IsSaving = true;
+            await Shifts.AssignAsync(new AssignShiftRequest
+            {
+                TenantKey = EffectiveTenant,
+                EmployeeId = employeeId,
+                ShiftDefinitionId = SelectedShiftId,
+                EffectiveFrom = DateOnly.FromDateTime(DateTime.Today)
+            }, ActorName);
+            Toast.Success("Employee linked to working shift.");
+            await LoadAsync();
+        }
+        catch (Exception ex) { ListError = ex.Message; }
+        finally { IsSaving = false; }
+    }
+
+    private async Task UnlinkOneAsync(long employeeId)
+    {
+        if (SelectedShift is null) return;
+        var assignment = Assignments.FirstOrDefault(a => a.EmployeeId == employeeId && string.Equals(a.ShiftCode, SelectedShift.Code, StringComparison.OrdinalIgnoreCase));
+        if (assignment is null) return;
+        try
+        {
+            IsSaving = true;
+            await Shifts.RemoveAssignmentAsync(EffectiveTenant, assignment.Id);
+            Toast.Success("Employee unlinked from shift.");
+            await LoadAsync();
+        }
+        catch (Exception ex) { ListError = ex.Message; }
+        finally { IsSaving = false; }
+    }
+
+    private async Task LinkFilteredAsync()
+    {
+        if (SelectedShift is null) return;
+        try
+        {
+            IsSaving = true;
+            var targets = FilteredAll.Where(e => !string.Equals(e.CurrentShiftCode, SelectedShift.Code, StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (var emp in targets)
+            {
+                await Shifts.AssignAsync(new AssignShiftRequest
+                {
+                    TenantKey = EffectiveTenant,
+                    EmployeeId = emp.Id,
+                    ShiftDefinitionId = SelectedShiftId,
+                    EffectiveFrom = DateOnly.FromDateTime(DateTime.Today)
+                }, ActorName);
+            }
+            Toast.Success($"Linked {targets.Count} employee(s) to {SelectedShift.Name}.");
+            await LoadAsync();
+        }
+        catch (Exception ex) { ListError = ex.Message; }
+        finally { IsSaving = false; }
+    }
+
+    private async Task UnlinkAllFromShiftAsync()
+    {
+        if (SelectedShift is null) return;
+        try
+        {
+            IsSaving = true;
+            var matching = Assignments.Where(a => string.Equals(a.ShiftCode, SelectedShift.Code, StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (var a in matching)
+            {
+                await Shifts.RemoveAssignmentAsync(EffectiveTenant, a.Id);
+            }
+            Toast.Success($"Unlinked {matching.Count} employee(s) from {SelectedShift.Name}.");
+            await LoadAsync();
+        }
+        catch (Exception ex) { ListError = ex.Message; }
+        finally { IsSaving = false; }
+    }
+
+    private static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+}
