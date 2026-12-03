@@ -309,12 +309,13 @@
                                 <tr>
                                     <th>Employee</th><th>Division</th><th>Department</th><th>Designation</th><th>Shift</th><th>Work Days</th>
                                     <th>Basic</th><th>HRA</th><th>Conv.</th><th>Other</th><th>Gross</th><th>PF</th><th>ESI</th><th>TDS</th>
-                                    <th title="Professional tax, loan and advance recovery, and other deductions">PT/Other</th><th>Net</th><th>Status</th>
+                                    <th title="Professional tax, loan and advance recovery, and other deductions">PT/Other</th><th>Net Pay</th><th>Status</th><th>Action</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach (var row in VisibleEmployees)
                                 {
+                                    var canEditRow = CanManage && !workspace.Run.IsApproved && row.Status is PayrollLineStatuses.Pending or PayrollLineStatuses.Generated;
                                     <tr @key="row.EmployeeId">
                                         <td>
                                             <span class="pay-person">
@@ -350,11 +351,17 @@
                                             <td class="pay-net">@Rupees(row.Amounts.NetPayable)</td>
                                         }
                                         <td>@StatusPill(row.Status)</td>
+                                        <td>
+                                            <span class="pay-row-actions">
+                                                <button type="button" class="pay-btn outline xs" title="View & print salary slip" @onclick="() => OpenSlip(row)">📄 Slip</button>
+                                                <button type="button" class="pay-btn outline xs" disabled="@(!canEditRow)" title="@(canEditRow ? "Edit employee salary" : "Locked after approval or payment")" @onclick="() => OpenEditSalary(row)">✎ Edit</button>
+                                            </span>
+                                        </td>
                                     </tr>
                                 }
                                 @if (VisibleEmployees.Count == 0)
                                 {
-                                    <tr><td colspan="17" class="pay-empty">No employee matches these filters.</td></tr>
+                                    <tr><td colspan="18" class="pay-empty">No employee matches these filters.</td></tr>
                                 }
                             </tbody>
                         </table>
@@ -398,8 +405,16 @@
                                           OnClose="CloseModal" OnConfirm="MarkPaidAsync" />
                     break;
                 case PayModal.Transfer:
-                    <PayrollTransferModal Workspace="workspace" IsBusy="IsBusy" Error="@ModalError"
-                                          OnClose="CloseModal" OnExecute="ExecuteTransferAsync" OnAdvice="DownloadAdviceAsync" />
+                    <PayrollTransferModal Workspace="workspace" CanApprove="CanApprove" IsBusy="IsBusy" Error="@ModalError"
+                                          OnClose="CloseModal" OnApprove="ApproveAsync" OnExecute="ExecuteTransferAsync" OnAdvice="DownloadAdviceAsync" />
+                    break;
+                case PayModal.EditSalary when SelectedEmployee is not null:
+                    <PayrollEditSalaryModal Row="SelectedEmployee" Scope="Scope()" IsBusy="IsBusy" Error="@ModalError"
+                                            OnClose="CloseModal" OnSave="SaveEditedLineAsync" />
+                    break;
+                case PayModal.Slip when SelectedEmployee is not null:
+                    <PayrollSlipModal Workspace="workspace" Row="SelectedEmployee"
+                                      OnClose="CloseModal" OnPrint="PrintSlipAsync" />
                     break;
             }
         }
@@ -414,12 +429,13 @@
     [Parameter] public string? TenantKey { get; set; }
 
     private enum PayTab { Division, Department, Individual }
-    private enum PayModal { None, Preview, MarkPaid, Transfer }
+    private enum PayModal { None, Preview, MarkPaid, Transfer, EditSalary, Slip }
 
     private static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
 
     private PayTab Tab = PayTab.Division;
     private PayModal Modal = PayModal.None;
+    private EmployeePayrollRowDto? SelectedEmployee;
 
     private int Month = DateTime.Today.Month;
     private int Year = DateTime.Today.Year;
@@ -679,6 +695,32 @@
     {
         ModalError = null;
         Modal = PayModal.None;
+        SelectedEmployee = null;
+    }
+
+    private void OpenEditSalary(EmployeePayrollRowDto row)
+    {
+        SelectedEmployee = row;
+        OpenModal(PayModal.EditSalary);
+    }
+
+    private void OpenSlip(EmployeePayrollRowDto row)
+    {
+        SelectedEmployee = row;
+        OpenModal(PayModal.Slip);
+    }
+
+    private Task SaveEditedLineAsync(UpdatePayrollLineRequest request) => RunAsync(async caller =>
+    {
+        request.Scope = Scope();
+        var updated = await Payroll.UpdateLineAsync(caller, request);
+        return $"Updated salary for {updated.DisplayName} ({updated.EmployeeNumber}) — Net Pay {Rupees(updated.Amounts.NetPayable)}.";
+    });
+
+    private async Task PrintSlipAsync()
+    {
+        await JS.InvokeVoidAsync("hrPayroll.printElement", "pay-slip-print-area",
+            $"Salary Slip — {SelectedEmployee?.DisplayName} ({Workspace?.MonthLabel})");
     }
 
     private async Task ExportAsync()

@@ -179,6 +179,122 @@ public sealed class PayrollService(
         return new PayrollRunResultDto(run.Id.ToString(), ready.Count, skipped.Count, skipped);
     }
 
+    public async Task<EmployeePayrollRowDto> UpdateLineAsync(
+        MobileCallerContext caller, UpdatePayrollLineRequest request, CancellationToken cancellationToken = default)
+    {
+        Require(caller, ManagePermission);
+        ValidateScope(request.Scope);
+
+        var whole = new PayrollScopeQuery { Month = request.Scope.Month, Year = request.Scope.Year, SalaryType = request.Scope.SalaryType };
+        var context = await LoadAsync(caller.TenantKey, whole, cancellationToken);
+
+        if (context.Run?.ApprovedUtc is { } approved)
+        {
+            throw new MobileValidationException(
+                "PAYROLL_APPROVED", $"{MonthLabel(request.Scope)} payroll was approved on {approved:dd MMM yyyy} and can no longer be edited.");
+        }
+
+        var employeeId = ParseId(request.EmployeeId);
+        var item = context.Calculations.FirstOrDefault(c => c.Employee.Id == employeeId)
+            ?? throw new MobileValidationException("EMPLOYEE_NOT_FOUND", "Employee not found in this payroll scope.");
+
+        if (item.Line?.Status is PayrollLineStatuses.Paid or PayrollLineStatuses.Transferred)
+        {
+            throw new MobileValidationException("PAYROLL_LOCKED", $"Cannot edit {item.Employee.DisplayName}'s salary because it is already {item.Line.Status}.");
+        }
+
+        var totalDays = Math.Clamp(request.TotalDays, 1, 31);
+        var workingDays = Math.Clamp(request.WorkingDays, 0, totalDays);
+        var absentDays = Math.Clamp(request.AbsentDays, 0, totalDays);
+        var daysInMonth = DateTime.DaysInMonth(request.Scope.Year, request.Scope.Month);
+        var payableDays = Math.Clamp(daysInMonth - absentDays, 0, daysInMonth);
+
+        var basic = Math.Round(Math.Max(0, request.Basic), 2);
+        var hra = Math.Round(Math.Max(0, request.Hra), 2);
+        var conv = Math.Round(Math.Max(0, request.Conveyance), 2);
+        var otherAllow = Math.Round(Math.Max(0, request.OtherAllowance), 2);
+        var gross = basic + hra + conv + otherAllow;
+
+        var pf = Math.Round(Math.Max(0, request.Pf), 2);
+        var esi = Math.Round(Math.Max(0, request.Esi), 2);
+        var tds = Math.Round(Math.Max(0, request.Tds), 2);
+        var otherDed = Math.Round(Math.Max(0, request.OtherDeduction), 2);
+        var deductions = pf + esi + tds + otherDed;
+        var netPayable = Math.Max(0, gross - deductions);
+
+        var now = DateTimeOffset.UtcNow;
+        var run = await payroll.GetOrCreateRunAsync(new PayrollRunRecord
+        {
+            TenantKey = caller.TenantKey,
+            Year = request.Scope.Year,
+            Month = request.Scope.Month,
+            SalaryType = request.Scope.SalaryType,
+            GeneratedUtc = now,
+            GeneratedBy = caller.UserId
+        }, cancellationToken);
+
+        var updatedBreakdown = new SalaryBreakdownDto(
+            basic,
+            [
+                new SalaryLineDto("HRA", "HRA", hra, "Manual edit"),
+                new SalaryLineDto("CONVEYANCE", "Conveyance", conv, "Manual edit"),
+                new SalaryLineDto("OTHER_ALLOW", "Other Allowance", otherAllow, "Manual edit")
+            ],
+            gross,
+            [
+                new SalaryLineDto("PF", "Provident Fund", pf, "Manual edit"),
+                new SalaryLineDto("ESI", "ESI", esi, "Manual edit"),
+                new SalaryLineDto("TDS", "TDS", tds, "Manual edit"),
+                new SalaryLineDto("OTHER_DED", "Other Deduction", otherDed, "Manual edit")
+            ],
+            deductions,
+            netPayable);
+
+        var record = new PayrollLineRecord
+        {
+            TenantKey = caller.TenantKey,
+            RunId = run.Id,
+            EmployeeId = item.Employee.Id,
+            EmployeeNumber = item.Employee.EmployeeNumber,
+            DisplayName = item.Employee.DisplayName,
+            DivisionCode = item.Row.DivisionCode,
+            DepartmentCode = item.Row.DepartmentCode,
+            Designation = item.Row.Designation,
+            GradeCode = item.Employee.GradeCode ?? "CUSTOM",
+            ShiftCode = item.Row.ShiftCode,
+            WorkedDays = workingDays,
+            ExpectedDays = totalDays,
+            PayableDays = payableDays,
+            DaysInMonth = daysInMonth,
+            Basic = basic,
+            Hra = hra,
+            Conveyance = conv,
+            OtherAllowances = otherAllow,
+            Gross = gross,
+            Pf = pf,
+            Esi = esi,
+            Tds = tds,
+            OtherDeductions = otherDed,
+            Deductions = deductions,
+            NetPayable = netPayable,
+            BreakdownJson = JsonSerializer.Serialize(updatedBreakdown, Json),
+            Status = PayrollLineStatuses.Generated,
+            UpdatedBy = caller.UserId,
+            UpdatedUtc = now
+        };
+
+        await payroll.UpsertLinesAsync([record], cancellationToken);
+
+        return item.Row with
+        {
+            WorkedDays = workingDays,
+            ExpectedDays = totalDays,
+            Amounts = AmountsOf(record),
+            Status = PayrollLineStatuses.Generated,
+            PendingReason = null
+        };
+    }
+
     public async Task ApproveAsync(
         MobileCallerContext caller, PayrollScopeQuery scope, CancellationToken cancellationToken = default)
     {

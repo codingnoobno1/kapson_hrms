@@ -184,3 +184,21 @@ public sealed record BankTransferResultDto(
 
 /// <summary>A bank upload workbook (.xlsx) for selected employees, with full account numbers.</summary>
 public sealed record BankAdviceDto(string FileName, byte[] Content, string ContentType, decimal TotalAmount, int Employees);
+
+public sealed class UpdatePayrollLineRequest
+{
+    [Required] public PayrollScopeQuery Scope { get; set; } = new();
+    [Required] public string EmployeeId { get; set; } = string.Empty;
+    [Range(1, 31)] public int TotalDays { get; set; } = 26;
+    [Range(0, 31)] public int WorkingDays { get; set; } = 26;
+    [Range(0, 31)] public int LeaveDays { get; set; }
+    [Range(0, 31)] public int AbsentDays { get; set; }
+    [Range(0, 100_000_000)] public decimal Basic { get; set; }
+    [Range(0, 100_000_000)] public decimal Hra { get; set; }
+    [Range(0, 100_000_000)] public decimal Conveyance { get; set; }
+    [Range(0, 100_000_000)] public decimal OtherAllowance { get; set; }
+    [Range(0, 100_000_000)] public decimal Pf { get; set; }
+    [Range(0, 100_000_000)] public decimal Esi { get; set; }
+    [Range(0, 100_000_000)] public decimal Tds { get; set; }
+    [Range(0, 100_000_000)] public decimal OtherDeduction { get; set; }
+}

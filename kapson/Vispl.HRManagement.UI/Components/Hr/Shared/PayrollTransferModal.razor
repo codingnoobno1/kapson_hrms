@@ -21,7 +21,13 @@
         }
         @if (!Workspace.Run.IsApproved)
         {
-            <div class="hr-alert warning compact">Approve @Workspace.MonthLabel payroll from Preview before transferring salaries.</div>
+            <div class="hr-alert warning compact" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                <span>Approve @Workspace.MonthLabel payroll before transferring salaries.</span>
+                @if (CanApprove)
+                {
+                    <button type="button" class="pay-btn primary xs" disabled="@IsBusy" @onclick="OnApprove">✓ Approve Payroll Now</button>
+                }
+            </div>
         }
 
         <div class="pay-mini-tiles four">
@@ -62,7 +68,7 @@
             </label>
             <label>
                 Reference No.
-                <input type="text" readonly placeholder="Assigned when the transfer is recorded" />
+                <input type="text" readonly value="@ReferencePreview" title="Server assigns final batch reference on execution" />
             </label>
         </div>
 
@@ -132,9 +138,11 @@
 
 @code {
     [Parameter, EditorRequired] public PayrollWorkspaceDto Workspace { get; set; } = default!;
+    [Parameter] public bool CanApprove { get; set; }
     [Parameter] public bool IsBusy { get; set; }
     [Parameter] public string? Error { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnApprove { get; set; }
     [Parameter] public EventCallback<ExecuteBankTransferRequest> OnExecute { get; set; }
     [Parameter] public EventCallback<ExecuteBankTransferRequest> OnAdvice { get; set; }
 
@@ -144,6 +152,7 @@
     private string Mode = "IMPS";
     private string Search = string.Empty;
     private string Filter = string.Empty;
+    private readonly string ReferencePreview = $"TXN-{Random.Shared.Next(10000000, 99999999)}";
 
     private IReadOnlyList<EmployeePayrollRowDto> Generated =>
         Workspace.Employees.Where(row => row.Status == PayrollLineStatuses.Generated).ToList();

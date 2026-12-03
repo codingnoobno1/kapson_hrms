@@ -1,0 +1,227 @@
+@using Vispl.HRManagement.Contracts.Admin
+
+<div class="hr-modal-backdrop" @onclick="OnClose"></div>
+
+<div class="pay-modal wide" role="dialog" aria-modal="true" aria-label="@($"Edit Salary - {Row.DisplayName}")">
+    <div class="pay-modal-head blue">
+        <h2>Edit Salary - @Row.DisplayName</h2>
+        <button type="button" class="pay-modal-close" aria-label="Close" @onclick="OnClose">✕</button>
+    </div>
+
+    <div class="pay-modal-body">
+        @if (Error is not null)
+        {
+            <div class="hr-alert error compact">@Error</div>
+        }
+
+        <h3 class="pay-section-title">Employee Information</h3>
+        <div class="pay-edit-grid three">
+            <label>
+                Employee ID
+                <input type="text" value="@Row.EmployeeNumber" readonly />
+            </label>
+            <label>
+                Name
+                <input type="text" value="@Row.DisplayName" readonly />
+            </label>
+            <label>
+                Designation
+                <input type="text" value="@Row.Designation" readonly />
+            </label>
+            <label>
+                Department
+                <input type="text" value="@Row.DepartmentName" readonly />
+            </label>
+            <label>
+                Division
+                <input type="text" value="@Row.DivisionName" readonly />
+            </label>
+            <label>
+                Shift
+                <input type="text" value="@(Row.ShiftCode ?? "—")" readonly />
+            </label>
+        </div>
+
+        <h3 class="pay-section-title">Working Days</h3>
+        <div class="pay-edit-grid four">
+            <label>
+                Total Days
+                <input type="number" min="1" max="31" @bind="TotalDays" @bind:event="oninput" />
+            </label>
+            <label>
+                Working Days
+                <input type="number" min="0" max="31" @bind="WorkingDays" @bind:event="oninput" />
+            </label>
+            <label>
+                Leave
+                <input type="number" min="0" max="31" @bind="LeaveDays" @bind:event="oninput" />
+            </label>
+            <label>
+                Absent Days
+                <input type="number" min="0" max="31" @bind="AbsentDays" @bind:event="oninput" />
+            </label>
+        </div>
+
+        <h3 class="pay-section-title">Earnings</h3>
+        <div class="pay-edit-grid four">
+            <label>
+                Basic Salary
+                <input type="number" min="0" step="1" @bind="Basic" @bind:event="oninput" />
+            </label>
+            <label>
+                HRA
+                <input type="number" min="0" step="1" @bind="Hra" @bind:event="oninput" />
+            </label>
+            <label>
+                Conveyance
+                <input type="number" min="0" step="1" @bind="Conveyance" @bind:event="oninput" />
+            </label>
+            <label>
+                Other Allowance
+                <input type="number" min="0" step="1" @bind="OtherAllowance" @bind:event="oninput" />
+            </label>
+        </div>
+
+        <h3 class="pay-section-title">Deductions</h3>
+        <div class="pay-edit-grid four">
+            <label>
+                PF
+                <input type="number" min="0" step="1" @bind="Pf" @bind:event="oninput" />
+            </label>
+            <label>
+                ESI
+                <input type="number" min="0" step="1" @bind="Esi" @bind:event="oninput" />
+            </label>
+            <label>
+                TDS
+                <input type="number" min="0" step="1" @bind="Tds" @bind:event="oninput" />
+            </label>
+            <label>
+                Other Deduction
+                <input type="number" min="0" step="1" @bind="OtherDeduction" @bind:event="oninput" />
+            </label>
+        </div>
+
+        <div class="pay-transfer-total">
+            <div>
+                <strong>Net Take-Home Pay</strong>
+                <small>@PayrollFormat.RupeesInWords(NetPay)</small>
+            </div>
+            <span>@PayrollFormat.Rupees(NetPay)</span>
+        </div>
+    </div>
+
+    <div class="pay-modal-foot">
+        <span></span>
+        <span class="pay-modal-actions">
+            <button type="button" class="pay-btn grey" disabled="@IsBusy" @onclick="OnClose">✕ Cancel</button>
+            <button type="button" class="pay-btn coral" disabled="@IsBusy" @onclick="Recalculate">↻ Recalculate</button>
+            <button type="button" class="pay-btn primary" disabled="@IsBusy" @onclick="SaveAsync">
+                @(IsBusy ? "Saving…" : "💾 Save")
+            </button>
+        </span>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public EmployeePayrollRowDto Row { get; set; } = default!;
+    [Parameter, EditorRequired] public PayrollScopeQuery Scope { get; set; } = default!;
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<UpdatePayrollLineRequest> OnSave { get; set; }
+
+    private string _boundEmployeeId = string.Empty;
+
+    private int TotalDays = 26;
+    private int WorkingDays = 26;
+    private int LeaveDays;
+    private int AbsentDays;
+
+    private decimal Basic;
+    private decimal Hra;
+    private decimal Conveyance;
+    private decimal OtherAllowance;
+
+    private decimal Pf;
+    private decimal Esi;
+    private decimal Tds;
+    private decimal OtherDeduction;
+
+    private decimal BaseBasic;
+    private decimal BaseHra;
+    private decimal BaseConveyance;
+    private decimal BaseOtherAllowance;
+    private int BaseExpectedDays = 26;
+
+    private decimal Gross => Math.Max(0, Basic) + Math.Max(0, Hra) + Math.Max(0, Conveyance) + Math.Max(0, OtherAllowance);
+    private decimal TotalDeductions => Math.Max(0, Pf) + Math.Max(0, Esi) + Math.Max(0, Tds) + Math.Max(0, OtherDeduction);
+    private decimal NetPay => Math.Max(0, Gross - TotalDeductions);
+
+    protected override void OnParametersSet()
+    {
+        if (string.Equals(_boundEmployeeId, Row.EmployeeId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _boundEmployeeId = Row.EmployeeId;
+        TotalDays = Math.Max(1, Row.ExpectedDays);
+        WorkingDays = Math.Clamp(Row.WorkedDays, 0, TotalDays);
+        AbsentDays = Math.Max(0, TotalDays - WorkingDays);
+        LeaveDays = 0;
+
+        Basic = Math.Round(Row.Amounts.Basic, 0);
+        Hra = Math.Round(Row.Amounts.Hra, 0);
+        Conveyance = Math.Round(Row.Amounts.Conveyance, 0);
+        OtherAllowance = Math.Round(Row.Amounts.OtherAllowances, 0);
+
+        Pf = Math.Round(Row.Amounts.Pf, 0);
+        Esi = Math.Round(Row.Amounts.Esi, 0);
+        Tds = Math.Round(Row.Amounts.Tds, 0);
+        OtherDeduction = Math.Round(Row.Amounts.OtherDeductions, 0);
+
+        // Preserve full-month baseline so Recalculate can prorate cleanly when WorkingDays changes.
+        BaseExpectedDays = TotalDays;
+        var ratio = WorkingDays > 0 ? (decimal)TotalDays / WorkingDays : 1m;
+        BaseBasic = Math.Round(Basic * ratio, 0);
+        BaseHra = Math.Round(Hra * ratio, 0);
+        BaseConveyance = Math.Round(Conveyance * ratio, 0);
+        BaseOtherAllowance = Math.Round(OtherAllowance * ratio, 0);
+    }
+
+    private void Recalculate()
+    {
+        var total = Math.Max(1, TotalDays);
+        var paidDays = Math.Clamp(WorkingDays + LeaveDays, 0, total);
+        AbsentDays = Math.Max(0, total - paidDays);
+
+        var factor = (decimal)paidDays / total;
+        Basic = Math.Round(BaseBasic * factor, 0);
+        Hra = Math.Round(BaseHra * factor, 0);
+        Conveyance = Math.Round(BaseConveyance * factor, 0);
+        OtherAllowance = Math.Round(BaseOtherAllowance * factor, 0);
+
+        var gross = Gross;
+        Pf = Math.Round(Basic * 0.12m, 0);
+        Esi = gross > 0 && gross <= 21_000m ? Math.Round(gross * 0.0075m, 0) : 0m;
+    }
+
+    private Task SaveAsync() => OnSave.InvokeAsync(new UpdatePayrollLineRequest
+    {
+        Scope = Scope,
+        EmployeeId = Row.EmployeeId,
+        TotalDays = Math.Max(1, TotalDays),
+        WorkingDays = Math.Clamp(WorkingDays, 0, Math.Max(1, TotalDays)),
+        LeaveDays = Math.Max(0, LeaveDays),
+        AbsentDays = Math.Max(0, AbsentDays),
+        Basic = Math.Max(0, Basic),
+        Hra = Math.Max(0, Hra),
+        Conveyance = Math.Max(0, Conveyance),
+        OtherAllowance = Math.Max(0, OtherAllowance),
+        Pf = Math.Max(0, Pf),
+        Esi = Math.Max(0, Esi),
+        Tds = Math.Max(0, Tds),
+        OtherDeduction = Math.Max(0, OtherDeduction)
+    });
+}

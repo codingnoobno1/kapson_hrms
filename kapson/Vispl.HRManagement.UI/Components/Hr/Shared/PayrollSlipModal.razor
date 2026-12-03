@@ -1,0 +1,84 @@
+@using Vispl.HRManagement.Contracts.Admin
+
+<div class="hr-modal-backdrop" @onclick="OnClose"></div>
+
+<div class="pay-modal wide" role="dialog" aria-modal="true" aria-label="@($"Salary Slip - {Row.DisplayName}")">
+    <div class="pay-modal-head blue">
+        <h2>Salary Slip — @Row.DisplayName (@Workspace.MonthLabel)</h2>
+        <button type="button" class="pay-modal-close" aria-label="Close" @onclick="OnClose">✕</button>
+    </div>
+
+    <div class="pay-modal-body" id="pay-slip-print-area">
+        <div class="pay-slip-banner">
+            <div>
+                <strong>@Workspace.TenantDisplayName</strong>
+                <small>Payslip for @Workspace.MonthLabel (@Workspace.SalaryType Salary)</small>
+            </div>
+            <span class="pay-status @Row.Status.ToLowerInvariant()">● @Row.Status</span>
+        </div>
+
+        <div class="pay-edit-grid three" style="margin-top:12px;">
+            <label>Employee ID<input type="text" value="@Row.EmployeeNumber" readonly /></label>
+            <label>Employee Name<input type="text" value="@Row.DisplayName" readonly /></label>
+            <label>Designation<input type="text" value="@Row.Designation" readonly /></label>
+            <label>Division<input type="text" value="@Row.DivisionName" readonly /></label>
+            <label>Department<input type="text" value="@Row.DepartmentName" readonly /></label>
+            <label>Work Days<input type="text" value="@($"{Row.WorkedDays} / {Row.ExpectedDays}")" readonly /></label>
+        </div>
+
+        <div class="pay-slip-columns">
+            <table class="pay-table">
+                <thead>
+                    <tr><th>Earnings</th><th class="numeric">Amount</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Basic Salary</td><td class="numeric">@PayrollFormat.Rupees(Row.Amounts.Basic)</td></tr>
+                    <tr><td>HRA</td><td class="numeric">@PayrollFormat.Rupees(Row.Amounts.Hra)</td></tr>
+                    <tr><td>Conveyance</td><td class="numeric">@PayrollFormat.Rupees(Row.Amounts.Conveyance)</td></tr>
+                    <tr><td>Other Allowance</td><td class="numeric">@PayrollFormat.Rupees(Row.Amounts.OtherAllowances)</td></tr>
+                </tbody>
+                <tfoot>
+                    <tr class="pay-total"><td>Gross Earnings</td><td class="numeric">@PayrollFormat.Rupees(Row.Amounts.Gross)</td></tr>
+                </tfoot>
+            </table>
+
+            <table class="pay-table">
+                <thead>
+                    <tr><th>Deductions</th><th class="numeric">Amount</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Provident Fund (PF)</td><td class="numeric">@PayrollFormat.Rupees(Row.Amounts.Pf)</td></tr>
+                    <tr><td>ESI</td><td class="numeric">@PayrollFormat.Rupees(Row.Amounts.Esi)</td></tr>
+                    <tr><td>Income Tax (TDS)</td><td class="numeric">@PayrollFormat.Rupees(Row.Amounts.Tds)</td></tr>
+                    <tr><td>PT / Other Deductions</td><td class="numeric">@PayrollFormat.Rupees(Row.Amounts.OtherDeductions)</td></tr>
+                </tbody>
+                <tfoot>
+                    <tr class="pay-total"><td>Total Deductions</td><td class="numeric">@PayrollFormat.Rupees(Row.Amounts.Deductions)</td></tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <div class="pay-transfer-total">
+            <div>
+                <strong>Net Take-Home Pay</strong>
+                <small>@PayrollFormat.RupeesInWords(Row.Amounts.NetPayable)</small>
+            </div>
+            <span>@PayrollFormat.Rupees(Row.Amounts.NetPayable)</span>
+        </div>
+    </div>
+
+    <div class="pay-modal-foot">
+        <span></span>
+        <span class="pay-modal-actions">
+            <button type="button" class="pay-btn grey" @onclick="OnClose">✕ Close</button>
+            <button type="button" class="pay-btn primary" @onclick="OnPrint">🖨 Print / Save PDF</button>
+        </span>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PayrollWorkspaceDto Workspace { get; set; } = default!;
+    [Parameter, EditorRequired] public EmployeePayrollRowDto Row { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnPrint { get; set; }
+}

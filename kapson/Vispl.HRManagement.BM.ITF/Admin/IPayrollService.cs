@@ -26,4 +26,7 @@ public interface IPayrollService
 
     Task<BankAdviceDto> BuildAdviceAsync(
         MobileCallerContext caller, ExecuteBankTransferRequest request, CancellationToken cancellationToken = default);
+
+    Task<EmployeePayrollRowDto> UpdateLineAsync(
+        MobileCallerContext caller, UpdatePayrollLineRequest request, CancellationToken cancellationToken = default);
 }

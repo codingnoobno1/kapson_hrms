@@ -32,4 +32,61 @@ public static class PayrollFormat
         DateOnly.TryParseExact(value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
             ? date
             : null;
+
+    public static string RupeesInWords(decimal amount)
+    {
+        var whole = (long)Math.Round(Math.Max(0, amount), MidpointRounding.AwayFromZero);
+        if (whole == 0)
+        {
+            return "Zero Rupees Only";
+        }
+
+        return $"{ConvertIndian(whole)} Rupees Only";
+    }
+
+    private static string ConvertIndian(long n)
+    {
+        string[] ones =
+        [
+            "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+            "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+            "Seventeen", "Eighteen", "Nineteen"
+        ];
+        string[] tens =
+        [
+            "", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"
+        ];
+
+        string TwoDigits(long v) => v < 20
+            ? ones[v]
+            : tens[v / 10] + (v % 10 > 0 ? " " + ones[v % 10] : "");
+
+        var parts = new List<string>();
+        if (n >= 10_000_000)
+        {
+            parts.Add($"{ConvertIndian(n / 10_000_000)} Crore");
+            n %= 10_000_000;
+        }
+        if (n >= 100_000)
+        {
+            parts.Add($"{TwoDigits(n / 100_000)} Lakh");
+            n %= 100_000;
+        }
+        if (n >= 1_000)
+        {
+            parts.Add($"{TwoDigits(n / 1_000)} Thousand");
+            n %= 1_000;
+        }
+        if (n >= 100)
+        {
+            parts.Add($"{ones[n / 100]} Hundred");
+            n %= 100;
+        }
+        if (n > 0)
+        {
+            parts.Add(TwoDigits(n));
+        }
+
+        return string.Join(' ', parts);
+    }
 }

@@ -3064,3 +3064,103 @@ html[data-hr-dark="true"] .emp-card-edit { color: var(--hr-accent); }
     place-items: center;
     box-shadow: 0 2px 6px rgba(0, 0, 0, .2);
 }
+
+
+/* ---- Edit Salary & Salary Slip Modal Styles ---- */
+.pay-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.pay-btn.xs {
+    padding: 4px 9px;
+    font-size: .74rem;
+    min-height: 28px;
+}
+
+.pay-btn.coral {
+    background: #F45B69;
+    border-color: #F45B69;
+    color: #fff;
+}
+
+.pay-btn.coral:hover:not(:disabled) {
+    background: #E04352;
+    border-color: #E04352;
+}
+
+.pay-edit-grid {
+    display: grid;
+    gap: 12px 14px;
+    margin-bottom: 16px;
+}
+
+.pay-edit-grid.three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.pay-edit-grid.four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.pay-edit-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: .76rem;
+    font-weight: 600;
+    color: var(--hr-text-muted, #475569);
+}
+
+.pay-edit-grid input {
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--hr-border, #CBD5E1);
+    border-radius: 6px;
+    background: var(--hr-surface, #fff);
+    color: var(--hr-text, #0F172A);
+    font-size: .86rem;
+}
+
+.pay-edit-grid input[readonly] {
+    background: var(--hr-surface-alt, #F8FAFC);
+    color: var(--hr-text-muted, #475569);
+}
+
+.pay-slip-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: var(--hr-surface-alt, #F8FAFC);
+    border: 1px solid var(--hr-border, #E2E8F0);
+}
+
+.pay-slip-banner strong {
+    display: block;
+    font-size: 1rem;
+    color: var(--hr-text, #0F172A);
+}
+
+.pay-slip-banner small {
+    color: var(--hr-text-muted, #64748B);
+    font-size: .78rem;
+}
+
+.pay-slip-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin: 14px 0 16px;
+}
+
+@media (max-width: 760px) {
+    .pay-edit-grid.three,
+    .pay-edit-grid.four,
+    .pay-slip-columns {
+        grid-template-columns: 1fr;
+    }
+}
