@@ -6,12 +6,27 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
-    <link rel="stylesheet" href="_content/Vispl.HRManagement.UI/site.css?v=20261118-4" />
+    <link rel="stylesheet" href="_content/Vispl.HRManagement.UI/site.css?v=20261203-1" />
+    <script>
+        (function () {
+            try {
+                var raw = localStorage.getItem('vispl_hr_theme_v1');
+                if (!raw) return;
+                var p = JSON.parse(raw);
+                if (!p || !p.vars) return;
+                var r = document.documentElement;
+                for (var k in p.vars) { if (Object.prototype.hasOwnProperty.call(p.vars, k)) r.style.setProperty(k, p.vars[k]); }
+                r.setAttribute('data-hr-theme', p.key || 'classic-royal');
+                r.setAttribute('data-hr-dark', p.isDark ? 'true' : 'false');
+            } catch (_) { }
+        })();
+    </script>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 <body>
     <Routes @rendermode="InteractiveServer" />
     <script src="_framework/blazor.web.js"></script>
+    <script src="_content/Vispl.HRManagement.UI/hr-theme.js?v=20261203-1"></script>
     <script src="_content/Vispl.HRManagement.UI/hr-payroll.js?v=20260915-1"></script>
     <script src="_content/Vispl.HRManagement.UI/hr-orgchart.js?v=20261118-2"></script>
 </body>

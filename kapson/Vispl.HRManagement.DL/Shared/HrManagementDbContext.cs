@@ -26,6 +26,7 @@ public sealed partial class HrManagementDbContext(DbContextOptions<HrManagementD
     public DbSet<LoanRepaymentEntity> LoanRepayments => Set<LoanRepaymentEntity>();
     public DbSet<EmployeeAppSettingsEntity> EmployeeAppSettings => Set<EmployeeAppSettingsEntity>();
     public DbSet<ThemeTemplateEntity> ThemeTemplates => Set<ThemeTemplateEntity>();
+    public DbSet<UserThemePreferenceEntity> UserThemePreferences => Set<UserThemePreferenceEntity>();
     public DbSet<MediaAssetEntity> MediaAssets => Set<MediaAssetEntity>();
     public DbSet<JobOpeningEntity> JobOpenings => Set<JobOpeningEntity>();
     public DbSet<CandidateEntity> Candidates => Set<CandidateEntity>();
@@ -129,6 +130,17 @@ public sealed partial class HrManagementDbContext(DbContextOptions<HrManagementD
             entity.Property(item => item.ParentCode).HasMaxLength(80);
             entity.Property(item => item.Description).HasMaxLength(500);
             entity.Property(item => item.RowVersion).IsRowVersion();
+        });
+
+        modelBuilder.Entity<UserThemePreferenceEntity>(entity =>
+        {
+            entity.ToTable("UserThemePreferences", "platform");
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.TenantKey, item.UserId }).IsUnique();
+            entity.Property(item => item.TenantKey).HasMaxLength(80).IsRequired();
+            entity.Property(item => item.UserId).HasMaxLength(200).IsRequired();
+            entity.Property(item => item.ThemeKey).HasMaxLength(64).IsRequired();
+            entity.Property(item => item.CustomPrimaryHex).HasMaxLength(16);
         });
 
         modelBuilder.Entity<PolicyEntity>(entity =>

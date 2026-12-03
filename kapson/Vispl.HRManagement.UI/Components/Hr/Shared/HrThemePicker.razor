@@ -1,0 +1,174 @@
+@code {
+    [Parameter, EditorRequired] public string ActiveThemeKey { get; set; } = HrThemeCatalog.DefaultKey;
+    [Parameter] public string? ActiveCustomHex { get; set; }
+    [Parameter, EditorRequired] public string SavedThemeKey { get; set; } = HrThemeCatalog.DefaultKey;
+    [Parameter] public string? SavedCustomHex { get; set; }
+    [Parameter] public bool Saving { get; set; }
+    [Parameter] public EventCallback<(string ThemeKey, string? CustomHex)> OnPreview { get; set; }
+    [Parameter] public EventCallback<(string ThemeKey, string? CustomHex)> OnSave { get; set; }
+    [Parameter] public EventCallback OnReset { get; set; }
+
+    private string _selectedGenre = "All";
+
+    private HrThemePreset CurrentPreset => HrThemeCatalog.Resolve(ActiveThemeKey, ActiveCustomHex);
+
+    private bool HasUnsavedChanges =>
+        !string.Equals(ActiveThemeKey, SavedThemeKey, StringComparison.OrdinalIgnoreCase) ||
+        !string.Equals(ActiveCustomHex ?? "", SavedCustomHex ?? "", StringComparison.OrdinalIgnoreCase);
+
+    private IEnumerable<(string Genre, IReadOnlyList<HrThemePreset> Items)> VisibleGroups =>
+        _selectedGenre == "All"
+            ? HrThemeCatalog.Genres.Select(g => (
+                g,
+                (IReadOnlyList<HrThemePreset>)HrThemeCatalog.Presets
+                    .Where(p => p.Genre == g)
+                    .ToList()))
+            : [(
+                _selectedGenre,
+                HrThemeCatalog.Presets
+                    .Where(p => p.Genre == _selectedGenre)
+                    .ToList())];
+
+    private Task PreviewPresetAsync(HrThemePreset preset) =>
+        OnPreview.InvokeAsync((preset.Key, null));
+
+    private Task OnCustomColorChangedAsync(ChangeEventArgs args)
+    {
+        var hex = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(hex))
+        {
+            return Task.CompletedTask;
+        }
+
+        return OnPreview.InvokeAsync((ActiveThemeKey, hex));
+    }
+
+    private Task SaveCurrentAsync() =>
+        OnSave.InvokeAsync((ActiveThemeKey, ActiveCustomHex));
+
+    private Task RevertToSavedAsync() =>
+        OnPreview.InvokeAsync((SavedThemeKey, SavedCustomHex));
+}
+
+<div class="hr-theme-shell">
+    <div class="hr-theme-toolbar">
+        <div class="hr-theme-active-meta">
+            <span class="hr-theme-active-swatch"
+                  style="background: linear-gradient(135deg, @CurrentPreset.Primary 0%, @CurrentPreset.PrimaryDark 100%);"></span>
+            <div>
+                <strong>
+                    @CurrentPreset.Name
+                    @if (!string.IsNullOrWhiteSpace(ActiveCustomHex))
+                    {
+                        <span> · Custom (@ActiveCustomHex.ToUpperInvariant())</span>
+                    }
+                </strong>
+                <small>@CurrentPreset.Genre — @CurrentPreset.Tagline</small>
+            </div>
+            @if (HasUnsavedChanges)
+            {
+                <span class="hr-theme-unsaved-badge">Previewing (unsaved)</span>
+            }
+            else
+            {
+                <span class="hr-theme-saved-badge">✓ Saved to account</span>
+            }
+        </div>
+
+        <div class="hr-theme-actions">
+            <label class="hr-theme-custom-picker" title="Pick any custom accent colour">
+                <input type="color"
+                       value="@CurrentPreset.Primary"
+                       @onchange="OnCustomColorChangedAsync" />
+                <span>Custom Colour</span>
+            </label>
+
+            @if (HasUnsavedChanges)
+            {
+                <button type="button" class="hr-theme-btn" disabled="@Saving" @onclick="RevertToSavedAsync">
+                    Revert
+                </button>
+            }
+
+            <button type="button" class="hr-theme-btn" disabled="@Saving" @onclick="OnReset">
+                Reset Default
+            </button>
+
+            <button type="button" class="hr-theme-btn primary" disabled="@(Saving || !HasUnsavedChanges)" @onclick="SaveCurrentAsync">
+                @(Saving ? "Saving…" : "💾 Save to Account")
+            </button>
+        </div>
+    </div>
+
+    <div class="hr-theme-genres" role="tablist" aria-label="Theme genres">
+        <button type="button"
+                class="hr-theme-genre-pill @(_selectedGenre == "All" ? "active" : "")"
+                @onclick='() => _selectedGenre = "All"'>
+            All Themes (@HrThemeCatalog.Presets.Count)
+        </button>
+        @foreach (var genre in HrThemeCatalog.Genres)
+        {
+            var count = HrThemeCatalog.Presets.Count(p => p.Genre == genre);
+            <button type="button"
+                    class="hr-theme-genre-pill @(_selectedGenre == genre ? "active" : "")"
+                    @onclick="() => _selectedGenre = genre">
+                @genre (@count)
+            </button>
+        }
+    </div>
+
+    @foreach (var (genre, items) in VisibleGroups)
+    {
+        <section class="hr-theme-section">
+            <div class="hr-theme-section-head">
+                <h3>@genre</h3>
+                <span>@items.Count themes</span>
+            </div>
+
+            <div class="hr-theme-grid">
+                @foreach (var theme in items)
+                {
+                    var isSelected = string.Equals(ActiveThemeKey, theme.Key, StringComparison.OrdinalIgnoreCase)
+                                     && string.IsNullOrWhiteSpace(ActiveCustomHex);
+                    <button type="button"
+                            class="hr-theme-card @(isSelected ? "selected" : "")"
+                            @onclick="() => PreviewPresetAsync(theme)">
+                        @if (isSelected)
+                        {
+                            <span class="hr-theme-check" aria-label="Active theme">✓</span>
+                        }
+
+                        <div class="hr-theme-mini" style="background: @theme.PageBg;">
+                            <div class="hr-theme-mini-side" style="background: @theme.Primary;">
+                                <i class="on"></i>
+                                <i></i>
+                                <i></i>
+                                <i></i>
+                            </div>
+                            <div class="hr-theme-mini-top" style="background: @theme.Primary;">
+                                <b style="background: @theme.Accent;"></b>
+                                <b style="background: rgba(255,255,255,.7);"></b>
+                            </div>
+                            <div class="hr-theme-mini-body" style="background: @theme.PageBg;">
+                                <span style="background: @theme.Surface; border-color: @theme.Border;"></span>
+                                <span style="background: @theme.Surface; border-color: @theme.Border;"></span>
+                            </div>
+                        </div>
+
+                        <div class="hr-theme-card-foot">
+                            <div>
+                                <div class="hr-theme-card-name">@theme.Name</div>
+                                <div class="hr-theme-card-sub">@theme.Tagline</div>
+                            </div>
+                            <span class="hr-theme-dots" aria-hidden="true">
+                                <i style="background: @theme.Primary;"></i>
+                                <i style="background: @theme.Accent;"></i>
+                                <i style="background: @theme.PageBg;"></i>
+                            </span>
+                        </div>
+                    </button>
+                }
+            </div>
+        </section>
+    }
+</div>

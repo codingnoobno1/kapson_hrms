@@ -1245,6 +1245,44 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                     b.ToTable("ThemeTemplates", "platform");
                 });
 
+            modelBuilder.Entity("Vispl.HRManagement.DL.Admin.UserThemePreferenceEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CustomPrimaryHex")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("ThemeKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantKey", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("UserThemePreferences", "platform");
+                });
+
             modelBuilder.Entity("Vispl.HRManagement.DL.Employee.EmployeeAddressEntity", b =>
                 {
                     b.Property<long>("Id")

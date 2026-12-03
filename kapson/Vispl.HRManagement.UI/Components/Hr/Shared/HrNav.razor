@@ -2,6 +2,8 @@
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.Extensions.Options
+@using Microsoft.JSInterop
+@using Vispl.HRManagement.BM.ITF.Admin
 @using Vispl.HRManagement.BM.ITF.Mobile
 @using Vispl.HRManagement.BM.ITF.Shared
 @using Vispl.HRManagement.Contracts.Admin
@@ -12,6 +14,9 @@
 @inject ITenantClock Clock
 @inject NavigationManager Navigation
 @inject IOptions<EnterpriseSsoOptions> SsoOptions
+@inject IUserThemePreferenceService UserThemes
+@inject IJSRuntime JS
+@inject HrToastService Toast
 
 @*
     The locked HR chrome (phase D, D-3): the blue left sidebar and the blue top bar from the
@@ -30,6 +35,7 @@
     private const string TabEmployee = "employee";
     private const string TabSalaryManagement = "salary-management";
     private const string TabEmployeeReport = "employee-report";
+    private const string TabTheme = "theme";
 
     private bool _menuOpen;
     private bool _userMenuOpen;
@@ -42,6 +48,15 @@
     private string _lastLogin = "—";
     private long _unread;
     private string? _kapsonErpReturnUrl;
+
+    private string _themeTenantKey = string.Empty;
+    private string _themeUserId = string.Empty;
+    private string _savedThemeKey = HrThemeCatalog.DefaultKey;
+    private string? _savedCustomHex;
+    private string _activeThemeKey = HrThemeCatalog.DefaultKey;
+    private string? _activeCustomHex;
+    private bool _savingTheme;
+    private bool _themeAppliedToDom;
 
     private sealed record NavItem(string Label, string Icon, string Suffix);
 
@@ -90,6 +105,27 @@
         {
             var state = await Authentication.GetAuthenticationStateAsync();
             var user = state.User;
+
+            // Fetch the signed-in account's saved theme FIRST on load.
+            _themeTenantKey = user.FindFirst("tenant_key")?.Value
+                              ?? user.FindFirst("tenant_id")?.Value
+                              ?? TenantKey
+                              ?? string.Empty;
+            _themeUserId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                           ?? user.Identity?.Name
+                           ?? string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(_themeTenantKey) && !string.IsNullOrWhiteSpace(_themeUserId))
+            {
+                var savedTheme = await UserThemes.GetAsync(_themeTenantKey, _themeUserId);
+                if (savedTheme is not null)
+                {
+                    _savedThemeKey = savedTheme.ThemeKey;
+                    _savedCustomHex = savedTheme.CustomPrimaryHex;
+                    _activeThemeKey = savedTheme.ThemeKey;
+                    _activeCustomHex = savedTheme.CustomPrimaryHex;
+                }
+            }
 
             _displayName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "HR user";
 
@@ -157,6 +193,70 @@
     private void ToggleMenu() => _menuOpen = !_menuOpen;
     private void CloseMenu() => _menuOpen = false;
     private void SelectTab(string tab) => _activeTab = tab;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_themeAppliedToDom)
+        {
+            _themeAppliedToDom = true;
+            await ApplyThemeToDomAsync(_activeThemeKey, _activeCustomHex, persistCache: true);
+        }
+    }
+
+    private async Task ApplyThemeToDomAsync(string themeKey, string? customHex, bool persistCache)
+    {
+        try
+        {
+            var resolved = HrThemeCatalog.Resolve(themeKey, customHex);
+            var payload = HrThemeCatalog.ToJsPayload(resolved, _themeUserId, customHex);
+            await JS.InvokeVoidAsync("hrTheme.apply", payload, persistCache);
+        }
+        catch (Exception)
+        {
+            // Ignore prerender / disconnected circuit JS interop calls.
+        }
+    }
+
+    private async Task PreviewThemeAsync((string ThemeKey, string? CustomHex) selection)
+    {
+        _activeThemeKey = selection.ThemeKey;
+        _activeCustomHex = selection.CustomHex;
+        await ApplyThemeToDomAsync(_activeThemeKey, _activeCustomHex, persistCache: false);
+    }
+
+    private async Task SaveThemeAsync((string ThemeKey, string? CustomHex) selection)
+    {
+        if (_savingTheme) return;
+        _savingTheme = true;
+        try
+        {
+            _activeThemeKey = selection.ThemeKey;
+            _activeCustomHex = selection.CustomHex;
+
+            if (!string.IsNullOrWhiteSpace(_themeTenantKey) && !string.IsNullOrWhiteSpace(_themeUserId))
+            {
+                await UserThemes.SaveAsync(_themeTenantKey, _themeUserId, _activeThemeKey, _activeCustomHex);
+            }
+
+            _savedThemeKey = _activeThemeKey;
+            _savedCustomHex = _activeCustomHex;
+            await ApplyThemeToDomAsync(_savedThemeKey, _savedCustomHex, persistCache: true);
+            Toast.Success("Theme saved to your account.");
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Could not save theme: {ex.Message}");
+        }
+        finally
+        {
+            _savingTheme = false;
+        }
+    }
+
+    private async Task ResetDefaultThemeAsync()
+    {
+        await SaveThemeAsync((HrThemeCatalog.DefaultKey, null));
+    }
 }
 
 <aside class="hr-sidebar @(_collapsed ? "collapsed" : null)" aria-label="HR portal navigation">
@@ -263,6 +363,8 @@
                     @onclick="() => SelectTab(TabSalaryManagement)">💰 Salary Management</button>
             <button type="button" class="hr-mega-menu-tab @(_activeTab == TabEmployeeReport ? "active" : "")"
                     @onclick="() => SelectTab(TabEmployeeReport)">👥 Employee Report</button>
+            <button type="button" class="hr-mega-menu-tab @(_activeTab == TabTheme ? "active" : "")"
+                    @onclick="() => SelectTab(TabTheme)">🎨 Theme</button>
 
             <button type="button" class="hr-mega-menu-close" aria-label="Close app menu" @onclick="CloseMenu">✕</button>
         </div>
@@ -283,6 +385,17 @@
             else if (_activeTab == TabEmployeeReport)
             {
                 <HrMenuCardSection Title="Employee Management" Cards="HrMegaMenuRegistry.EmployeeReportCards(TenantKey)" />
+            }
+            else if (_activeTab == TabTheme)
+            {
+                <HrThemePicker ActiveThemeKey="@_activeThemeKey"
+                               ActiveCustomHex="@_activeCustomHex"
+                               SavedThemeKey="@_savedThemeKey"
+                               SavedCustomHex="@_savedCustomHex"
+                               Saving="@_savingTheme"
+                               OnPreview="PreviewThemeAsync"
+                               OnSave="SaveThemeAsync"
+                               OnReset="ResetDefaultThemeAsync" />
             }
         </div>
     </div>

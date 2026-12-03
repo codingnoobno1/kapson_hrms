@@ -42,6 +42,7 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<IPayrollRepository, PayrollRepository>();
         services.AddScoped<ILoanRepository, LoanRepository>();
         services.AddScoped<IThemeTemplateRepository, ThemeTemplateRepository>();
+        services.AddScoped<IUserThemePreferenceRepository, UserThemePreferenceRepository>();
         services.AddScoped<IMediaAssetRepository, MediaAssetRepository>();
         services.AddSingleton<IMediaStorage, LocalMediaStorage>();
         services.AddScoped<IJobOpeningRepository, JobOpeningRepository>();

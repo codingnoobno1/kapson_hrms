@@ -31,6 +31,7 @@ public static class BusinessServiceCollectionExtensions
         // Stateless workbook builder for every Excel download (Syncfusion XlsIO).
         services.AddSingleton<Vispl.HRManagement.BM.ITF.Shared.IExcelExporter, Shared.SyncfusionExcelExporter>();
         services.AddScoped<IThemeTemplateService, ThemeTemplateService>();
+        services.AddScoped<IUserThemePreferenceService, UserThemePreferenceService>();
         services.AddScoped<IMediaLibraryService, MediaLibraryService>();
         services.AddScoped<IJobOpeningService, JobOpeningService>();
         services.AddScoped<ILeaveConfigurationService, LeaveConfigurationService>();
