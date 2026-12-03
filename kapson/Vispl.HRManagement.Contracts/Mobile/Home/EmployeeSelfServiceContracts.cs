@@ -63,4 +63,10 @@ public sealed record MyOnboardingDto(
     int CompletionPercent,
     int OutstandingRequiredCount,
     IReadOnlyList<MyOnboardingTaskDto> Tasks,
-    DateTimeOffset? CompletedUtc);
+    DateTimeOffset? CompletedUtc,
+
+    /// <summary>
+    /// True once HR has marked this person hired, or when they were never on a joining checklist.
+    /// The employee phone uses this as the only switch between the joining home and the work home.
+    /// </summary>
+    bool Onboarded);

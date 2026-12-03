@@ -3,6 +3,7 @@ using Vispl.HRManagement.BM.ITF.Mobile;
 using Vispl.HRManagement.BM.ITF.Recruitment;
 using Vispl.HRManagement.Contracts.Admin;
 using Vispl.HRManagement.Contracts.Mobile.Home;
+using Vispl.HRManagement.Contracts.Recruitment;
 using Vispl.HRManagement.DL.ITF.Admin;
 using Vispl.HRManagement.DL.ITF.Employee;
 
@@ -105,7 +106,8 @@ public sealed class EmployeeSelfService(
         RequireEnabled(settings.ShowOnboarding, "Employee Onboarding");
 
         var employee = await RequireOwnEmployeeAsync(caller, ct);
-        var none = new MyOnboardingDto(false, employee.JobTitle, null, null, 0, 0, [], null);
+        // No joining checklist: this person is already on the staff. The phone opens the work home.
+        var none = new MyOnboardingDto(false, employee.JobTitle, null, null, 0, 0, [], null, true);
 
         // Only people hired through recruitment have an onboarding checklist.
         if (employee.CandidateId is not { } candidateId)
@@ -134,6 +136,13 @@ public sealed class EmployeeSelfService(
             })
             .ToList();
 
+        // Hired is written when HR approves the last required joining task. Until that
+        // decision, a finished-looking checklist still keeps the joining home.
+        var application = progress.Applications
+            .FirstOrDefault(item => item.ApplicationId == plan.ApplicationId);
+        var hired = application is not null
+            && string.Equals(application.Stage, ApplicationStages.Hired, StringComparison.OrdinalIgnoreCase);
+
         return new MyOnboardingDto(
             true,
             plan.JobTitle,
@@ -142,7 +151,8 @@ public sealed class EmployeeSelfService(
             (int)plan.CompletionPercent,
             plan.OutstandingRequiredCount,
             tasks,
-            plan.CompletedUtc);
+            plan.CompletedUtc,
+            hired);
     }
 
     // ---- Helpers ----------------------------------------------------------
