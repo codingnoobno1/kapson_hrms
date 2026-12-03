@@ -1,0 +1,111 @@
+@if (IsOpen && Issues.Count > 0)
+{
+    var errors = Issues.Where(i => !i.IsWarning).ToList();
+    var warnings = Issues.Where(i => i.IsWarning).ToList();
+
+    <div class="hr-val-drawer" role="alertdialog" aria-label="Data Validations / Warnings List">
+        <div class="hr-val-head">
+            <span class="hr-val-title">Data Validations / Warnings List</span>
+            <button type="button" class="hr-val-close" aria-label="Close validations" @onclick="OnClose">✕</button>
+        </div>
+
+        <div class="hr-val-summary" @onclick="() => _collapsed = !_collapsed">
+            <span class="hr-val-counts">
+                @if (errors.Count > 0)
+                {
+                    <span class="hr-val-count-pill error">
+                        <strong>@errors.Count</strong>
+                        <span class="hr-val-dot error" aria-hidden="true">✕</span>
+                        <span>Validations</span>
+                    </span>
+                }
+                @if (warnings.Count > 0)
+                {
+                    <span class="hr-val-count-pill warn">
+                        <strong>@warnings.Count</strong>
+                        <span class="hr-val-dot warn" aria-hidden="true">!</span>
+                        <span>Warnings</span>
+                    </span>
+                }
+            </span>
+            <span class="hr-val-toggle">@(_collapsed ? "▲ Expand" : "▼ Collapse")</span>
+        </div>
+
+        @if (!_collapsed)
+        {
+            <div class="hr-val-body">
+                @foreach (var secGroup in Issues.GroupBy(i => (i.SectionKey, i.SectionLabel)))
+                {
+                    var secKey = secGroup.Key.SectionKey;
+                    var secOpen = !_closedSections.Contains(secKey);
+
+                    <div class="hr-val-group">
+                        <button type="button" class="hr-val-group-row" @onclick="() => ToggleSection(secKey)">
+                            <span class="hr-val-chev">@(secOpen ? "⌄" : "›")</span>
+                            <strong>@secGroup.Key.SectionLabel</strong>
+                            <span class="hr-val-group-count">@secGroup.Count()</span>
+                        </button>
+
+                        @if (secOpen)
+                        {
+                            @foreach (var subGroup in secGroup.GroupBy(i => i.SubGroup))
+                            {
+                                var subKey = $"{secKey}::{subGroup.Key}";
+                                var subOpen = !_closedSubGroups.Contains(subKey);
+
+                                <div class="hr-val-subgroup">
+                                    <button type="button" class="hr-val-subgroup-row" @onclick="() => ToggleSubGroup(subKey)">
+                                        <span class="hr-val-chev">@(subOpen ? "⌄" : "›")</span>
+                                        <span>@subGroup.Key</span>
+                                    </button>
+
+                                    @if (subOpen)
+                                    {
+                                        @foreach (var issue in subGroup)
+                                        {
+                                            <button type="button"
+                                                    class="hr-val-item @(issue.IsWarning ? "warn" : "error")"
+                                                    title="Click to jump to @issue.SectionLabel"
+                                                    @onclick="() => OnJumpToSection.InvokeAsync(issue.SectionKey)">
+                                                <span class="hr-val-item-icon" aria-hidden="true">@(issue.IsWarning ? "⚠" : "•")</span>
+                                                <span class="hr-val-item-text">@issue.Message</span>
+                                                <span class="hr-val-item-go">Go →</span>
+                                            </button>
+                                        }
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public IReadOnlyList<HrValidationIssue> Issues { get; set; } = [];
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<string> OnJumpToSection { get; set; }
+
+    private bool _collapsed;
+    private readonly HashSet<string> _closedSections = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _closedSubGroups = new(StringComparer.OrdinalIgnoreCase);
+
+    private void ToggleSection(string key)
+    {
+        if (!_closedSections.Add(key))
+        {
+            _closedSections.Remove(key);
+        }
+    }
+
+    private void ToggleSubGroup(string key)
+    {
+        if (!_closedSubGroups.Add(key))
+        {
+            _closedSubGroups.Remove(key);
+        }
+    }
+}

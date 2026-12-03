@@ -3164,3 +3164,221 @@ html[data-hr-dark="true"] .emp-card-edit { color: var(--hr-accent); }
         grid-template-columns: 1fr;
     }
 }
+
+
+/* ---- Floating Data Validations / Warnings Window (Single-Pass All-At-Once Validator) ---- */
+.hr-val-drawer {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    width: min(760px, calc(100vw - 32px));
+    z-index: 65;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #FFF9F2;
+    border: 1px solid #F2B56B;
+    box-shadow: 0 18px 46px rgba(15, 23, 42, .28);
+}
+
+.hr-val-head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 9px 38px;
+    background: linear-gradient(180deg, #FA9B3C 0%, #EE8424 100%);
+    color: #fff;
+    font-size: .88rem;
+    font-weight: 700;
+}
+
+.hr-val-close {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 0;
+    background: transparent;
+    color: #fff;
+    font-size: .95rem;
+    cursor: pointer;
+    padding: 4px 6px;
+    line-height: 1;
+}
+
+.hr-val-close:hover {
+    opacity: .82;
+}
+
+.hr-val-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 14px;
+    background: #FBE0AF;
+    border-bottom: 1px solid #EDC47D;
+    cursor: pointer;
+    user-select: none;
+}
+
+.hr-val-counts {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.hr-val-count-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .82rem;
+    font-weight: 700;
+    color: #3B2308;
+}
+
+.hr-val-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    font-size: .68rem;
+    font-weight: 800;
+    color: #fff;
+}
+
+.hr-val-dot.error {
+    background: #DC2626;
+}
+
+.hr-val-dot.warn {
+    background: #D97706;
+}
+
+.hr-val-toggle {
+    font-size: .74rem;
+    font-weight: 600;
+    color: #7C4A12;
+}
+
+.hr-val-body {
+    max-height: 260px;
+    overflow-y: auto;
+    background: #FFFDF9;
+}
+
+.hr-val-group {
+    border-bottom: 1px solid #F3E2CA;
+}
+
+.hr-val-group:last-child {
+    border-bottom: 0;
+}
+
+.hr-val-group-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border: 0;
+    background: #FCEAD2;
+    color: #2B1B0B;
+    font-size: .82rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.hr-val-group-count {
+    margin-left: auto;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: rgba(220, 38, 38, .12);
+    color: #B91C1C;
+    font-size: .72rem;
+    font-weight: 700;
+}
+
+.hr-val-subgroup-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 14px 6px 26px;
+    border: 0;
+    border-top: 1px solid #F6E9D6;
+    background: #FDF3E4;
+    color: #5C4326;
+    font-size: .79rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.hr-val-chev {
+    display: inline-block;
+    width: 12px;
+    font-weight: 700;
+    color: #7C5221;
+}
+
+.hr-val-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px 7px 42px;
+    border: 0;
+    border-top: 1px solid #F6EFE4;
+    background: #FFFDF9;
+    color: #292524;
+    font-size: .8rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.hr-val-item:hover {
+    background: #FFF4E2;
+}
+
+.hr-val-item.error .hr-val-item-icon {
+    color: #DC2626;
+    font-weight: 800;
+}
+
+.hr-val-item.warn .hr-val-item-icon {
+    color: #D97706;
+    font-weight: 800;
+}
+
+.hr-val-item-text {
+    flex: 1;
+}
+
+.hr-val-item-go {
+    font-size: .72rem;
+    font-weight: 700;
+    color: #C25E00;
+    opacity: .85;
+}
+
+.emp-tab-err-badge {
+    margin-left: auto;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #DC2626;
+    color: #fff;
+    font-size: .68rem;
+    font-weight: 700;
+}
+
+.emp-footer-btn.validate {
+    background: #FFF7ED;
+    border: 1px solid #F59E0B;
+    color: #B45309;
+}
+
+.emp-footer-btn.validate:hover:not(:disabled) {
+    background: #FFEDD5;
+}

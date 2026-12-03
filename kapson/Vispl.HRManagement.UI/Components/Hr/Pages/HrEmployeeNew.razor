@@ -4,6 +4,7 @@
 @page "/hr/{TenantKey}/employees/{EmployeeId:long}"
 @attribute [Authorize(Policy = "HrPortal")]
 @using System.Globalization
+@using System.Text.RegularExpressions
 @using Microsoft.AspNetCore.Components.Forms
 @using Vispl.HRManagement.BM.ITF.Admin
 @using Vispl.HRManagement.BM.ITF.Mobile
@@ -60,12 +61,17 @@
                 <aside class="emp-side-nav" role="tablist" aria-label="Employee profile sections">
                     @foreach (var tab in SectionTabs)
                     {
+                        var secErrCount = ValidationIssues.Count(i => !i.IsWarning && i.SectionKey == tab.Key);
                         <button type="button" role="tab"
                                 aria-selected="@(ActiveSection == tab.Key)"
                                 class="emp-side-tab @(ActiveSection == tab.Key ? "active" : null)"
                                 @onclick="() => ActiveSection = tab.Key">
                             <HrIcon Name="@tab.Icon" Size="16" />
                             <span>@tab.Label</span>
+                            @if (secErrCount > 0)
+                            {
+                                <span class="emp-tab-err-badge" title="@($"{secErrCount} validation issue(s)")">@secErrCount</span>
+                            }
                         </button>
                     }
                 </aside>
@@ -126,7 +132,10 @@
 
                                 <label class="emp-field">
                                     <span class="emp-label">Mobile<em>*</em></span>
-                                    <input type="tel" @bind="Model.Personal.Mobile" placeholder="+91 98765 43210" />
+                                    <input type="tel" inputmode="numeric" maxlength="10"
+                                           value="@Model.Personal.Mobile"
+                                           @oninput="e => Model.Personal.Mobile = DigitsOnly(e.Value, 10)"
+                                           placeholder="10-digit mobile number" />
                                 </label>
 
                                 <label class="emp-field">
@@ -326,14 +335,17 @@
 
                                 <label class="emp-field">
                                     <span class="emp-label">PAN Number</span>
-                                    <input type="text" maxlength="10" placeholder="ABCDE1234F" @bind="Model.Personal.PanNumber" />
+                                    <input type="text" maxlength="10" placeholder="ABCDE1234F"
+                                           value="@Model.Personal.PanNumber"
+                                           @oninput="e => Model.Personal.PanNumber = UpperAlnum(e.Value, 10)" />
                                 </label>
 
                                 <label class="emp-field">
                                     <span class="emp-label">Aadhaar Number</span>
-                                    <input type="text" maxlength="14"
+                                    <input type="text" inputmode="numeric" maxlength="12"
                                            placeholder="@(string.IsNullOrWhiteSpace(Model.Personal.AadhaarLast4) ? "12-digit Aadhaar" : $"Saved ••••{Model.Personal.AadhaarLast4}")"
-                                           @bind="Model.Personal.AadhaarNumber" />
+                                           value="@Model.Personal.AadhaarNumber"
+                                           @oninput="e => Model.Personal.AadhaarNumber = DigitsOnly(e.Value, 12)" />
                                 </label>
                             </div>
 
@@ -377,7 +389,10 @@
                                 </label>
                                 <label class="emp-field">
                                     <span class="emp-label">Pincode</span>
-                                    <input type="text" maxlength="10" @bind="Model.Personal.PermanentAddress.Pincode" />
+                                    <input type="text" inputmode="numeric" maxlength="6"
+                                           value="@Model.Personal.PermanentAddress.Pincode"
+                                           @oninput="e => Model.Personal.PermanentAddress.Pincode = DigitsOnly(e.Value, 6)"
+                                           placeholder="6-digit pincode" />
                                 </label>
                                 <label class="emp-field">
                                     <span class="emp-label">Voter ID</span>
@@ -408,7 +423,10 @@
                                     </label>
                                     <label class="emp-field">
                                         <span class="emp-label">Current Pincode</span>
-                                        <input type="text" maxlength="10" @bind="Model.Personal.CurrentAddress.Pincode" />
+                                        <input type="text" inputmode="numeric" maxlength="6"
+                                               value="@Model.Personal.CurrentAddress.Pincode"
+                                               @oninput="e => Model.Personal.CurrentAddress.Pincode = DigitsOnly(e.Value, 6)"
+                                               placeholder="6-digit pincode" />
                                     </label>
                                 </div>
                             }
@@ -685,14 +703,17 @@
 
                                 <label class="emp-field">
                                     <span class="emp-label">Account Number</span>
-                                    <input type="text" maxlength="18"
-                                           placeholder="@(string.IsNullOrWhiteSpace(Model.Bank.MaskedAccountNumber) ? "" : $"Saved {Model.Bank.MaskedAccountNumber}")"
-                                           @bind="Model.Bank.AccountNumber" />
+                                    <input type="text" inputmode="numeric" maxlength="18"
+                                           placeholder="@(string.IsNullOrWhiteSpace(Model.Bank.MaskedAccountNumber) ? "9–18 digit account number" : $"Saved {Model.Bank.MaskedAccountNumber}")"
+                                           value="@Model.Bank.AccountNumber"
+                                           @oninput="e => Model.Bank.AccountNumber = DigitsOnly(e.Value, 18)" />
                                 </label>
 
                                 <label class="emp-field">
                                     <span class="emp-label">IFSC Code</span>
-                                    <input type="text" maxlength="11" @bind="Model.Bank.Ifsc" placeholder="HDFC0001234" />
+                                    <input type="text" maxlength="11" placeholder="HDFC0001234"
+                                           value="@Model.Bank.Ifsc"
+                                           @oninput="e => Model.Bank.Ifsc = UpperAlnum(e.Value, 11)" />
                                 </label>
 
                                 <label class="emp-field">
@@ -813,7 +834,11 @@
 
                                 <label class="emp-field">
                                     <span class="emp-label">UAN (Universal A/C No.)</span>
-                                    <input type="text" maxlength="12" @bind="Model.PfEsi.UanNumber" disabled="@(!Model.PfEsi.PfApplicable)" />
+                                    <input type="text" inputmode="numeric" maxlength="12"
+                                           value="@Model.PfEsi.UanNumber"
+                                           @oninput="e => Model.PfEsi.UanNumber = DigitsOnly(e.Value, 12)"
+                                           disabled="@(!Model.PfEsi.PfApplicable)"
+                                           placeholder="12-digit UAN" />
                                 </label>
 
                                 <label class="emp-field">
@@ -839,7 +864,11 @@
                             <div class="emp-grid-4">
                                 <label class="emp-field">
                                     <span class="emp-label">ESI Number</span>
-                                    <input type="text" maxlength="17" @bind="Model.PfEsi.EsiNumber" disabled="@(!Model.PfEsi.EsiApplicable)" />
+                                    <input type="text" inputmode="numeric" maxlength="17"
+                                           value="@Model.PfEsi.EsiNumber"
+                                           @oninput="e => Model.PfEsi.EsiNumber = DigitsOnly(e.Value, 17)"
+                                           disabled="@(!Model.PfEsi.EsiApplicable)"
+                                           placeholder="10 or 17-digit ESI" />
                                 </label>
 
                                 <label class="emp-field">
@@ -1190,6 +1219,9 @@
 
                     <footer class="emp-footer-actions">
                         <a class="emp-footer-btn cancel" href="@Href("people")">Cancel</a>
+                        <button type="button" class="emp-footer-btn validate" disabled="@IsSaving" @onclick="RunManualValidation">
+                            ✓ Validate
+                        </button>
                         <button type="button" class="emp-footer-btn draft" disabled="@IsSaving" @onclick="() => SaveAsync(true)">
                             @(IsSaving && SavingDraft ? "Saving…" : "Save Draft")
                         </button>
@@ -1202,6 +1234,11 @@
         }
     </main>
 </div>
+
+<HrValidationDrawer IsOpen="@ShowValidationDrawer"
+                    Issues="@ValidationIssues"
+                    OnClose="() => ShowValidationDrawer = false"
+                    OnJumpToSection="JumpToSection" />
 
 @code {
     [Parameter] public string? TenantKey { get; set; }
@@ -1247,6 +1284,8 @@
     private bool ShowSalaryChart;
     private string? LoadError;
     private string? SaveError;
+    private List<HrValidationIssue> ValidationIssues = [];
+    private bool ShowValidationDrawer;
 
     // Inline editors
     private EmployeeEducationItemDto? EduEditor;
@@ -1730,10 +1769,280 @@
         }
     }
 
+    // ---- Validation & Input Guards ------------------------------------------
+
+    private static readonly Regex EmailRegex = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled);
+    private static readonly Regex PanRegex = new(@"^[A-Z]{5}[0-9]{4}[A-Z]$", RegexOptions.Compiled);
+    private static readonly Regex IfscRegex = new(@"^[A-Z]{4}0[A-Z0-9]{6}$", RegexOptions.Compiled);
+    private static readonly Regex PersonNameRegex = new(@"^[\p{L}\s\.\-']+$", RegexOptions.Compiled);
+
+    private static string DigitsOnly(object? value, int maxLength)
+    {
+        var raw = value?.ToString() ?? string.Empty;
+        var digits = new string(raw.Where(char.IsDigit).Take(maxLength).ToArray());
+        return digits;
+    }
+
+    private static string UpperAlnum(object? value, int maxLength)
+    {
+        var raw = value?.ToString() ?? string.Empty;
+        var clean = new string(raw.Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).Take(maxLength).ToArray());
+        return clean;
+    }
+
+    private void JumpToSection(string sectionKey)
+    {
+        ActiveSection = sectionKey;
+    }
+
+    private void RunManualValidation()
+    {
+        ValidationIssues = ValidateWorkspace(asDraft: false);
+        if (ValidationIssues.Count == 0)
+        {
+            ShowValidationDrawer = false;
+            Toast.Success("All employee fields passed validation.");
+        }
+        else
+        {
+            ShowValidationDrawer = true;
+        }
+    }
+
+    private List<HrValidationIssue> ValidateWorkspace(bool asDraft)
+    {
+        var issues = new List<HrValidationIssue>();
+        var p = Model.Personal;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+
+        void Err(string sec, string secLabel, string sub, string field, string msg) =>
+            issues.Add(new HrValidationIssue(sec, secLabel, sub, field, msg, IsWarning: false));
+
+        void Warn(string sec, string secLabel, string sub, string field, string msg) =>
+            issues.Add(new HrValidationIssue(sec, secLabel, sub, field, msg, IsWarning: true));
+
+        // 1. Personal Details — Basic Information
+        if (string.IsNullOrWhiteSpace(p.FirstName))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "First Name", "Enter 'First Name' to proceed.");
+        }
+        else if (!PersonNameRegex.IsMatch(p.FirstName.Trim()))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "First Name", "'First Name' must contain letters only (no numbers or special characters).");
+        }
+
+        if (string.IsNullOrWhiteSpace(p.LastName))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Last Name", "Enter 'Last Name' to proceed.");
+        }
+        else if (!PersonNameRegex.IsMatch(p.LastName.Trim()))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Last Name", "'Last Name' must contain letters only (no numbers or special characters).");
+        }
+
+        if (string.IsNullOrWhiteSpace(p.EmployeeNumber))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Employee Code", "Enter 'Employee Code' to proceed.");
+        }
+
+        if (!asDraft && string.IsNullOrWhiteSpace(p.Email))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Email", "Enter 'Email' address to proceed.");
+        }
+        else if (!string.IsNullOrWhiteSpace(p.Email) && !EmailRegex.IsMatch(p.Email.Trim()))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Email", "Enter a valid 'Email' address (e.g. name@company.com).");
+        }
+
+        var mobile = (p.Mobile ?? string.Empty).Trim();
+        if (!asDraft && string.IsNullOrWhiteSpace(mobile))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Mobile", "Enter 10-digit 'Mobile' number to proceed.");
+        }
+        else if (!string.IsNullOrWhiteSpace(mobile))
+        {
+            if (!mobile.All(char.IsDigit))
+            {
+                Err(SecPersonal, "Personal Details", "Basic Information", "Mobile", "'Mobile' number must contain numbers only.");
+            }
+            else if (mobile.Length != 10)
+            {
+                Err(SecPersonal, "Personal Details", "Basic Information", "Mobile", $"'Mobile' number must be exactly 10 digits (currently {mobile.Length}).");
+            }
+        }
+
+        if (!asDraft && p.DateOfBirth is null)
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Date of Birth", "Select 'Date of Birth' to proceed.");
+        }
+        else if (p.DateOfBirth is { } dob)
+        {
+            if (dob > today)
+            {
+                Err(SecPersonal, "Personal Details", "Basic Information", "Date of Birth", "'Date of Birth' cannot be a future date.");
+            }
+            else if (dob > today.AddYears(-18))
+            {
+                Err(SecPersonal, "Personal Details", "Basic Information", "Date of Birth", "Employee must be at least 18 years old.");
+            }
+        }
+
+        if (!asDraft && string.IsNullOrWhiteSpace(p.GenderCode))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Gender", "Select 'Gender' to proceed.");
+        }
+
+        if (!asDraft && p.JoinedOn == default)
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Date of Joining", "Select 'Date of Joining' to proceed.");
+        }
+        else if (p.DateOfBirth is { } dob2 && p.JoinedOn != default && p.JoinedOn < dob2.AddYears(18))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Date of Joining", "'Date of Joining' must be at least 18 years after Date of Birth.");
+        }
+
+        if (!asDraft && string.IsNullOrWhiteSpace(p.DepartmentCode))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Department", "Select 'Department' to proceed.");
+        }
+
+        if (!asDraft && string.IsNullOrWhiteSpace(p.DesignationCode))
+        {
+            Err(SecPersonal, "Personal Details", "Basic Information", "Designation", "Select 'Designation' to proceed.");
+        }
+
+        // 2. Personal Details — Identity & Address
+        if (!string.IsNullOrWhiteSpace(p.PanNumber) && !PanRegex.IsMatch(p.PanNumber.Trim().ToUpperInvariant()))
+        {
+            Err(SecPersonal, "Personal Details", "Identity & Address", "PAN Number", "'PAN Number' must follow format ABCDE1234F (5 letters, 4 digits, 1 letter).");
+        }
+
+        if (!string.IsNullOrWhiteSpace(p.AadhaarNumber))
+        {
+            var aadhaar = p.AadhaarNumber.Trim();
+            if (!aadhaar.All(char.IsDigit) || aadhaar.Length != 12)
+            {
+                Err(SecPersonal, "Personal Details", "Identity & Address", "Aadhaar Number", "'Aadhaar Number' must be exactly 12 digits (numbers only).");
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(p.PermanentAddress.Pincode))
+        {
+            var pin = p.PermanentAddress.Pincode.Trim();
+            if (!pin.All(char.IsDigit) || pin.Length != 6)
+            {
+                Err(SecPersonal, "Personal Details", "Identity & Address", "Pincode", "Permanent 'Pincode' must be exactly 6 digits (numbers only).");
+            }
+        }
+
+        if (!p.SameAsPermanentAddress && !string.IsNullOrWhiteSpace(p.CurrentAddress.Pincode))
+        {
+            var cpin = p.CurrentAddress.Pincode.Trim();
+            if (!cpin.All(char.IsDigit) || cpin.Length != 6)
+            {
+                Err(SecPersonal, "Personal Details", "Identity & Address", "Current Pincode", "Current 'Pincode' must be exactly 6 digits (numbers only).");
+            }
+        }
+
+        // 3. Bank Details
+        var bank = Model.Bank;
+        var hasAnyBank = !string.IsNullOrWhiteSpace(bank.AccountHolderName)
+                         || !string.IsNullOrWhiteSpace(bank.BankName)
+                         || !string.IsNullOrWhiteSpace(bank.AccountNumber)
+                         || !string.IsNullOrWhiteSpace(bank.Ifsc);
+
+        if (hasAnyBank)
+        {
+            if (string.IsNullOrWhiteSpace(bank.AccountHolderName))
+            {
+                Err(SecBank, "Bank Details", "Bank Account", "Account Holder Name", "Enter 'Account Holder Name' when bank details are provided.");
+            }
+            if (string.IsNullOrWhiteSpace(bank.BankName))
+            {
+                Err(SecBank, "Bank Details", "Bank Account", "Bank Name", "Enter 'Bank Name' when bank details are provided.");
+            }
+            if (!string.IsNullOrWhiteSpace(bank.AccountNumber))
+            {
+                var acct = bank.AccountNumber.Trim();
+                if (!acct.All(char.IsDigit) || acct.Length < 9 || acct.Length > 18)
+                {
+                    Err(SecBank, "Bank Details", "Bank Account", "Account Number", "'Account Number' must be 9 to 18 digits (numbers only).");
+                }
+            }
+            else if (string.IsNullOrWhiteSpace(bank.MaskedAccountNumber))
+            {
+                Err(SecBank, "Bank Details", "Bank Account", "Account Number", "Enter 'Account Number' when bank details are provided.");
+            }
+
+            if (string.IsNullOrWhiteSpace(bank.Ifsc))
+            {
+                Err(SecBank, "Bank Details", "Bank Account", "IFSC Code", "Enter 'IFSC Code' when bank details are provided.");
+            }
+            else if (!IfscRegex.IsMatch(bank.Ifsc.Trim().ToUpperInvariant()))
+            {
+                Err(SecBank, "Bank Details", "Bank Account", "IFSC Code", "'IFSC Code' must be 11 characters (e.g. HDFC0001234).");
+            }
+        }
+
+        // 4. PF / ESI Details
+        if (Model.PfEsi.PfApplicable && !string.IsNullOrWhiteSpace(Model.PfEsi.UanNumber))
+        {
+            var uan = Model.PfEsi.UanNumber.Trim();
+            if (!uan.All(char.IsDigit) || uan.Length != 12)
+            {
+                Err(SecPfEsi, "PF/ESI Details", "P.F Details", "UAN", "'UAN' must be exactly 12 digits (numbers only).");
+            }
+        }
+
+        if (Model.PfEsi.EsiApplicable && !string.IsNullOrWhiteSpace(Model.PfEsi.EsiNumber))
+        {
+            var esi = Model.PfEsi.EsiNumber.Trim();
+            if (!esi.All(char.IsDigit) || (esi.Length != 10 && esi.Length != 17))
+            {
+                Err(SecPfEsi, "PF/ESI Details", "ESI Details", "ESI Number", "'ESI Number' must be 10 or 17 digits (numbers only).");
+            }
+        }
+
+        // 5. Salary Details (Warning only — non-blocking)
+        if (!asDraft && Model.Salary.BasicSalary <= 0)
+        {
+            Warn(SecSalary, "Salary Details", "Compensation", "Basic Salary", "Basic Salary is ₹0 — assign a Grade or Basic Salary before running payroll.");
+        }
+
+        // 6. Leaving Details
+        if (Model.Leaving.HasLeftOrganization)
+        {
+            if (Model.Leaving.ResignationSubmitDate is null)
+            {
+                Err(SecLeaving, "Leaving Details", "Resignation Details", "Resignation Submit Date", "Select 'Resignation Submit Date' when employee has left.");
+            }
+            if (Model.Leaving.ResignationSubmitDate is { } rDate && Model.Leaving.FinalSettlementDate is { } fDate && fDate < rDate)
+            {
+                Err(SecLeaving, "Leaving Details", "Resignation Details", "Final Settlement Date", "'Final Settlement Date' cannot be earlier than Resignation Submit Date.");
+            }
+        }
+
+        if (Model.Leaving.IsDismissed && Model.Leaving.DismissDate is null)
+        {
+            Err(SecLeaving, "Leaving Details", "Dismiss/Terminate Details", "Dismiss Date", "Select 'Dismiss Date' when Dismiss/Terminate is checked.");
+        }
+
+        return issues;
+    }
+
     // ---- Save Draft / Submit ------------------------------------------------
 
     private async Task SaveAsync(bool asDraft)
     {
+        ValidationIssues = ValidateWorkspace(asDraft);
+        if (ValidationIssues.Any(i => !i.IsWarning))
+        {
+            ShowValidationDrawer = true;
+            SaveError = null;
+            return;
+        }
+
+        ShowValidationDrawer = false;
         IsSaving = true;
         SavingDraft = asDraft;
         SaveError = null;
