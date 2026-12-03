@@ -3382,3 +3382,233 @@ html[data-hr-dark="true"] .emp-card-edit { color: var(--hr-accent); }
 .emp-footer-btn.validate:hover:not(:disabled) {
     background: #FFEDD5;
 }
+
+
+/* ---- Whole-Portal Theme Coverage (Dashboard, Payroll, Employees, Attendance, Masters, Modals) ---- */
+.hr-app {
+    background: var(--hr-page-bg) !important;
+    color: var(--hr-text) !important;
+}
+
+.hr-sidebar,
+.hr-topbar,
+.hr-header {
+    background: var(--hr-primary) !important;
+}
+
+.hr-sidebar-link.active {
+    background: var(--hr-primary-soft) !important;
+    border-left-color: var(--hr-accent) !important;
+}
+
+.hr-topbar-erp-back,
+.hr-topbar-bell {
+    background: var(--hr-primary-soft) !important;
+}
+
+.hr-topbar-erp-back:hover {
+    background: var(--hr-primary-dark) !important;
+}
+
+.hr-topbar-avatar,
+.hr-topbar-chevron {
+    color: var(--hr-primary) !important;
+}
+
+/* Primary Buttons across the entire HR portal */
+.hr-button,
+.hr-btn-primary,
+.hr-button-primary,
+.pay-btn.primary,
+.emp-footer-btn.submit,
+.emp-btn-sm.primary,
+.emp-plus-btn,
+.att-button.solid,
+.cand-button,
+.emp-view-toggle button.active,
+.hr-mega-menu-tab.active,
+.hr-theme-btn.primary,
+.hr-theme-genre-pill.active {
+    background: var(--hr-primary) !important;
+    border-color: var(--hr-primary) !important;
+    color: #fff !important;
+}
+
+.hr-button:hover:not(:disabled),
+.hr-btn-primary:hover:not(:disabled),
+.hr-button-primary:hover:not(:disabled),
+.pay-btn.primary:hover:not(:disabled),
+.emp-footer-btn.submit:hover:not(:disabled),
+.emp-btn-sm.primary:hover:not(:disabled),
+.emp-plus-btn:hover:not(:disabled),
+.att-button.solid:hover:not(:disabled),
+.cand-button:hover:not(:disabled) {
+    background: var(--hr-primary-dark) !important;
+    border-color: var(--hr-primary-dark) !important;
+}
+
+/* Modal headers, bars, active tabs, kickers, links, headings */
+.hr-modal-head,
+.pay-modal-head.blue {
+    background: var(--hr-primary) !important;
+    color: #fff !important;
+}
+
+.hr-bar-fill {
+    background: linear-gradient(90deg, var(--hr-primary-soft), var(--hr-primary)) !important;
+}
+
+.hr-kicker,
+.hr-title-blue,
+.hr-policy-title,
+.hr-link-inline,
+.hr-modal-section-title,
+.hr-modal-foot-note,
+.pay-section-title,
+.emp-sec-title,
+.emp-card-name,
+.emp-card-edit,
+.att-button.outline-blue {
+    color: var(--hr-primary) !important;
+}
+
+.hr-moment-tab.active,
+.pay-tabs button.active,
+.emp-side-tab.active,
+.emp-tab.active {
+    color: var(--hr-primary) !important;
+    border-color: var(--hr-primary) !important;
+}
+
+.emp-side-tab.active {
+    background: color-mix(in srgb, var(--hr-primary) 12%, var(--hr-surface)) !important;
+}
+
+.hr-policy-state.unread,
+.hr-chip {
+    background: color-mix(in srgb, var(--hr-primary) 12%, var(--hr-surface)) !important;
+    color: var(--hr-primary) !important;
+}
+
+.hr-kpi-card.tone-info {
+    border-left-color: var(--hr-primary) !important;
+}
+
+.hr-kpi-card.tone-info .hr-kpi-icon {
+    background: color-mix(in srgb, var(--hr-primary) 14%, var(--hr-surface)) !important;
+}
+
+/* Whole-Portal Surfaces & Cards (Light & Dark themes) */
+.hr-panel,
+.hr-kpi-card,
+.hr-policy-card,
+.hr-moment-panel,
+.hr-modal,
+.hr-mega-menu,
+.hr-link-pane,
+.pay-controls,
+.pay-panel,
+.pay-modal,
+.pay-mini-tiles > div,
+.emp-workspace-card,
+.emp-main-pane,
+.emp-card,
+.emp-table,
+.att-filters {
+    background: var(--hr-surface) !important;
+    border-color: var(--hr-border) !important;
+    color: var(--hr-text) !important;
+}
+
+.hr-page-heading h1,
+.hr-section-title,
+.hr-panel-head h2,
+.hr-kpi-value,
+.hr-policy-section-heading,
+.hr-scope-chip strong,
+.hr-moment-row strong,
+.pay-controls-intro h2,
+.pay-table .strong {
+    color: var(--hr-text) !important;
+}
+
+.hr-page-heading p,
+.hr-scope-line,
+.hr-panel-head small,
+.hr-kpi-title,
+.hr-kpi-sub,
+.hr-kpi-caption,
+.hr-policy-updated,
+.hr-policy-excerpt,
+.hr-policy-foot small,
+.hr-moment-row small,
+.hr-breadcrumb,
+.pay-controls-intro p {
+    color: var(--hr-text-muted) !important;
+}
+
+/* Dark & Noir Full-Portal Readability Overrides */
+html[data-hr-dark="true"] .hr-kicker,
+html[data-hr-dark="true"] .hr-title-blue,
+html[data-hr-dark="true"] .hr-policy-title,
+html[data-hr-dark="true"] .hr-link-inline,
+html[data-hr-dark="true"] .hr-modal-section-title,
+html[data-hr-dark="true"] .hr-modal-foot-note,
+html[data-hr-dark="true"] .pay-section-title,
+html[data-hr-dark="true"] .emp-sec-title,
+html[data-hr-dark="true"] .emp-card-name,
+html[data-hr-dark="true"] .emp-card-edit,
+html[data-hr-dark="true"] .hr-moment-tab.active,
+html[data-hr-dark="true"] .pay-tabs button.active,
+html[data-hr-dark="true"] .emp-side-tab.active,
+html[data-hr-dark="true"] .emp-tab.active,
+html[data-hr-dark="true"] .hr-policy-state.unread,
+html[data-hr-dark="true"] .hr-chip {
+    color: var(--hr-accent) !important;
+    border-color: var(--hr-accent) !important;
+}
+
+html[data-hr-dark="true"] .emp-side-nav,
+html[data-hr-dark="true"] .emp-footer-actions,
+html[data-hr-dark="true"] .emp-sub-banner,
+html[data-hr-dark="true"] .emp-inline-editor,
+html[data-hr-dark="true"] .pay-footer,
+html[data-hr-dark="true"] .pay-modal-foot,
+html[data-hr-dark="true"] .hr-modal-foot,
+html[data-hr-dark="true"] .pay-checklist,
+html[data-hr-dark="true"] .pay-check-head,
+html[data-hr-dark="true"] .pay-check-row,
+html[data-hr-dark="true"] .pay-table thead th,
+html[data-hr-dark="true"] .emp-table thead th {
+    background: var(--hr-surface-alt) !important;
+    border-color: var(--hr-border) !important;
+    color: var(--hr-text) !important;
+}
+
+html[data-hr-dark="true"] .pay-table tbody td,
+html[data-hr-dark="true"] .emp-table tbody td,
+html[data-hr-dark="true"] .emp-side-tab,
+html[data-hr-dark="true"] .hr-moment-tab,
+html[data-hr-dark="true"] .pay-tabs button {
+    color: var(--hr-text) !important;
+    border-color: var(--hr-border) !important;
+}
+
+html[data-hr-dark="true"] .pay-btn.outline,
+html[data-hr-dark="true"] .pay-icon,
+html[data-hr-dark="true"] .emp-footer-btn.cancel,
+html[data-hr-dark="true"] .emp-footer-btn.draft,
+html[data-hr-dark="true"] .att-button.outline {
+    background: var(--hr-surface-alt) !important;
+    border-color: var(--hr-border) !important;
+    color: var(--hr-text) !important;
+}
+
+html[data-hr-dark="true"] .pay-tile.rose,
+html[data-hr-dark="true"] .pay-tile.yellow,
+html[data-hr-dark="true"] .pay-tile.green,
+html[data-hr-dark="true"] .pay-tile.lavender {
+    background: var(--hr-surface-alt) !important;
+    border: 1px solid var(--hr-border) !important;
+    color: var(--hr-text) !important;
+}
