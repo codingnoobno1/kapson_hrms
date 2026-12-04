@@ -234,7 +234,7 @@
 
             <div class="hr-form-grid">
                 <label>
-                    Allowances/Deduction
+                    Allowances/Deduction<span class="hr-req">*</span>
                     <select value="@modal.ComponentCode" @onchange="OnModalComponentChanged">
                         <option value="">Select</option>
                         @foreach (var opt in AllComponentOptions)
@@ -244,12 +244,11 @@
                     </select>
                 </label>
                 <label>
-                    Calculation On
+                    Calculation On<span class="hr-req">*</span>
                     <select value="@modal.CalculationOn" @onchange="OnModalCalcChanged">
                         <option value="">Select</option>
-                        <option value="@SalaryCalculationTypes.PercentOfBasic">Percentage On Amount</option>
-                        <option value="@SalaryCalculationTypes.PercentOfGross">Percentage On Gross</option>
-                        <option value="@SalaryCalculationTypes.Fixed">Fixed Amount</option>
+                        <option value="@CalcOnAmount">% On Amount</option>
+                        <option value="@CalcOnSalary">Calculate on Salary</option>
                     </select>
                 </label>
 
@@ -334,8 +333,12 @@
     private GradeSalaryStructureDto? Editing;
     private SalaryBreakdownDto? Preview;
 
-    // Tracks per-component "Vary on days" preference (defaults to Yes for allowances/most deductions, No for ESI/CCA/PT)
+    private const string CalcOnAmount = "PCT_ON_AMOUNT";
+    private const string CalcOnSalary = "CALC_ON_SALARY";
+
+    // Tracks per-component "Vary on days" and "Calculation on" display preferences
     private readonly Dictionary<string, bool> _varyOnDaysMap = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _calcOnMap = new(StringComparer.OrdinalIgnoreCase);
 
     private string _tenantKey = string.Empty;
     private bool CanManage;
@@ -478,13 +481,17 @@
         return (opt?.Name ?? row.ComponentCode).ToUpperInvariant();
     }
 
-    private static string CalculationLabel(GradeSalaryComponentDto row) => row.CalculationType switch
+    private string CalculationLabel(GradeSalaryComponentDto row)
     {
-        SalaryCalculationTypes.PercentOfBasic => "Percentage On Amount",
-        SalaryCalculationTypes.PercentOfGross => "Percentage On Gross",
-        SalaryCalculationTypes.Fixed => $"Fixed Value ({row.Value.ToString("0.##", CultureInfo.InvariantCulture)})",
-        _ => "Percentage On Amount"
-    };
+        var key = $"{SelectedGradeCode}:{row.ComponentCode}";
+        if (_calcOnMap.TryGetValue(key, out var pref))
+        {
+            return pref == CalcOnSalary ? "Calculate on Salary" : "Percentage On Amount";
+        }
+        return row.CalculationType == SalaryCalculationTypes.PercentOfGross
+            ? "Calculate on Salary"
+            : "Percentage On Amount";
+    }
 
     private bool GetVaryOnDays(GradeSalaryComponentDto row)
     {
@@ -513,11 +520,15 @@
     {
         ModalError = null;
         var isPct = row.CalculationType != SalaryCalculationTypes.Fixed;
+        var key = $"{SelectedGradeCode}:{row.ComponentCode}";
+        var calcPref = _calcOnMap.TryGetValue(key, out var savedPref)
+            ? savedPref
+            : (row.CalculationType == SalaryCalculationTypes.PercentOfGross ? CalcOnSalary : CalcOnAmount);
         Modal = new ComponentModalModel
         {
             EditingRow = row,
             ComponentCode = row.ComponentCode,
-            CalculationOn = row.CalculationType,
+            CalculationOn = calcPref,
             ValueMode = isPct ? "Percentage" : "Value",
             ValueText = isPct
                 ? $"{row.Value.ToString("0.##", CultureInfo.InvariantCulture)}%"
@@ -543,28 +554,12 @@
     {
         if (Modal is null) return;
         Modal.CalculationOn = e.Value?.ToString() ?? string.Empty;
-        if (Modal.CalculationOn == SalaryCalculationTypes.Fixed)
-        {
-            Modal.ValueMode = "Value";
-        }
-        else if (!string.IsNullOrWhiteSpace(Modal.CalculationOn))
-        {
-            Modal.ValueMode = "Percentage";
-        }
     }
 
     private void SetValueMode(string mode)
     {
         if (Modal is null) return;
         Modal.ValueMode = mode;
-        if (mode == "Value")
-        {
-            Modal.CalculationOn = SalaryCalculationTypes.Fixed;
-        }
-        else if (string.IsNullOrWhiteSpace(Modal.CalculationOn) || Modal.CalculationOn == SalaryCalculationTypes.Fixed)
-        {
-            Modal.CalculationOn = SalaryCalculationTypes.PercentOfBasic;
-        }
     }
 
     private async Task SaveModalAsync()
@@ -575,6 +570,12 @@
         if (string.IsNullOrWhiteSpace(Modal.ComponentCode))
         {
             ModalError = "Please select an Allowance/Deduction.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Modal.CalculationOn))
+        {
+            ModalError = "Please select Calculation On (% On Amount or Calculate on Salary).";
             return;
         }
 
@@ -590,14 +591,9 @@
 
         var calcType = Modal.ValueMode == "Value"
             ? SalaryCalculationTypes.Fixed
-            : (string.IsNullOrWhiteSpace(Modal.CalculationOn) || Modal.CalculationOn == SalaryCalculationTypes.Fixed
-                ? SalaryCalculationTypes.PercentOfBasic
-                : Modal.CalculationOn);
-
-        if (calcType == SalaryCalculationTypes.PercentOfGross && !isDeduction)
-        {
-            calcType = SalaryCalculationTypes.PercentOfBasic;
-        }
+            : (Modal.CalculationOn == CalcOnSalary && isDeduction
+                ? SalaryCalculationTypes.PercentOfGross
+                : SalaryCalculationTypes.PercentOfBasic);
 
         if (Modal.EditingRow is null)
         {
@@ -619,7 +615,9 @@
             Modal.EditingRow.Value = parsedVal;
         }
 
-        _varyOnDaysMap[$"{SelectedGradeCode}:{Modal.ComponentCode}"] = Modal.VaryOnDays;
+        var prefKey = $"{SelectedGradeCode}:{Modal.ComponentCode}";
+        _varyOnDaysMap[prefKey] = Modal.VaryOnDays;
+        _calcOnMap[prefKey] = Modal.CalculationOn;
 
         await PersistEditingAsync("Allowance/Deduction linked to grade.", closeModal: true);
     }
