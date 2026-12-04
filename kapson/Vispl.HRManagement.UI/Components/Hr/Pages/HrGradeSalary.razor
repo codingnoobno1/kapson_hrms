@@ -307,16 +307,16 @@
     </div>
 }
 
-<HrSetOrderModal TItem="GradeSalaryComponentDto"
-                 IsOpen="@IsOrderModalOpen"
-                 Title="Set Allowances/Deduction Order"
-                 ColumnHeader="Allowances/Deduction"
-                 Items="@(Editing?.Components ?? [])"
-                 LabelSelector="ComponentLabel"
-                 IsBusy="@IsSaving"
-                 Error="@OrderError"
-                 OnCancel="CloseOrderModal"
-                 OnSave="SaveOrderAsync" />
+@if (IsOrderModalOpen)
+{
+    <HrSetOrderModal TItem="GradeSalaryComponentDto"
+                     EntityLabel="Allowances/Deduction"
+                     Items="OrderDraft"
+                     LabelSelector="ComponentLabel"
+                     IsSaving="@IsSaving"
+                     OnCancel="CloseOrderModal"
+                     OnSave="SaveOrderAsync" />
+}
 
 @code {
     [Parameter] public string? TenantKey { get; set; }
@@ -345,6 +345,7 @@
     private bool ShowOverflow;
     private bool ShowPreviewPanel;
     private bool IsOrderModalOpen;
+    private List<GradeSalaryComponentDto> OrderDraft = [];
     private string Search = string.Empty;
     private string? PageError;
     private string? SaveError;
@@ -642,7 +643,9 @@
 
     private void OpenOrderModal()
     {
+        if (Editing is null) return;
         OrderError = null;
+        OrderDraft = Editing.Components.ToList();
         IsOrderModalOpen = true;
     }
 
@@ -650,14 +653,15 @@
     {
         if (IsSaving) return;
         IsOrderModalOpen = false;
+        OrderDraft = [];
         OrderError = null;
     }
 
-    private async Task SaveOrderAsync(IReadOnlyList<GradeSalaryComponentDto> ordered)
+    private async Task SaveOrderAsync()
     {
         if (Editing is null) return;
         OrderError = null;
-        Editing.Components = ordered.ToList();
+        Editing.Components = OrderDraft.ToList();
         await PersistEditingAsync("Allowance/Deduction order saved.", closeModal: false, closeOrder: true);
     }
 
