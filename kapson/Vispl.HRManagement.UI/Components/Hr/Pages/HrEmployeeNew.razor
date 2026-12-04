@@ -115,59 +115,68 @@
                                     </div>
                                 </div>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("First Name") ? "invalid" : null)">
                                     <span class="emp-label">First Name<em>*</em></span>
-                                    <input type="text" @bind="Model.Personal.FirstName" />
+                                    <input type="text" @bind="Model.Personal.FirstName" @onblur='() => Touch("First Name")' />
+                                    @if (FieldError("First Name") is { } errFn) { <span class="emp-field-err">@errFn</span> }
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Last Name") ? "invalid" : null)">
                                     <span class="emp-label">Last Name<em>*</em></span>
-                                    <input type="text" @bind="Model.Personal.LastName" />
+                                    <input type="text" @bind="Model.Personal.LastName" @onblur='() => Touch("Last Name")' />
+                                    @if (FieldError("Last Name") is { } errLn) { <span class="emp-field-err">@errLn</span> }
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Email") ? "invalid" : null)">
                                     <span class="emp-label">Email<em>*</em></span>
-                                    <input type="email" @bind="Model.Personal.Email" />
+                                    <input type="email" @bind="Model.Personal.Email" @onblur='() => Touch("Email")' placeholder="name@company.com" />
+                                    @if (FieldError("Email") is { } errEm) { <span class="emp-field-err">@errEm</span> }
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Mobile") ? "invalid" : null)">
                                     <span class="emp-label">Mobile<em>*</em></span>
                                     <input type="tel" inputmode="numeric" maxlength="10"
                                            value="@Model.Personal.Mobile"
-                                           @oninput="e => Model.Personal.Mobile = DigitsOnly(e.Value, 10)"
+                                           @oninput='e => Model.Personal.Mobile = DigitsOnlyFor("Mobile", e.Value, 10)'
+                                           @onblur='() => Touch("Mobile")'
                                            placeholder="10-digit mobile number" />
+                                    @if (FieldError("Mobile") is { } errMob) { <span class="emp-field-err">@errMob</span> }
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Date of Birth") ? "invalid" : null)">
                                     <span class="emp-label">Date of Birth<em>*</em></span>
-                                    <input type="date" @bind="Model.Personal.DateOfBirth" />
+                                    <input type="date" @bind="Model.Personal.DateOfBirth" @onblur='() => Touch("Date of Birth")' />
+                                    @if (FieldError("Date of Birth") is { } errDob) { <span class="emp-field-err">@errDob</span> }
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Gender") ? "invalid" : null)">
                                     <span class="emp-label">Gender<em>*</em></span>
-                                    <select @bind="Model.Personal.GenderCode">
+                                    <select @bind="Model.Personal.GenderCode" @onblur='() => Touch("Gender")'>
                                         <option value=""></option>
                                         @foreach (var opt in Options(MasterCategories.Gender))
                                         {
                                             <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
                                         }
                                     </select>
+                                    @if (FieldError("Gender") is { } errGen) { <span class="emp-field-err">@errGen</span> }
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Date of Joining") ? "invalid" : null)">
                                     <span class="emp-label">Date of Joining<em>*</em></span>
-                                    <input type="date" @bind="Model.Personal.JoinedOn" />
+                                    <input type="date" @bind="Model.Personal.JoinedOn" @onblur='() => Touch("Date of Joining")' />
+                                    @if (FieldError("Date of Joining") is { } errDoj) { <span class="emp-field-err">@errDoj</span> }
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Department") ? "invalid" : null)">
                                     <span class="emp-label">Department<em>*</em></span>
-                                    <select value="@Model.Personal.DepartmentCode" @onchange="OnDepartmentChanged">
+                                    <select value="@Model.Personal.DepartmentCode" @onchange="OnDepartmentChanged" @onblur='() => Touch("Department")'>
                                         <option value=""></option>
                                         @foreach (var opt in TopDepartments)
                                         {
                                             <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
                                         }
                                     </select>
+                                    @if (FieldError("Department") is { } errDept) { <span class="emp-field-err">@errDept</span> }
                                 </label>
 
                                 <label class="emp-field">
@@ -181,15 +190,16 @@
                                     </select>
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Designation") ? "invalid" : null)">
                                     <span class="emp-label">Designation<em>*</em></span>
-                                    <select value="@Model.Personal.DesignationCode" @onchange="OnDesignationChangedAsync">
+                                    <select value="@Model.Personal.DesignationCode" @onchange="OnDesignationChangedAsync" @onblur='() => Touch("Designation")'>
                                         <option value=""></option>
                                         @foreach (var des in DesignationList)
                                         {
                                             <option @key="des.Code" value="@des.Code">@des.Name</option>
                                         }
                                     </select>
+                                    @if (FieldError("Designation") is { } errDes) { <span class="emp-field-err">@errDes</span> }
                                 </label>
 
                                 <label class="emp-field">
@@ -333,19 +343,23 @@
                                     </select>
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("PAN Number") ? "invalid" : null)">
                                     <span class="emp-label">PAN Number</span>
                                     <input type="text" maxlength="10" placeholder="ABCDE1234F"
                                            value="@Model.Personal.PanNumber"
-                                           @oninput="e => Model.Personal.PanNumber = UpperAlnum(e.Value, 10)" />
+                                           @oninput='e => { Model.Personal.PanNumber = UpperAlnum(e.Value, 10); Touch("PAN Number"); }'
+                                           @onblur='() => Touch("PAN Number")' />
+                                    @if (FieldError("PAN Number") is { } errPan) { <span class="emp-field-err">@errPan</span> }
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Aadhaar Number") ? "invalid" : null)">
                                     <span class="emp-label">Aadhaar Number</span>
                                     <input type="text" inputmode="numeric" maxlength="12"
                                            placeholder="@(string.IsNullOrWhiteSpace(Model.Personal.AadhaarLast4) ? "12-digit Aadhaar" : $"Saved ••••{Model.Personal.AadhaarLast4}")"
                                            value="@Model.Personal.AadhaarNumber"
-                                           @oninput="e => Model.Personal.AadhaarNumber = DigitsOnly(e.Value, 12)" />
+                                           @oninput='e => Model.Personal.AadhaarNumber = DigitsOnlyFor("Aadhaar Number", e.Value, 12)'
+                                           @onblur='() => Touch("Aadhaar Number")' />
+                                    @if (FieldError("Aadhaar Number") is { } errAad) { <span class="emp-field-err">@errAad</span> }
                                 </label>
                             </div>
 
@@ -387,12 +401,14 @@
                                         }
                                     </select>
                                 </label>
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Pincode") ? "invalid" : null)">
                                     <span class="emp-label">Pincode</span>
                                     <input type="text" inputmode="numeric" maxlength="6"
                                            value="@Model.Personal.PermanentAddress.Pincode"
-                                           @oninput="e => Model.Personal.PermanentAddress.Pincode = DigitsOnly(e.Value, 6)"
+                                           @oninput='e => Model.Personal.PermanentAddress.Pincode = DigitsOnlyFor("Pincode", e.Value, 6)'
+                                           @onblur='() => Touch("Pincode")'
                                            placeholder="6-digit pincode" />
+                                    @if (FieldError("Pincode") is { } errPin) { <span class="emp-field-err">@errPin</span> }
                                 </label>
                                 <label class="emp-field">
                                     <span class="emp-label">Voter ID</span>
@@ -421,12 +437,14 @@
                                             }
                                         </select>
                                     </label>
-                                    <label class="emp-field">
+                                    <label class="emp-field @(HasErr("Current Pincode") ? "invalid" : null)">
                                         <span class="emp-label">Current Pincode</span>
                                         <input type="text" inputmode="numeric" maxlength="6"
                                                value="@Model.Personal.CurrentAddress.Pincode"
-                                               @oninput="e => Model.Personal.CurrentAddress.Pincode = DigitsOnly(e.Value, 6)"
+                                               @oninput='e => Model.Personal.CurrentAddress.Pincode = DigitsOnlyFor("Current Pincode", e.Value, 6)'
+                                               @onblur='() => Touch("Current Pincode")'
                                                placeholder="6-digit pincode" />
+                                        @if (FieldError("Current Pincode") is { } errCpin) { <span class="emp-field-err">@errCpin</span> }
                                     </label>
                                 </div>
                             }
@@ -691,29 +709,35 @@
                             <h2 class="emp-sec-title"><HrIcon Name="landmark" Size="18" /> <span>Bank Details</span></h2>
 
                             <div class="emp-grid-4">
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Account Holder Name") ? "invalid" : null)">
                                     <span class="emp-label">Account Holder Name</span>
-                                    <input type="text" @bind="Model.Bank.AccountHolderName" />
+                                    <input type="text" @bind="Model.Bank.AccountHolderName" @onblur='() => Touch("Account Holder Name")' />
+                                    @if (FieldError("Account Holder Name") is { } errAh) { <span class="emp-field-err">@errAh</span> }
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Bank Name") ? "invalid" : null)">
                                     <span class="emp-label">Bank Name</span>
-                                    <input type="text" @bind="Model.Bank.BankName" />
+                                    <input type="text" @bind="Model.Bank.BankName" @onblur='() => Touch("Bank Name")' />
+                                    @if (FieldError("Bank Name") is { } errBn) { <span class="emp-field-err">@errBn</span> }
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("Account Number") ? "invalid" : null)">
                                     <span class="emp-label">Account Number</span>
                                     <input type="text" inputmode="numeric" maxlength="18"
                                            placeholder="@(string.IsNullOrWhiteSpace(Model.Bank.MaskedAccountNumber) ? "9–18 digit account number" : $"Saved {Model.Bank.MaskedAccountNumber}")"
                                            value="@Model.Bank.AccountNumber"
-                                           @oninput="e => Model.Bank.AccountNumber = DigitsOnly(e.Value, 18)" />
+                                           @oninput='e => Model.Bank.AccountNumber = DigitsOnlyFor("Account Number", e.Value, 18)'
+                                           @onblur='() => Touch("Account Number")' />
+                                    @if (FieldError("Account Number") is { } errAcc) { <span class="emp-field-err">@errAcc</span> }
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("IFSC Code") ? "invalid" : null)">
                                     <span class="emp-label">IFSC Code</span>
                                     <input type="text" maxlength="11" placeholder="HDFC0001234"
                                            value="@Model.Bank.Ifsc"
-                                           @oninput="e => Model.Bank.Ifsc = UpperAlnum(e.Value, 11)" />
+                                           @oninput='e => { Model.Bank.Ifsc = UpperAlnum(e.Value, 11); Touch("IFSC Code"); }'
+                                           @onblur='() => Touch("IFSC Code")' />
+                                    @if (FieldError("IFSC Code") is { } errIfsc) { <span class="emp-field-err">@errIfsc</span> }
                                 </label>
 
                                 <label class="emp-field">
@@ -832,13 +856,15 @@
                                     <input type="text" maxlength="30" @bind="Model.PfEsi.PfNumber" disabled="@(!Model.PfEsi.PfApplicable)" />
                                 </label>
 
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("UAN Number") ? "invalid" : null)">
                                     <span class="emp-label">UAN (Universal A/C No.)</span>
                                     <input type="text" inputmode="numeric" maxlength="12"
                                            value="@Model.PfEsi.UanNumber"
-                                           @oninput="e => Model.PfEsi.UanNumber = DigitsOnly(e.Value, 12)"
+                                           @oninput='e => Model.PfEsi.UanNumber = DigitsOnlyFor("UAN Number", e.Value, 12)'
+                                           @onblur='() => Touch("UAN Number")'
                                            disabled="@(!Model.PfEsi.PfApplicable)"
                                            placeholder="12-digit UAN" />
+                                    @if (FieldError("UAN Number") is { } errUan) { <span class="emp-field-err">@errUan</span> }
                                 </label>
 
                                 <label class="emp-field">
@@ -862,13 +888,15 @@
                             <div class="emp-sub-banner">ESI Details</div>
 
                             <div class="emp-grid-4">
-                                <label class="emp-field">
+                                <label class="emp-field @(HasErr("ESI Number") ? "invalid" : null)">
                                     <span class="emp-label">ESI Number</span>
                                     <input type="text" inputmode="numeric" maxlength="17"
                                            value="@Model.PfEsi.EsiNumber"
-                                           @oninput="e => Model.PfEsi.EsiNumber = DigitsOnly(e.Value, 17)"
+                                           @oninput='e => Model.PfEsi.EsiNumber = DigitsOnlyFor("ESI Number", e.Value, 17)'
+                                           @onblur='() => Touch("ESI Number")'
                                            disabled="@(!Model.PfEsi.EsiApplicable)"
                                            placeholder="10 or 17-digit ESI" />
+                                    @if (FieldError("ESI Number") is { } errEsi) { <span class="emp-field-err">@errEsi</span> }
                                 </label>
 
                                 <label class="emp-field">
@@ -1776,6 +1804,70 @@
     private static readonly Regex IfscRegex = new(@"^[A-Z]{4}0[A-Z0-9]{6}$", RegexOptions.Compiled);
     private static readonly Regex PersonNameRegex = new(@"^[\p{L}\s\.\-']+$", RegexOptions.Compiled);
 
+    private readonly HashSet<string> _touchedFields = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _liveInputNotes = new(StringComparer.OrdinalIgnoreCase);
+    private bool _submitAttempted;
+
+    private void Touch(string field)
+    {
+        _touchedFields.Add(field);
+        _liveInputNotes.Remove(field);
+        if (_submitAttempted)
+        {
+            ValidationIssues = ValidateWorkspace(asDraft: false);
+            if (!ValidationIssues.Any(i => !i.IsWarning))
+            {
+                ShowValidationDrawer = false;
+            }
+        }
+    }
+
+    private string DigitsOnlyFor(string field, object? value, int maxLength)
+    {
+        var raw = value?.ToString() ?? string.Empty;
+        var hasInvalid = raw.Any(c => !char.IsDigit(c));
+        var digits = new string(raw.Where(char.IsDigit).Take(maxLength).ToArray());
+
+        _touchedFields.Add(field);
+        if (hasInvalid)
+        {
+            _liveInputNotes[field] = "Numbers only (0–9) allowed.";
+        }
+        else
+        {
+            _liveInputNotes.Remove(field);
+        }
+
+        if (_submitAttempted)
+        {
+            ValidationIssues = ValidateWorkspace(asDraft: false);
+            if (!ValidationIssues.Any(i => !i.IsWarning))
+            {
+                ShowValidationDrawer = false;
+            }
+        }
+
+        return digits;
+    }
+
+    private bool HasErr(string field) => !string.IsNullOrWhiteSpace(FieldError(field));
+
+    private string? FieldError(string field)
+    {
+        if (_liveInputNotes.TryGetValue(field, out var note))
+        {
+            return note;
+        }
+
+        if (!_submitAttempted && !_touchedFields.Contains(field))
+        {
+            return null;
+        }
+
+        var issues = _submitAttempted ? ValidationIssues : ValidateWorkspace(asDraft: false);
+        return issues.FirstOrDefault(i => !i.IsWarning && string.Equals(i.FieldLabel, field, StringComparison.OrdinalIgnoreCase))?.Message;
+    }
+
     private static string DigitsOnly(object? value, int maxLength)
     {
         var raw = value?.ToString() ?? string.Empty;
@@ -1797,6 +1889,7 @@
 
     private void RunManualValidation()
     {
+        _submitAttempted = true;
         ValidationIssues = ValidateWorkspace(asDraft: false);
         if (ValidationIssues.Count == 0)
         {
@@ -2034,6 +2127,7 @@
 
     private async Task SaveAsync(bool asDraft)
     {
+        _submitAttempted = !asDraft;
         ValidationIssues = ValidateWorkspace(asDraft);
         if (ValidationIssues.Any(i => !i.IsWarning))
         {

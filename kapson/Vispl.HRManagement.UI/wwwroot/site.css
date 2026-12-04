@@ -3952,3 +3952,22 @@ html[data-hr-dark="true"] .hr-order-col-bar {
     accent-color: var(--hr-primary, #2563eb);
     cursor: pointer;
 }
+
+
+/* ---- Inline Field-Level Validation (New Employee) --------------------------------------- */
+.emp-field.invalid input,
+.emp-field.invalid select,
+.emp-field.invalid textarea {
+    border-color: #dc2626 !important;
+    background: #fef2f2 !important;
+    box-shadow: 0 0 0 2px rgba(220, 38, 38, .12);
+}
+
+.emp-field-err {
+    display: block;
+    margin-top: 4px;
+    font-size: .73rem;
+    font-weight: 600;
+    color: #dc2626;
+    line-height: 1.3;
+}
