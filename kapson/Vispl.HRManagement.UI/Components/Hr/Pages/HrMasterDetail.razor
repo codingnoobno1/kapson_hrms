@@ -53,12 +53,14 @@
         @foreach (var category in Entry.Categories)
         {
             var label = CardTitle(category);
-            var isOrdering = OrderingCategory == category;
+            var isDeptScreen = string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase);
             var rows = VisibleRows(category);
             var all = Values.TryGetValue(category, out var list) ? list : [];
-            var parentCategory = MasterCategories.ParentOf(category);
+            var parentCategory = isDeptScreen ? null : MasterCategories.ParentOf(category);
             var showDescription = Entry.ShowDescription;
-            var columnCount = 4 + (CanManage ? 1 : 0) + (parentCategory is null ? 0 : 1) + (showDescription ? 1 : 0);
+            var showStatusCol = !isDeptScreen;
+            var extraCols = ExtraColumns(MasterKey);
+            var columnCount = 3 + extraCols.Count + (showStatusCol ? 1 : 0) + (CanManage ? 1 : 0) + (parentCategory is null ? 0 : 1) + (showDescription ? 1 : 0);
 
             <section class="hr-panel hr-crud-card">
                 <div class="hr-crud-head">
@@ -85,7 +87,7 @@
                         @if (CanManage)
                         {
                             <button class="hr-button small" type="button" @onclick="() => OpenNew(category)">
-                                <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add @label
+                                <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add @ItemLabel(category)
                             </button>
                             <button class="hr-button small ghost" type="button" @onclick="() => StartOrdering(category)"
                                     disabled="@(all.Count < 2)">
@@ -95,7 +97,7 @@
                     </div>
                 </div>
 
-                @if (SearchCategory == category && !isOrdering)
+                @if (SearchCategory == category)
                 {
                     <input class="hr-crud-search" type="search" placeholder="Search"
                            value="@Search" @oninput="args => Search = args.Value?.ToString() ?? string.Empty" />
@@ -123,12 +125,12 @@
                                 <tr>
                                     <th class="hr-col-narrow">S.No.</th>
                                     <th>@ItemLabel(category) Name</th>
-                                    <th>Code</th>
+                                    <th>@CodeLabel(MasterKey)</th>
                                     @if (parentCategory is not null)
                                     {
                                         <th>@(Entry.ParentLabel ?? MasterCategories.DisplayName(parentCategory))</th>
                                     }
-                                    @foreach (var col in ExtraColumns(MasterKey))
+                                    @foreach (var col in extraCols)
                                     {
                                         <th>@col.Header</th>
                                     }
@@ -136,10 +138,13 @@
                                     {
                                         <th>Description</th>
                                     }
-                                    <th>Status</th>
+                                    @if (showStatusCol)
+                                    {
+                                        <th>Status</th>
+                                    }
                                     @if (CanManage)
                                     {
-                                        <th class="hr-col-actions">@(isOrdering ? "Move" : "Actions")</th>
+                                        <th class="hr-col-actions">Actions</th>
                                     }
                                 </tr>
                             </thead>
@@ -162,13 +167,13 @@
 
                                     <tr>
                                         <td class="hr-col-narrow">@(rowIndex + 1)</td>
-                                        <td>@option.Name</td>
+                                        <td style="@(isDeptScreen ? "font-weight:600;color:#111827;" : null)">@option.Name</td>
                                         <td>@option.Code</td>
                                         @if (parentCategory is not null)
                                         {
                                             <td>@ParentName(parentCategory, option.ParentCode)</td>
                                         }
-                                        @foreach (var col in ExtraColumns(MasterKey))
+                                        @foreach (var col in extraCols)
                                         {
                                             <td>@GetMeta(option, col.Key)</td>
                                         }
@@ -176,28 +181,21 @@
                                         {
                                             <td class="hr-crud-description">@option.Description</td>
                                         }
-                                        <td>
-                                            <span class="hr-status-pill @(option.IsActive ? "active" : "inactive")">
-                                                @(option.IsActive ? "ACTIVE" : "INACTIVE")
-                                            </span>
-                                        </td>
+                                        @if (showStatusCol)
+                                        {
+                                            <td>
+                                                <span class="hr-status-pill @(option.IsActive ? "active" : "inactive")">
+                                                    @(option.IsActive ? "ACTIVE" : "INACTIVE")
+                                                </span>
+                                            </td>
+                                        }
                                         @if (CanManage)
                                         {
                                             <td class="hr-col-actions">
-                                                @if (isOrdering)
-                                                {
-                                                    <button class="hr-action-icon" type="button" aria-label="Move @option.Name up"
-                                                            disabled="@(rowIndex == 0)" @onclick="() => Move(rowIndex, -1)"><HrIcon Name="arrow-up" /></button>
-                                                    <button class="hr-action-icon" type="button" aria-label="Move @option.Name down"
-                                                            disabled="@(rowIndex == rows.Count - 1)" @onclick="() => Move(rowIndex, 1)"><HrIcon Name="arrow-down" /></button>
-                                                }
-                                                else
-                                                {
-                                                    <button class="hr-action-icon" type="button" title="Edit" aria-label="Edit @option.Name"
-                                                            @onclick="() => OpenEdit(option)"><HrIcon Name="edit" Size="17" /></button>
-                                                    <button class="hr-action-icon danger" type="button" title="Delete" aria-label="Delete @option.Name"
-                                                            disabled="@(!option.IsActive)" @onclick="() => AskDelete(option)"><HrIcon Name="trash" Size="17" /></button>
-                                                }
+                                                <button class="hr-action-icon" type="button" title="Edit" aria-label="Edit @option.Name"
+                                                        @onclick="() => OpenEdit(option)"><HrIcon Name="edit" Size="17" /></button>
+                                                <button class="hr-action-icon danger" type="button" title="Delete" aria-label="Delete @option.Name"
+                                                        disabled="@(!option.IsActive)" @onclick="() => AskDelete(option)"><HrIcon Name="trash" Size="17" /></button>
                                             </td>
                                         }
                                     </tr>

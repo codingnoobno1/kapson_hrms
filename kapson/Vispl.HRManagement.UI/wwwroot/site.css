@@ -912,14 +912,17 @@ a.hr-kpi-card:hover { box-shadow: 0 4px 14px rgba(15, 23, 42, .08); transform: t
 .hr-action-icon { display: inline-grid; place-items: center; padding: 4px 7px; color: #374151; }
 .hr-crud-empty-row td { text-align: center; color: #64748b; padding-block: 28px; }
 
-.hr-button.danger { background: #d33425; }
+.hr-button.danger { background: #d33425; color: #fff; }
 .hr-button.danger:hover { background: #b42318; }
 .hr-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
-.hr-form-grid label { display: flex; flex-direction: column; gap: 5px; font-size: .78rem; font-weight: 600; color: #475569; }
+.hr-form-grid label { display: block; font-size: .78rem; font-weight: 600; color: #475569; line-height: 1.35; }
 .hr-form-grid input:not([type=checkbox]), .hr-form-grid select, .hr-form-grid textarea {
+    display: block; width: 100%; margin-top: 6px; box-sizing: border-box;
     padding: 9px 11px; border: 1px solid #d5dce7; border-radius: 8px;
     font: inherit; font-size: .86rem; font-weight: 400; color: #16202f;
 }
+.hr-form-grid .hr-req { margin-left: 3px; color: #dc2626; font-weight: 700; }
+.hr-form-grid .hr-hint { display: block; margin-top: 4px; }
 .hr-form-wide { grid-column: 1 / -1; }
 .hr-validation { margin: 0 0 12px; padding-left: 18px; color: #b91c1c; font-size: .8rem; }
 @media (max-width: 640px) { .hr-form-grid { grid-template-columns: 1fr; } }
@@ -1307,7 +1310,7 @@ a.hr-kpi-card:hover { box-shadow: 0 4px 14px rgba(15, 23, 42, .08); transform: t
 .hr-bank-tabs button span { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #ecf3ff; color: #2563eb; font-size: .72rem; }
 .hr-mask { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .02em; white-space: nowrap; }
 label.hr-check { flex-direction: row; align-items: center; gap: 7px; align-self: flex-end; }
-.hr-form-grid label.hr-check { flex-direction: row; align-items: center; font-weight: 500; }
+.hr-form-grid label.hr-check { display: flex; flex-direction: row; align-items: center; gap: 7px; font-weight: 500; }
 
 /* ---- Payroll: Generate Employee Salary (S06–S11) ---------------------------------------- */
 .pay-crumbs { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: -6px 0 14px; }
@@ -3416,7 +3419,7 @@ html[data-hr-dark="true"] .emp-card-edit { color: var(--hr-accent); }
 }
 
 /* Primary Buttons across the entire HR portal */
-.hr-button,
+.hr-button:not(.ghost):not(.danger),
 .hr-btn-primary,
 .hr-button-primary,
 .pay-btn.primary,
@@ -3434,7 +3437,7 @@ html[data-hr-dark="true"] .emp-card-edit { color: var(--hr-accent); }
     color: #fff !important;
 }
 
-.hr-button:hover:not(:disabled),
+.hr-button:not(.ghost):not(.danger):hover:not(:disabled),
 .hr-btn-primary:hover:not(:disabled),
 .hr-button-primary:hover:not(:disabled),
 .pay-btn.primary:hover:not(:disabled),
@@ -3445,6 +3448,18 @@ html[data-hr-dark="true"] .emp-card-edit { color: var(--hr-accent); }
 .cand-button:hover:not(:disabled) {
     background: var(--hr-primary-dark) !important;
     border-color: var(--hr-primary-dark) !important;
+}
+
+.hr-button.ghost {
+    background: #ffffff !important;
+    color: #374151 !important;
+    border: 1px solid #cbd5e1 !important;
+}
+
+.hr-button.ghost:hover:not(:disabled) {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: #94a3b8 !important;
 }
 
 /* Modal headers, bars, active tabs, kickers, links, headings */
