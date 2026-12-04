@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Vispl.HRManagement.Contracts.Admin;
 using Vispl.HRManagement.DL.Employee;
+using Vispl.HRManagement.DL.Recruitment;
 using Vispl.HRManagement.DL.Shared;
 using Vispl.HRManagement.Identity.Admin;
 
@@ -174,6 +175,137 @@ public static class DemoMobileAccountSeeder
                 employee: joinerEmp,
                 linkEmployeeAccountId: true,
                 ct: ct);
+        }
+
+        // If fewer than 2 non-hired onboardings existed in DB, create demo pre-joining candidates & checklists.
+        if (nonHiredOnboardings.Count < 2)
+        {
+            var job = await hrDb.JobOpenings.AsNoTracking()
+                .Where(j => j.TenantKey == TenantKey)
+                .OrderBy(j => j.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (job is not null)
+            {
+                (string User, string First, string Last, string EmpNo, string Phone)[] demoJoiners =
+                [
+                    ("emp.joiner1", "Aarav", "Mehta", "JOIN-001", "9876541001"),
+                    ("emp.joiner2", "Riya", "Kapoor", "JOIN-002", "9876541002")
+                ];
+
+                for (var idx = nonHiredOnboardings.Count; idx < demoJoiners.Length; idx++)
+                {
+                    var d = demoJoiners[idx];
+                    var email = $"{d.User}@kapsons.com";
+                    var now = DateTimeOffset.UtcNow;
+
+                    var cand = await hrDb.Candidates
+                        .FirstOrDefaultAsync(c => c.TenantKey == TenantKey && c.Email == email, ct);
+                    if (cand is null)
+                    {
+                        cand = new CandidateEntity
+                        {
+                            TenantKey = TenantKey,
+                            Email = email,
+                            FullName = $"{d.First} {d.Last}",
+                            Phone = d.Phone,
+                            CurrentLocation = "Chandigarh",
+                            TotalExperienceYears = 2m,
+                            CreatedUtc = now,
+                            UpdatedUtc = now
+                        };
+                        hrDb.Candidates.Add(cand);
+                        await hrDb.SaveChangesAsync(ct);
+                    }
+
+                    var app = await hrDb.Applications
+                        .FirstOrDefaultAsync(a => a.TenantKey == TenantKey && a.CandidateId == cand.Id, ct);
+                    if (app is null)
+                    {
+                        app = new ApplicationEntity
+                        {
+                            TenantKey = TenantKey,
+                            JobOpeningId = job.Id,
+                            CandidateId = cand.Id,
+                            Stage = "Offer",
+                            Source = "CareerSite",
+                            ConsentGranted = true,
+                            ConsentPolicyVersion = "1.0",
+                            ConsentUtc = now,
+                            AppliedUtc = now.AddDays(-5),
+                            StageChangedUtc = now.AddDays(-1),
+                            UpdatedUtc = now
+                        };
+                        hrDb.Applications.Add(app);
+                        await hrDb.SaveChangesAsync(ct);
+                    }
+
+                    var ob = await hrDb.Onboardings
+                        .FirstOrDefaultAsync(o => o.TenantKey == TenantKey && o.CandidateId == cand.Id, ct);
+                    if (ob is null)
+                    {
+                        ob = new OnboardingEntity
+                        {
+                            TenantKey = TenantKey,
+                            ApplicationId = app.Id,
+                            CandidateId = cand.Id,
+                            Stage = "InProgress",
+                            JoiningOn = DateOnly.FromDateTime(DateTime.Today.AddDays(7)),
+                            StartedUtc = now.AddDays(-1),
+                            UpdatedUtc = now
+                        };
+                        hrDb.Onboardings.Add(ob);
+                        await hrDb.SaveChangesAsync(ct);
+
+                        hrDb.OnboardingTasks.AddRange(
+                            new OnboardingTaskEntity { TenantKey = TenantKey, OnboardingId = ob.Id, Code = "KYC_ID", Title = "Upload Aadhaar & PAN", Instructions = "Upload clear copies of Aadhaar and PAN card.", TaskType = "Document", OwnerKind = "Candidate", IsRequired = true, SortOrder = 1, Status = "Pending", UpdatedUtc = now },
+                            new OnboardingTaskEntity { TenantKey = TenantKey, OnboardingId = ob.Id, Code = "BANK_PROOF", Title = "Submit Bank Cancelled Cheque", Instructions = "Provide salary bank account details and cancelled cheque.", TaskType = "Document", OwnerKind = "Candidate", IsRequired = true, SortOrder = 2, Status = "Pending", UpdatedUtc = now },
+                            new OnboardingTaskEntity { TenantKey = TenantKey, OnboardingId = ob.Id, Code = "HR_BGV", Title = "HR Background Verification", Instructions = "HR verifies identity and prior employment.", TaskType = "Verification", OwnerKind = "Hr", IsRequired = true, SortOrder = 3, Status = "InProgress", UpdatedUtc = now },
+                            new OnboardingTaskEntity { TenantKey = TenantKey, OnboardingId = ob.Id, Code = "HR_KIT", Title = "Prepare Store ID & Welcome Kit", Instructions = "Issue employee ID badge and store uniform.", TaskType = "Checklist", OwnerKind = "Hr", IsRequired = false, SortOrder = 4, Status = "Pending", UpdatedUtc = now }
+                        );
+                        await hrDb.SaveChangesAsync(ct);
+                    }
+
+                    var joinerEmp = await hrDb.Employees
+                        .FirstOrDefaultAsync(e => e.TenantKey == TenantKey && (e.CandidateId == cand.Id || e.EmployeeNumber == d.EmpNo), ct);
+                    if (joinerEmp is null)
+                    {
+                        joinerEmp = new EmployeeEntity
+                        {
+                            TenantKey = TenantKey,
+                            EmployeeNumber = d.EmpNo,
+                            LegalFirstName = d.First,
+                            LegalLastName = d.Last,
+                            Email = email,
+                            Phone = d.Phone,
+                            JoinedOn = ob.JoiningOn ?? DateOnly.FromDateTime(DateTime.Today.AddDays(7)),
+                            EmploymentTypeCode = "FULL_TIME",
+                            EmploymentStatusCode = "Onboarding",
+                            JobTitle = "New Joiner (Pre-Joining)",
+                            DepartmentCode = hiredEmployees.FirstOrDefault()?.DepartmentCode ?? "OPS",
+                            LocationCode = hiredEmployees.FirstOrDefault()?.LocationCode ?? "HO",
+                            CandidateId = cand.Id,
+                            IsActive = true,
+                            IsDraft = false,
+                            CreatedUtc = now,
+                            UpdatedUtc = now
+                        };
+                        hrDb.Employees.Add(joinerEmp);
+                        await hrDb.SaveChangesAsync(ct);
+                    }
+
+                    await EnsureMobileUserAsync(
+                        userManager, hrDb, logger,
+                        userName: d.User,
+                        email: email,
+                        displayName: $"{d.First} {d.Last}",
+                        portal: AccountPortal.Employee,
+                        roleName: empRole.Name!,
+                        employee: joinerEmp,
+                        linkEmployeeAccountId: true,
+                        ct: ct);
+                }
+            }
         }
     }
 
