@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = "HrPortal")]
 @using System.Globalization
 @using System.Text
+@using System.Text.Json
 @using Microsoft.JSInterop
 @using Vispl.HRManagement.BM.ITF.Admin
 @using Vispl.HRManagement.BM.ITF.Mobile
@@ -17,181 +18,252 @@
 
 <PageTitle>Employees Salary Register | HR Portal</PageTitle>
 
-@*
-    Named-only destination (scopedocs/web-portal/10 §1). The register reads generated payroll lines
-    as stored — the figures a month was actually generated, paid or transferred at — not a
-    recalculation, so it stays true after grades or attendance change.
-*@
-<HrPageShell ActivePage="people" TenantKey="@TenantKey"
-             Kicker="EMPLOYEE REPORT" Title="Employees Salary Register"
-             Subtitle="The month's generated salaries, component by component, with payment status."
-             Error="@LoadError">
-    <Filters>
-        <label>
-            Month
-            <select value="@Month" @onchange="args => ChangeAsync(() => Month = int.Parse(Text(args)))">
-                @for (var month = 1; month <= 12; month++)
-                {
-                    <option value="@month">@CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(month)</option>
-                }
-            </select>
-        </label>
-        <label>
-            Year
-            <select value="@Year" @onchange="args => ChangeAsync(() => Year = int.Parse(Text(args)))">
-                @for (var year = DateTime.Today.Year - 3; year <= DateTime.Today.Year + 1; year++)
-                {
-                    <option value="@year">@year</option>
-                }
-            </select>
-        </label>
-        <label>
-            Division
-            <select value="@DivisionCode" @onchange="args => ChangeAsync(() => DivisionCode = Text(args))">
-                <option value="">All divisions</option>
-                @foreach (var option in Options(MasterCategories.Division))
-                {
-                    <option @key="option.Code" value="@option.Code">@option.Name</option>
-                }
-            </select>
-        </label>
-        <label>
-            Department
-            <select value="@DepartmentCode" @onchange="args => ChangeAsync(() => DepartmentCode = Text(args))">
-                <option value="">All departments</option>
-                @foreach (var option in Options(MasterCategories.Department))
-                {
-                    <option @key="option.Code" value="@option.Code">@option.Name</option>
-                }
-            </select>
-        </label>
-        <label>
-            Payment
-            <select value="@Status" @onchange="args => ChangeAsync(() => Status = Text(args))">
-                <option value="">All</option>
-                <option value="@PayrollLineStatuses.Generated">Generated</option>
-                <option value="@PayrollLineStatuses.Paid">Paid</option>
-                <option value="@PayrollLineStatuses.Transferred">Transferred</option>
-            </select>
-        </label>
-        <label>
-            Search
-            <input type="search" placeholder="Name or number" value="@Search" @onchange="args => ChangeAsync(() => Search = Text(args))" />
-        </label>
-        <button class="hr-button small ghost" type="button" disabled="@(!CanExport || Register is null || Register.Rows.Count == 0)"
-                title="@(CanExport ? null : "Needs REPORTS.EXPORT")" @onclick="ExportAsync">⬇ Export</button>
-        <button class="hr-button small ghost" type="button" disabled="@(Register is null || Register.Rows.Count == 0)" @onclick="PrintAsync">🖨 Print</button>
-    </Filters>
+<HrSettingsPage TenantKey="@TenantKey" Title="Employees Salary Register" Error="@LoadError">
+    <section class="hr-panel loan-filters">
+        <h3>ADVANCED FILTERS</h3>
+        <div class="hr-form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px;">
+            <label>
+                SALARY MONTH
+                <select value="@Month" @onchange="args => Month = int.Parse(Text(args))">
+                    @for (var m = 1; m <= 12; m++)
+                    {
+                        <option value="@m">@CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(m)</option>
+                    }
+                </select>
+            </label>
+            <label>
+                YEAR
+                <select value="@Year" @onchange="args => Year = int.Parse(Text(args))">
+                    @for (var y = DateTime.Today.Year - 3; y <= DateTime.Today.Year + 1; y++)
+                    {
+                        <option value="@y">@y</option>
+                    }
+                </select>
+            </label>
+            <label>
+                DOJ / PAID DATE RANGE
+                <span class="date-range">
+                    <input type="date" value="@FromDate?.ToString("yyyy-MM-dd")" @onchange="args => FromDate = ParseDate(Text(args))" />
+                    <span>to</span>
+                    <input type="date" value="@ToDate?.ToString("yyyy-MM-dd")" @onchange="args => ToDate = ParseDate(Text(args))" />
+                </span>
+            </label>
+        </div>
 
-    <ChildContent>
-        @if (IsLoading)
-        {
+        <div class="hr-form-grid" style="grid-template-columns:repeat(6,minmax(0,1fr));">
+            <label>
+                PAYMENT MODE
+                <select value="@PaymentModeFilter" @onchange="args => PaymentModeFilter = Text(args)">
+                    <option value="">All Modes</option>
+                    <option value="Bank">Bank Transfer</option>
+                    <option value="Cheque">Cheque</option>
+                    <option value="Cash">Cash</option>
+                </select>
+            </label>
+            <label>
+                DEPARTMENT
+                <select value="@DepartmentCode" @onchange="args => DepartmentCode = Text(args)">
+                    <option value="">All Departments</option>
+                    @foreach (var option in Options(MasterCategories.Department))
+                    {
+                        <option @key="option.Code" value="@option.Code">@option.Name</option>
+                    }
+                </select>
+            </label>
+            <label>
+                DESIGNATION
+                <select value="@DesignationFilter" @onchange="args => DesignationFilter = Text(args)">
+                    <option value="">All Designations</option>
+                    @foreach (var d in DesignationOptions())
+                    {
+                        <option @key="d" value="@d">@d</option>
+                    }
+                </select>
+            </label>
+            <label>
+                EMPLOYEE ID
+                <input type="text" placeholder="Enter ID..." value="@EmpIdFilter"
+                       @oninput="args => EmpIdFilter = args.Value?.ToString() ?? string.Empty" />
+            </label>
+            <label>
+                EMPLOYEE NAME
+                <input type="text" placeholder="Enter Name..." value="@Search"
+                       @oninput="args => Search = args.Value?.ToString() ?? string.Empty" />
+            </label>
+            <label>
+                NET PAY RANGE
+                <select value="@NetPayRange" @onchange="args => NetPayRange = Text(args)">
+                    <option value="">All Ranges</option>
+                    <option value="0-25000">Below ₹25,000</option>
+                    <option value="25000-50000">₹25,000 – ₹50,000</option>
+                    <option value="50000-100000">₹50,000 – ₹1,00,000</option>
+                    <option value="100000-">₹1,00,000 and above</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="loan-filter-actions">
+            <button class="hr-button small ghost" type="button" @onclick="DownloadJsonAsync" disabled="@(FilteredRows().Count == 0)">{...} Json</button>
+            <button class="hr-button small ghost" type="button" @onclick="DownloadCsvAsync" disabled="@(FilteredRows().Count == 0)">CSV</button>
+            <button class="hr-button small" type="button" @onclick="LoadAsync" disabled="@IsLoading">🔍 @(IsLoading ? "Loading…" : "Apply Filters")</button>
+            <button class="hr-button small ghost" type="button" @onclick="ClearAllAsync">⟲ Clear All</button>
+        </div>
+    </section>
+
+    @if (IsLoading)
+    {
+        <section class="hr-panel" style="margin-top:14px;">
             <p class="hr-empty">Loading salary register…</p>
-        }
-        else if (Register is { } register)
+        </section>
+    }
+    else if (Register is { } register)
+    {
+        var visible = FilteredRows();
+        var totals = PayrollAmountsDto.Sum(visible.Select(r => r.Amounts));
+        var avgNet = visible.Count > 0 ? Math.Round(totals.NetPayable / visible.Count, 0) : 0m;
+        var monthName = CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(Month);
+
+        <div class="org-tiles" style="grid-template-columns:repeat(4,minmax(160px,1fr));margin:14px 0;">
+            <div><span>REPORT PERIOD</span><strong style="font-size:1rem;">@monthName @Year</strong></div>
+            <div><span>TOTAL EMPLOYEES</span><strong style="font-size:1rem;">@visible.Count</strong></div>
+            <div><span>COMPANY</span><strong style="font-size:1rem;">Kapsons (P) Ltd.</strong></div>
+            <div><span>PAYROLL MONTH</span><strong style="font-size:1rem;">@monthName</strong></div>
+        </div>
+
+        <section class="loan-kpis">
+            <div class="loan-kpi green"><span>TOTAL VOUCHERS</span><strong>@PayrollFormat.Rupees(totals.Basic)</strong></div>
+            <div class="loan-kpi blue"><span>TOTAL HRA</span><strong>@PayrollFormat.Rupees(totals.Hra)</strong></div>
+            <div class="loan-kpi green"><span>TOTAL GROSS SALARY</span><strong>@PayrollFormat.Rupees(totals.Gross)</strong></div>
+            <div class="loan-kpi pink"><span>TOTAL DEDUCTIONS</span><strong>@PayrollFormat.Rupees(totals.Deductions)</strong></div>
+            <div class="loan-kpi amber"><span>TOTAL NET PAY</span><strong>@PayrollFormat.Rupees(totals.NetPayable)</strong></div>
+            <div class="loan-kpi blue"><span>AVERAGE NET PAY</span><strong>@PayrollFormat.Rupees(avgNet)</strong></div>
+        </section>
+
+        @if (!register.RunExists)
         {
-            @if (!register.RunExists)
-            {
-                <div class="hr-alert warning compact">
-                    No payroll has been generated for @register.MonthLabel.
-                    <a href="@Href("payroll/generate")">Generate it</a> first.
-                </div>
-            }
-            else
-            {
-                <div class="pay-banner @(register.IsApproved ? "approved" : "draft")">
-                    @if (register.IsApproved)
-                    {
-                        <text>✅ @register.MonthLabel payroll approved on @register.ApprovedUtc?.ToLocalTime().ToString("dd MMM yyyy").</text>
-                    }
-                    else
-                    {
-                        <text>⏳ @register.MonthLabel payroll is generated but not yet approved — figures may still change.</text>
-                    }
+            <div class="hr-alert warning compact" style="margin-top:14px;">
+                No payroll has been generated for @register.MonthLabel.
+                <a href="@Href("payroll/generate")">Generate it</a> first.
+            </div>
+        }
+        else
+        {
+            <section class="hr-panel" style="margin-top:14px;">
+                <div class="loan-search" style="flex-wrap:wrap;">
+                    <input type="search" placeholder="Quick Search By Name, Id, Department"
+                           value="@QuickSearch"
+                           @oninput="args => QuickSearch = args.Value?.ToString() ?? string.Empty" />
+                    <button class="hr-button small" type="button">🔍 Search</button>
+                    <button class="hr-button small ghost" type="button" @onclick="() => ShowStatutoryCols = !ShowStatutoryCols">
+                        ☰ @(ShowStatutoryCols ? "Compact Columns" : "All Columns")
+                    </button>
+                    <button class="hr-button small ghost" type="button"
+                            disabled="@(!CanExport || visible.Count == 0)"
+                            title="@(CanExport ? null : "Needs REPORTS.EXPORT")"
+                            @onclick="ExportAsync">⬇ Export to Excel</button>
+                    <button class="hr-button small ghost" type="button"
+                            disabled="@(visible.Count == 0)"
+                            @onclick="PrintAsync">🖨 Print</button>
                 </div>
 
-                <section class="org-tiles">
-                    <div><span>Employees</span><strong>@register.Rows.Count</strong></div>
-                    <div><span>Gross</span><strong>@PayrollFormat.Rupees(register.Totals.Gross)</strong></div>
-                    <div><span>Deductions</span><strong class="pay-minus">@PayrollFormat.Rupees(register.Totals.Deductions)</strong></div>
-                    <div><span>Net payable</span><strong class="pay-net">@PayrollFormat.Rupees(register.Totals.NetPayable)</strong></div>
-                    <div><span>Paid or transferred</span><strong>@register.Rows.Count(row => row.Status != PayrollLineStatuses.Generated)</strong><small>of @register.Rows.Count</small></div>
-                </section>
-
-                <section class="hr-panel">
-                    @if (register.Rows.Count == 0)
-                    {
-                        <p class="hr-empty">No salary lines match these filters.</p>
-                    }
-                    else
-                    {
-                        <div id="rep-print-area" class="pay-table-scroll">
-                            <table class="pay-table">
-                                <thead>
-                                    <tr>
-                                        <th>Employee</th><th>Department</th><th>Division</th><th>Designation</th><th>Grade</th><th>Paid Days</th>
-                                        <th>Basic</th><th>HRA</th><th>Conv.</th><th>Other</th><th>Gross</th>
-                                        <th>PF</th><th>ESI</th><th>TDS</th><th>PT/Other</th><th>Deductions</th><th>Net</th>
-                                        <th>Status</th><th>Paid On</th><th>Mode</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var row in register.Rows)
+                @if (visible.Count == 0)
+                {
+                    <p class="hr-empty">No salary lines match these filters.</p>
+                }
+                else
+                {
+                    <div id="rep-print-area" class="hr-table-scroll">
+                        <table class="hr-table hr-crud-table">
+                            <thead>
+                                <tr>
+                                    <th class="hr-col-narrow">S.No</th>
+                                    <th>Group Co</th>
+                                    <th>Company</th>
+                                    <th>Month</th>
+                                    <th>Emp ID</th>
+                                    <th>Short ID</th>
+                                    <th>Employee Name</th>
+                                    <th>Department</th>
+                                    <th>Sub Dept</th>
+                                    <th>Designation</th>
+                                    @if (ShowStatutoryCols)
                                     {
-                                        <tr @key="row.EmployeeId">
-                                            <td>
-                                                <span class="pay-person">
-                                                    <span class="pay-avatar c@(PayrollFormat.AvatarTone(row.DisplayName))">@PayrollFormat.Initials(row.DisplayName)</span>
-                                                    <span><strong>@row.DisplayName</strong><small>@row.EmployeeNumber</small></span>
-                                                </span>
-                                            </td>
-                                            <td>@row.DepartmentName</td>
-                                            <td>@row.DivisionName</td>
-                                            <td>@row.Designation</td>
-                                            <td>@row.GradeCode</td>
+                                        <th>Paid Days</th>
+                                        <th>Basic</th>
+                                        <th>HRA</th>
+                                        <th>Conveyance</th>
+                                        <th>Other Allow.</th>
+                                        <th>Gross Salary</th>
+                                        <th>Payable Salary</th>
+                                        <th>EPF Emp Share</th>
+                                        <th>ESI</th>
+                                        <th>TDS</th>
+                                        <th>PT/Other</th>
+                                        <th>Total Deductions</th>
+                                        <th>Total Net Pay</th>
+                                        <th>Status</th>
+                                    }
+                                    else
+                                    {
+                                        <th>Payable Salary</th>
+                                        <th>EPF Emp Share</th>
+                                        <th>TDS</th>
+                                        <th>Total Net Pay</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var i = 0; i < visible.Count; i++)
+                                {
+                                    var row = visible[i];
+                                    <tr @key="row.EmployeeId">
+                                        <td class="hr-col-narrow" style="font-weight:700;">@(i + 1)</td>
+                                        <td>Kapsons</td>
+                                        <td>Kapsons Pvt Ltd</td>
+                                        <td>@monthName</td>
+                                        <td>@row.EmployeeNumber</td>
+                                        <td>@ShortId(row.EmployeeNumber)</td>
+                                        <td style="font-weight:600;color:#111827;">@row.DisplayName</td>
+                                        <td>@row.DepartmentName</td>
+                                        <td>@(string.IsNullOrWhiteSpace(row.DivisionName) ? "-" : row.DivisionName)</td>
+                                        <td>@(row.Designation ?? "—")</td>
+                                        @if (ShowStatutoryCols)
+                                        {
                                             <td>@row.PayableDays/@row.DaysInMonth</td>
                                             <td>@PayrollFormat.Rupees(row.Amounts.Basic)</td>
                                             <td>@PayrollFormat.Rupees(row.Amounts.Hra)</td>
                                             <td>@PayrollFormat.Rupees(row.Amounts.Conveyance)</td>
                                             <td>@PayrollFormat.Rupees(row.Amounts.OtherAllowances)</td>
-                                            <td class="strong">@PayrollFormat.Rupees(row.Amounts.Gross)</td>
+                                            <td style="font-weight:600;">@PayrollFormat.Rupees(row.Amounts.Gross)</td>
+                                            <td>@PayrollFormat.Rupees(row.Amounts.NetPayable)</td>
                                             <td>@PayrollFormat.Rupees(row.Amounts.Pf)</td>
                                             <td>@PayrollFormat.Rupees(row.Amounts.Esi)</td>
                                             <td>@PayrollFormat.Rupees(row.Amounts.Tds)</td>
                                             <td>@PayrollFormat.Rupees(row.Amounts.OtherDeductions)</td>
-                                            <td class="pay-minus">@PayrollFormat.Rupees(row.Amounts.Deductions)</td>
-                                            <td class="pay-net">@PayrollFormat.Rupees(row.Amounts.NetPayable)</td>
+                                            <td style="color:#dc2626;font-weight:600;">@PayrollFormat.Rupees(row.Amounts.Deductions)</td>
+                                            <td style="color:#15803d;font-weight:700;">@PayrollFormat.Rupees(row.Amounts.NetPayable)</td>
                                             <td><span class="pay-status @row.Status.ToLowerInvariant()">● @row.Status</span></td>
-                                            <td>@(row.PaidOn?.ToString("dd MMM yyyy") ?? "—")</td>
-                                            <td>@(row.PaymentMode ?? "—")</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                                <tfoot>
-                                    <tr class="pay-total">
-                                        <td>Total</td><td></td><td></td><td></td><td></td><td></td>
-                                        <td>@PayrollFormat.Rupees(register.Totals.Basic)</td>
-                                        <td>@PayrollFormat.Rupees(register.Totals.Hra)</td>
-                                        <td>@PayrollFormat.Rupees(register.Totals.Conveyance)</td>
-                                        <td>@PayrollFormat.Rupees(register.Totals.OtherAllowances)</td>
-                                        <td>@PayrollFormat.Rupees(register.Totals.Gross)</td>
-                                        <td>@PayrollFormat.Rupees(register.Totals.Pf)</td>
-                                        <td>@PayrollFormat.Rupees(register.Totals.Esi)</td>
-                                        <td>@PayrollFormat.Rupees(register.Totals.Tds)</td>
-                                        <td>@PayrollFormat.Rupees(register.Totals.OtherDeductions)</td>
-                                        <td class="pay-minus">@PayrollFormat.Rupees(register.Totals.Deductions)</td>
-                                        <td class="pay-net">@PayrollFormat.Rupees(register.Totals.NetPayable)</td>
-                                        <td></td><td></td><td></td>
+                                        }
+                                        else
+                                        {
+                                            <td>@PayrollFormat.Rupees(row.Amounts.Gross)</td>
+                                            <td>@PayrollFormat.Rupees(row.Amounts.Pf)</td>
+                                            <td>@PayrollFormat.Rupees(row.Amounts.Tds)</td>
+                                            <td style="color:#15803d;font-weight:700;">@PayrollFormat.Rupees(row.Amounts.NetPayable)</td>
+                                        }
                                     </tr>
-                                </tfoot>
-                            </table>
-                        </div>
-                    }
-                </section>
-            }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p style="margin:10px 0 0;font-size:.8rem;color:#64748b;">
+                        Showing 1 To @visible.Count Of @register.Rows.Count Records
+                    </p>
+                }
+            </section>
         }
-    </ChildContent>
-</HrPageShell>
+    }
+</HrSettingsPage>
 
 @code {
     [Parameter] public string? TenantKey { get; set; }
@@ -203,9 +275,17 @@
     private int Year = DateTime.Today.Year;
     private string DivisionCode = string.Empty;
     private string DepartmentCode = string.Empty;
+    private string DesignationFilter = string.Empty;
+    private string PaymentModeFilter = string.Empty;
+    private string EmpIdFilter = string.Empty;
+    private string NetPayRange = string.Empty;
+    private DateOnly? FromDate;
+    private DateOnly? ToDate;
     private string Status = string.Empty;
     private string Search = string.Empty;
+    private string QuickSearch = string.Empty;
 
+    private bool ShowStatutoryCols = true;
     private bool IsLoading = true;
     private bool CanExport;
     private string? LoadError;
@@ -259,20 +339,101 @@
         }
     }
 
-    private async Task ChangeAsync(Action change)
+    private async Task ClearAllAsync()
     {
-        change();
+        DepartmentCode = string.Empty;
+        DesignationFilter = string.Empty;
+        PaymentModeFilter = string.Empty;
+        EmpIdFilter = string.Empty;
+        NetPayRange = string.Empty;
+        FromDate = null;
+        ToDate = null;
+        Search = string.Empty;
+        QuickSearch = string.Empty;
         await LoadAsync();
+    }
+
+    private List<SalaryRegisterRowDto> FilteredRows()
+    {
+        if (Register is null) return [];
+        IEnumerable<SalaryRegisterRowDto> query = Register.Rows;
+
+        if (!string.IsNullOrWhiteSpace(DesignationFilter))
+            query = query.Where(r => string.Equals(r.Designation, DesignationFilter, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrWhiteSpace(PaymentModeFilter))
+            query = query.Where(r => (r.PaymentMode ?? string.Empty).Contains(PaymentModeFilter, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrWhiteSpace(EmpIdFilter))
+            query = query.Where(r => r.EmployeeNumber.Contains(EmpIdFilter.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (FromDate is { } f)
+            query = query.Where(r => r.PaidOn is null || r.PaidOn.Value >= f);
+
+        if (ToDate is { } t)
+            query = query.Where(r => r.PaidOn is null || r.PaidOn.Value <= t);
+
+        if (!string.IsNullOrWhiteSpace(NetPayRange))
+        {
+            var parts = NetPayRange.Split('-');
+            if (parts.Length == 2)
+            {
+                if (decimal.TryParse(parts[0], out var lo)) query = query.Where(r => r.Amounts.NetPayable >= lo);
+                if (decimal.TryParse(parts[1], out var hi)) query = query.Where(r => r.Amounts.NetPayable <= hi);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(QuickSearch))
+        {
+            var q = QuickSearch.Trim();
+            query = query.Where(r =>
+                r.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || r.EmployeeNumber.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || r.DepartmentName.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return query.ToList();
+    }
+
+    private IEnumerable<string> DesignationOptions() =>
+        (Register?.Rows ?? [])
+            .Select(r => r.Designation)
+            .Where(d => !string.IsNullOrWhiteSpace(d))
+            .Select(d => d!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(d => d);
+
+    private static string ShortId(string empNo)
+    {
+        if (string.IsNullOrWhiteSpace(empNo)) return "-";
+        var digits = new string(empNo.Where(char.IsDigit).ToArray());
+        return digits.Length >= 4 ? digits[^4..] : empNo;
+    }
+
+    private async Task DownloadJsonAsync()
+    {
+        var json = JsonSerializer.Serialize(FilteredRows(), new JsonSerializerOptions { WriteIndented = true });
+        await JS.InvokeVoidAsync("hrPayroll.downloadBytes", $"salary-register-{Year}-{Month:00}.json", "application/json", Encoding.UTF8.GetBytes(json));
+    }
+
+    private async Task DownloadCsvAsync()
+    {
+        var rows = FilteredRows();
+        var sb = new StringBuilder();
+        sb.AppendLine("S.No,Emp ID,Employee Name,Department,Designation,Basic,HRA,Gross,PF,ESI,TDS,Deductions,Net Pay,Status");
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            sb.AppendLine($"{i + 1},\"{r.EmployeeNumber}\",\"{r.DisplayName}\",\"{r.DepartmentName}\",\"{r.Designation}\",{r.Amounts.Basic},{r.Amounts.Hra},{r.Amounts.Gross},{r.Amounts.Pf},{r.Amounts.Esi},{r.Amounts.Tds},{r.Amounts.Deductions},{r.Amounts.NetPayable},\"{r.Status}\"");
+        }
+        await JS.InvokeVoidAsync("hrPayroll.downloadBytes", $"salary-register-{Year}-{Month:00}.csv", "text/csv", Encoding.UTF8.GetBytes(sb.ToString()));
     }
 
     private async Task ExportAsync()
     {
-        if (Register is null)
-        {
-            return;
-        }
+        if (Register is null) return;
 
-        var rows = Register.Rows;
+        var rows = FilteredRows();
         var total = PayrollAmountsDto.Sum(rows.Select(row => row.Amounts));
         var monthLabel = new DateTime(Year, Month, 1).ToString("MMMM yyyy", CultureInfo.InvariantCulture);
 
@@ -305,6 +466,9 @@
     private IEnumerable<MasterOptionDto> Options(string category) =>
         AllOptions.Where(option => option.Category == category && option.IsActive)
             .OrderBy(option => option.SortOrder).ThenBy(option => option.Name);
+
+    private static DateOnly? ParseDate(string value) =>
+        DateOnly.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
 
     private static string Text(ChangeEventArgs args) => args.Value?.ToString() ?? string.Empty;
 

@@ -1,7 +1,7 @@
 @page "/hr/reports/employee-detail"
 @page "/hr/{TenantKey}/reports/employee-detail"
 @attribute [Authorize(Policy = "HrPortal")]
-@using System.Text
+@using System.Globalization
 @using Microsoft.JSInterop
 @using Vispl.HRManagement.BM.ITF.Admin
 @using Vispl.HRManagement.BM.ITF.Mobile
@@ -14,28 +14,14 @@
 @inject HrPortalCaller PortalCaller
 @inject IJSRuntime JS
 
-<PageTitle>Employee Detail Report | HR Portal</PageTitle>
+<PageTitle>Employee Details Report | HR Portal</PageTitle>
 
-@* Named-only destination (scopedocs/web-portal/10 §1): no reference layout, so the table shows the record as stored. *@
-<HrPageShell ActivePage="people" TenantKey="@TenantKey"
-             Kicker="EMPLOYEE REPORT" Title="Employee Detail Report"
-             Subtitle="Every employee with designation, placement, grade and reporting line."
-             Error="@LoadError">
-    <Filters>
+<HrSettingsPage TenantKey="@TenantKey" Title="Employee Details Report" Error="@LoadError">
+    <section class="hr-panel att-filters">
         <label>
-            Division
-            <select value="@DivisionCode" @onchange="args => ChangeAsync(() => DivisionCode = Text(args))">
-                <option value="">All divisions</option>
-                @foreach (var option in Options(MasterCategories.Division))
-                {
-                    <option @key="option.Code" value="@option.Code">@option.Name</option>
-                }
-            </select>
-        </label>
-        <label>
-            Department
-            <select value="@DepartmentCode" @onchange="args => ChangeAsync(() => DepartmentCode = Text(args))">
-                <option value="">All departments</option>
+            <span>DEPARTMENT</span>
+            <select value="@DepartmentCode" @onchange="args => DepartmentCode = Text(args)">
+                <option value="">All Departments</option>
                 @foreach (var option in Options(MasterCategories.Department))
                 {
                     <option @key="option.Code" value="@option.Code">@option.Name</option>
@@ -43,73 +29,125 @@
             </select>
         </label>
         <label>
-            Status
-            <select value="@Status" @onchange="args => ChangeAsync(() => Status = Text(args))">
-                <option value="Active">Active</option>
-                <option value="Inactive">Inactive</option>
-                <option value="">Everyone</option>
+            <span>DESIGNATIONS</span>
+            <select value="@DesignationFilter" @onchange="args => DesignationFilter = Text(args)">
+                <option value="">All Designations</option>
+                @foreach (var d in DesignationOptions())
+                {
+                    <option @key="d" value="@d">@d</option>
+                }
             </select>
         </label>
         <label>
-            Search
-            <input type="search" placeholder="Name, number, title or email" value="@Search"
-                   @onchange="args => ChangeAsync(() => Search = Text(args))" />
+            <span>STATUS</span>
+            <select value="@Status" @onchange="args => Status = Text(args)">
+                <option value="">All Status</option>
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+            </select>
         </label>
-        <button class="hr-button small ghost" type="button" disabled="@(!CanExport || Rows.Count == 0)"
-                title="@(CanExport ? null : "Needs REPORTS.EXPORT")" @onclick="ExportAsync">⬇ Export</button>
-        <button class="hr-button small ghost" type="button" disabled="@(Rows.Count == 0)" @onclick="PrintAsync">🖨 Print</button>
-    </Filters>
+        <label>
+            <span>SEARCH</span>
+            <input type="search" placeholder="Name Or ID..." value="@Search"
+                   @oninput="args => Search = args.Value?.ToString() ?? string.Empty" />
+        </label>
+        <button type="button" class="att-button outline" @onclick="() => ShowMore = !ShowMore">
+            <HrIcon Name="settings" Size="15" /> More Filters
+        </button>
+        <button type="button" class="att-button solid" @onclick="LoadAsync" disabled="@IsLoading">
+            <HrIcon Name="sliders" Size="15" /> @(IsLoading ? "Loading…" : "Apply Filter")
+        </button>
 
-    <ChildContent>
-        <section class="org-tiles">
-            <div><span>Employees</span><strong>@Rows.Count</strong></div>
-            <div class="@(Rows.Any(row => row.GradeCode is null) ? "warn" : null)">
-                <span>No grade</span><strong>@Rows.Count(row => row.GradeCode is null)</strong><small>cannot be paid</small>
+        @if (ShowMore)
+        {
+            <div class="att-more">
+                <label>
+                    <span>DIVISION</span>
+                    <select value="@DivisionCode" @onchange="args => DivisionCode = Text(args)">
+                        <option value="">All Divisions</option>
+                        @foreach (var option in Options(MasterCategories.Division))
+                        {
+                            <option @key="option.Code" value="@option.Code">@option.Name</option>
+                        }
+                    </select>
+                </label>
+                <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;">
+                    <button class="hr-button small ghost" type="button" disabled="@(!CanExport || FilteredRows().Count == 0)"
+                            title="@(CanExport ? null : "Needs REPORTS.EXPORT")" @onclick="ExportAsync">⬇ Export Excel</button>
+                    <button class="hr-button small ghost" type="button" disabled="@(FilteredRows().Count == 0)"
+                            @onclick="PrintAsync">🖨 Print</button>
+                </div>
             </div>
-            <div><span>No manager recorded</span><strong>@Rows.Count(row => row.ManagerId is null)</strong></div>
-            <div><span>On probation</span><strong>@Rows.Count(row => row.EmploymentStatus == "Probation")</strong></div>
-        </section>
+        }
+    </section>
 
-        <section class="hr-panel">
-            @if (IsLoading)
-            {
-                <p class="hr-empty">Loading employees…</p>
-            }
-            else if (Rows.Count == 0)
+    <section class="hr-panel hr-crud-card" style="margin-top:16px;">
+        <div class="hr-crud-head" style="margin-bottom:12px;">
+            <h2 style="font-size:.86rem;letter-spacing:.04em;text-transform:uppercase;color:#1f2937;">EMPLOYEE RECORDS</h2>
+            <span style="font-size:.8rem;color:#64748b;">@FilteredRows().Count record(s)</span>
+        </div>
+
+        @if (IsLoading)
+        {
+            <div class="hr-table-skeleton">
+                @for (var i = 0; i < 6; i++)
+                {
+                    <span></span>
+                }
+            </div>
+        }
+        else
+        {
+            var visible = FilteredRows();
+            if (visible.Count == 0)
             {
                 <p class="hr-empty">Nobody matches these filters.</p>
             }
             else
             {
-                <div id="rep-print-area" class="pay-table-scroll">
-                    <table class="pay-table">
+                <div id="rep-print-area" class="hr-table-scroll">
+                    <table class="hr-table hr-crud-table">
                         <thead>
                             <tr>
-                                <th>Employee</th><th>Designation</th><th>Department</th><th>Division</th><th>Location</th>
-                                <th>Grade</th><th>Joined</th><th>Type</th><th>Status</th><th>Reports to</th><th>Team</th>
-                                <th>Email</th><th>Phone</th>
+                                <th class="hr-col-narrow">S No.</th>
+                                <th>Group Company</th>
+                                <th>Company</th>
+                                <th>Location</th>
+                                <th>Employee ID</th>
+                                <th>Employee Short ID</th>
+                                <th>Employee Name</th>
+                                <th>Date of Joining</th>
+                                <th>Department</th>
+                                <th>Sub Dept</th>
+                                <th>Designation</th>
+                                <th>Grade</th>
+                                <th>Status</th>
+                                <th>Email</th>
+                                <th>Phone</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var row in Rows)
+                            @for (var i = 0; i < visible.Count; i++)
                             {
+                                var row = visible[i];
                                 <tr @key="row.EmployeeId">
+                                    <td class="hr-col-narrow">@(i + 1).</td>
+                                    <td>@CompanyName</td>
+                                    <td>@CompanyName</td>
+                                    <td>@(string.IsNullOrWhiteSpace(row.LocationName) ? "—" : row.LocationName)</td>
+                                    <td style="font-family:ui-monospace,Consolas,monospace;font-size:.82rem;">@row.EmployeeNumber</td>
+                                    <td>@ShortId(row.EmployeeNumber)</td>
+                                    <td style="font-weight:600;color:#111827;">@row.DisplayName</td>
+                                    <td>@row.JoinedOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</td>
+                                    <td>@(string.IsNullOrWhiteSpace(row.DepartmentName) ? "—" : row.DepartmentName)</td>
+                                    <td>@(string.IsNullOrWhiteSpace(row.DivisionName) ? "-" : row.DivisionName)</td>
+                                    <td>@(row.JobTitle ?? "—")</td>
+                                    <td>@(row.GradeName ?? "—")</td>
                                     <td>
-                                        <span class="pay-person">
-                                            <span class="pay-avatar c@(PayrollFormat.AvatarTone(row.DisplayName))">@PayrollFormat.Initials(row.DisplayName)</span>
-                                            <span><strong>@row.DisplayName</strong><small>@row.EmployeeNumber</small></span>
+                                        <span class="hr-status-pill @(row.IsActive ? "active" : "inactive")">
+                                            @row.EmploymentStatus.ToUpperInvariant()
                                         </span>
                                     </td>
-                                    <td>@(row.JobTitle ?? "—")</td>
-                                    <td>@row.DepartmentName</td>
-                                    <td>@row.DivisionName</td>
-                                    <td>@row.LocationName</td>
-                                    <td>@(row.GradeName ?? "—")</td>
-                                    <td>@row.JoinedOn.ToString("dd MMM yyyy")</td>
-                                    <td>@row.EmploymentType</td>
-                                    <td><span class="hr-tag tone-@(row.IsActive ? "success" : "neutral")">@row.EmploymentStatus</span></td>
-                                    <td>@(row.ManagerName ?? "—")</td>
-                                    <td>@(row.DirectReports == 0 ? "—" : row.DirectReports.ToString())</td>
                                     <td>@(row.Email ?? "—")</td>
                                     <td>@(row.Phone ?? "—")</td>
                                 </tr>
@@ -118,9 +156,9 @@
                     </table>
                 </div>
             }
-        </section>
-    </ChildContent>
-</HrPageShell>
+        }
+    </section>
+</HrSettingsPage>
 
 @code {
     [Parameter] public string? TenantKey { get; set; }
@@ -128,11 +166,14 @@
     private IReadOnlyList<EmployeeDirectoryRowDto> Rows = [];
     private IReadOnlyList<MasterOptionDto> AllOptions = [];
 
+    private string CompanyName = "Kapsons Retail (P) Ltd.";
     private string DivisionCode = string.Empty;
     private string DepartmentCode = string.Empty;
-    private string Status = "Active";
+    private string DesignationFilter = string.Empty;
+    private string Status = string.Empty;
     private string Search = string.Empty;
 
+    private bool ShowMore;
     private bool IsLoading = true;
     private bool CanExport;
     private string? LoadError;
@@ -156,6 +197,7 @@
     private async Task LoadAsync()
     {
         IsLoading = true;
+        LoadError = null;
 
         try
         {
@@ -183,27 +225,49 @@
         }
     }
 
-    private async Task ChangeAsync(Action change)
+    private List<EmployeeDirectoryRowDto> FilteredRows()
     {
-        change();
-        await LoadAsync();
+        IEnumerable<EmployeeDirectoryRowDto> query = Rows;
+        if (!string.IsNullOrWhiteSpace(DesignationFilter))
+        {
+            query = query.Where(r => string.Equals(r.JobTitle, DesignationFilter, StringComparison.OrdinalIgnoreCase));
+        }
+        return query.ToList();
+    }
+
+    private IEnumerable<string> DesignationOptions() =>
+        Rows.Select(r => r.JobTitle)
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(t => t);
+
+    private static string ShortId(string empNo)
+    {
+        if (string.IsNullOrWhiteSpace(empNo)) return "-";
+        var digits = new string(empNo.Where(char.IsDigit).ToArray());
+        if (digits.Length >= 4) return digits[^4..];
+        return empNo;
     }
 
     private async Task ExportAsync()
     {
-        var rows = Rows.ToList();
-        var sheet = new ExcelSheet("Employees", "Employee detail report",
+        var rows = FilteredRows();
+        var sheet = new ExcelSheet("Employees", "Employee Details Report",
             $"{rows.Count} employee(s) · exported {DateTime.Now:dd MMM yyyy, h:mm tt}",
             [
-                new("Employee Number"), new("Name"), new("Designation"), new("Department"), new("Division"), new("Location"), new("Grade"),
-                new("Joined", ExcelFormat.Date), new("Type"), new("Status"), new("Reports To"), new("Direct Reports", ExcelFormat.Integer),
+                new("S No.", ExcelFormat.Integer), new("Group Company"), new("Company"), new("Location"),
+                new("Employee ID"), new("Employee Short ID"), new("Employee Name"), new("Date of Joining", ExcelFormat.Date),
+                new("Department"), new("Sub Dept"), new("Designation"), new("Grade"), new("Status"),
                 new("Email"), new("Phone")
             ],
-            rows.Select(row => ExcelDownload.Row(row.EmployeeNumber, row.DisplayName, row.JobTitle, row.DepartmentName, row.DivisionName,
-                row.LocationName, row.GradeName, row.JoinedOn, row.EmploymentType, row.EmploymentStatus, row.ManagerName,
-                row.DirectReports, row.Email, row.Phone)).ToList());
+            rows.Select((row, idx) => ExcelDownload.Row(
+                idx + 1, CompanyName, CompanyName, row.LocationName,
+                row.EmployeeNumber, ShortId(row.EmployeeNumber), row.DisplayName, row.JoinedOn,
+                row.DepartmentName, row.DivisionName, row.JobTitle, row.GradeName, row.EmploymentStatus,
+                row.Email, row.Phone)).ToList());
 
-        await ExcelDownload.SaveAsync(JS, Excel, $"employee-detail-report-{DateTime.Today:yyyy-MM-dd}.xlsx", sheet);
+        await ExcelDownload.SaveAsync(JS, Excel, $"employee-details-report-{DateTime.Today:yyyy-MM-dd}.xlsx", sheet);
     }
 
     private async Task PrintAsync() => await JS.InvokeVoidAsync("hrPayroll.print", "#rep-print-area");
