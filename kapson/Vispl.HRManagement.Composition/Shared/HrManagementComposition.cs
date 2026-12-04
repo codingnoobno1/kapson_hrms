@@ -132,6 +132,8 @@ public static class HrManagementComposition
                 .CreateLogger("EmployeeAndCandidateUpgradeSeeder");
             await EmployeeAndCandidateUpgradeSeeder.UpgradeExistingDataAsync(
                 hrDb, mediaStorage, protector.Protect, upgradeLogger, cancellationToken);
+
+            await DemoMobileAccountSeeder.SeedAsync(scope.ServiceProvider, cancellationToken);
         }
     }
 
