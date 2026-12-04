@@ -13,6 +13,7 @@
 @inject IEmployeeReportService Reports
 @inject IExcelExporter Excel
 @inject IMasterDataService Masters
+@inject ITenantService Tenants
 @inject HrPortalCaller PortalCaller
 @inject IJSRuntime JS
 
@@ -126,7 +127,7 @@
         <div class="org-tiles" style="grid-template-columns:repeat(4,minmax(160px,1fr));margin:14px 0;">
             <div><span>REPORT PERIOD</span><strong style="font-size:1rem;">@monthName @Year</strong></div>
             <div><span>TOTAL EMPLOYEES</span><strong style="font-size:1rem;">@visible.Count</strong></div>
-            <div><span>COMPANY</span><strong style="font-size:1rem;">Kapsons (P) Ltd.</strong></div>
+            <div><span>COMPANY</span><strong style="font-size:1rem;">@CompanyName</strong></div>
             <div><span>PAYROLL MONTH</span><strong style="font-size:1rem;">@monthName</strong></div>
         </div>
 
@@ -218,8 +219,8 @@
                                     var row = visible[i];
                                     <tr @key="row.EmployeeId">
                                         <td class="hr-col-narrow" style="font-weight:700;">@(i + 1)</td>
-                                        <td>Kapsons</td>
-                                        <td>Kapsons Pvt Ltd</td>
+                                        <td>@CompanyName</td>
+                                        <td>@CompanyName</td>
                                         <td>@monthName</td>
                                         <td>@row.EmployeeNumber</td>
                                         <td>@ShortId(row.EmployeeNumber)</td>
@@ -270,6 +271,7 @@
 
     private SalaryRegisterDto? Register;
     private IReadOnlyList<MasterOptionDto> AllOptions = [];
+    private string CompanyName = string.Empty;
 
     private int Month = DateTime.Today.Month;
     private int Year = DateTime.Today.Year;
@@ -297,6 +299,8 @@
             var caller = await PortalCaller.GetAsync();
             CanExport = await PortalCaller.HasAsync("REPORTS.EXPORT");
             AllOptions = await Masters.GetAllAsync(caller.TenantKey);
+            var tenant = await Tenants.GetByKeyAsync(caller.TenantKey);
+            CompanyName = !string.IsNullOrWhiteSpace(tenant?.DisplayName) ? tenant.DisplayName : caller.TenantKey;
         }
         catch (Exception ex)
         {

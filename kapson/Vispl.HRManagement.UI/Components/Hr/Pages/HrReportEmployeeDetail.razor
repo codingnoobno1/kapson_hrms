@@ -11,6 +11,7 @@
 @inject IEmployeeReportService Reports
 @inject IExcelExporter Excel
 @inject IMasterDataService Masters
+@inject ITenantService Tenants
 @inject HrPortalCaller PortalCaller
 @inject IJSRuntime JS
 
@@ -166,7 +167,7 @@
     private IReadOnlyList<EmployeeDirectoryRowDto> Rows = [];
     private IReadOnlyList<MasterOptionDto> AllOptions = [];
 
-    private string CompanyName = "Kapsons Retail (P) Ltd.";
+    private string CompanyName = string.Empty;
     private string DivisionCode = string.Empty;
     private string DepartmentCode = string.Empty;
     private string DesignationFilter = string.Empty;
@@ -185,6 +186,8 @@
             var caller = await PortalCaller.GetAsync();
             CanExport = await PortalCaller.HasAsync("REPORTS.EXPORT");
             AllOptions = await Masters.GetAllAsync(caller.TenantKey);
+            var tenant = await Tenants.GetByKeyAsync(caller.TenantKey);
+            CompanyName = !string.IsNullOrWhiteSpace(tenant?.DisplayName) ? tenant.DisplayName : caller.TenantKey;
         }
         catch (Exception ex)
         {

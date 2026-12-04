@@ -328,7 +328,7 @@
     private List<MasterOptionDto> AllComponentOptions = [];
     private List<string> StateOptions = [];
 
-    private string SelectedState = "ANDHRA PRADESH";
+    private string SelectedState = string.Empty;
     private string SelectedGradeCode = string.Empty;
     private GradeSalaryStructureDto? Editing;
     private SalaryBreakdownDto? Preview;
@@ -389,12 +389,12 @@
                 .Select(o => o.Name.ToUpperInvariant())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            if (states.Count == 0)
-            {
-                states = ["ANDHRA PRADESH", "CHANDIGARH", "DELHI", "HARYANA", "HIMACHAL PRADESH", "MAHARASHTRA", "PUNJAB", "UTTAR PRADESH"];
-            }
             StateOptions = states;
-            if (!StateOptions.Contains(SelectedState, StringComparer.OrdinalIgnoreCase))
+            if (StateOptions.Count == 0)
+            {
+                SelectedState = string.Empty;
+            }
+            else if (!StateOptions.Contains(SelectedState, StringComparer.OrdinalIgnoreCase))
             {
                 SelectedState = StateOptions[0];
             }
