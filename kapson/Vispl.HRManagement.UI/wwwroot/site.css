@@ -3805,3 +3805,150 @@ html[data-hr-dark="true"] .hr-order-col-bar {
     opacity: .55;
     cursor: default;
 }
+
+
+/* ---- Link Allowances/Deduction with Grade (Exact Reference Screen & Modal) -------------- */
+.hr-grade-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+
+.hr-grade-head h2 {
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: #1f2937;
+}
+
+.hr-grade-filters {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+}
+
+.hr-grade-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: .84rem;
+    font-weight: 600;
+    color: #374151;
+}
+
+.hr-grade-filter select {
+    min-width: 190px;
+    padding: 7px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    background: #ffffff;
+    font: inherit;
+    font-size: .84rem;
+    font-weight: 500;
+    color: #111827;
+}
+
+.hr-grade-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 14px;
+}
+
+.hr-grade-basic-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+
+.hr-grade-basic-bar label {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: .82rem;
+    font-weight: 600;
+    color: #334155;
+}
+
+.hr-grade-basic-bar input {
+    width: 140px;
+    padding: 6px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font: inherit;
+    font-size: .86rem;
+}
+
+.hr-grade-preview-chips {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: .84rem;
+    color: #334155;
+}
+
+.hr-grade-modal {
+    width: min(640px, 94vw);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, .32);
+}
+
+.hr-input-readonly {
+    background: #f9fafb !important;
+    color: #4b5563 !important;
+    border-color: #e5e7eb !important;
+}
+
+.hr-modal-divider {
+    border: none;
+    border-top: 1px solid #e5e7eb;
+    margin: 16px 0;
+}
+
+.hr-grade-radio-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.hr-grade-field-title {
+    font-size: .78rem;
+    font-weight: 600;
+    color: #475569;
+}
+
+.hr-grade-radio-row {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-height: 38px;
+}
+
+.hr-radio-opt {
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center;
+    gap: 7px;
+    font-size: .86rem !important;
+    font-weight: 500 !important;
+    color: #374151 !important;
+    cursor: pointer;
+}
+
+.hr-radio-opt input[type="radio"] {
+    width: auto !important;
+    margin: 0 !important;
+    accent-color: var(--hr-primary, #2563eb);
+    cursor: pointer;
+}

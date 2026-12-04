@@ -7,19 +7,19 @@
 @inject HrPortalCaller PortalCaller
 @inject HrToastService Toast
 
-<PageTitle>Link Allowances / Deductions With Grade | HR Portal</PageTitle>
+<PageTitle>Link Allowances/Deduction with Grade | HR Portal</PageTitle>
 
 <div class="hr-app">
     <HrNav ActivePage="settings" TenantKey="@TenantKey" />
 
     <main class="hr-page">
-        <h1 class="hr-title-blue">Link Allowances / Deductions With Grade</h1>
+        <h1 class="hr-title-blue">Link Allowances/Deduction with Grade</h1>
         <nav class="hr-breadcrumb" aria-label="Breadcrumb">
             <a href="@Path("dashboard")">Dashboard</a>
             <span aria-hidden="true"><HrIcon Name="chevron-right" Size="15" StrokeWidth="2.2" /></span>
             <a href="@Path("settings")">System Settings</a>
             <span aria-hidden="true"><HrIcon Name="chevron-right" Size="15" StrokeWidth="2.2" /></span>
-            <strong>Link Allowances / Deductions With Grade</strong>
+            <strong>Link Allowance/Deduction with Grade</strong>
         </nav>
 
         @if (PageError is not null)
@@ -28,228 +28,347 @@
         }
         else if (IsLoading)
         {
-            <div class="hr-table-skeleton">
-                @for (var index = 0; index < 5; index++)
-                {
-                    <span></span>
-                }
-            </div>
+            <section class="hr-panel hr-crud-card">
+                <div class="hr-table-skeleton">
+                    @for (var index = 0; index < 6; index++)
+                    {
+                        <span></span>
+                    }
+                </div>
+            </section>
         }
         else
         {
-            <div class="hr-salary-layout">
-                <section class="hr-panel hr-crud-card hr-salary-grades">
-                    <div class="hr-crud-head"><h2>Grades</h2></div>
-                    @foreach (var grade in Structures)
-                    {
-                        <button type="button"
-                                class="hr-salary-grade @(Editing?.GradeCode == grade.GradeCode ? "active" : "")"
-                                @onclick="() => SelectAsync(grade)">
-                            <strong>@grade.GradeName</strong>
-                            <small>
-                                @(grade.IsConfigured
-                                    ? $"Basic {Rupees(grade.BasicMonthly)} · {grade.Components.Count} linked"
-                                    : "Not configured")
-                            </small>
-                        </button>
-                    }
-                </section>
+            <section class="hr-panel hr-crud-card">
+                <div class="hr-grade-head">
+                    <h2>Link Allowance/Deduction with Grade</h2>
+                    <div class="hr-grade-filters">
+                        <label class="hr-grade-filter">
+                            <span>Choose State:</span>
+                            <select value="@SelectedState" @onchange="OnStateChanged">
+                                @foreach (var st in StateOptions)
+                                {
+                                    <option value="@st">@st</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="hr-grade-filter">
+                            <span>Choose Grade:</span>
+                            <select value="@SelectedGradeCode" @onchange="OnGradeChangedAsync">
+                                @foreach (var grade in Structures)
+                                {
+                                    <option value="@grade.GradeCode">@(grade.GradeName ?? grade.GradeCode)</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                </div>
 
-                @if (Editing is { } editing)
-                {
-                    <section class="hr-panel hr-crud-card">
-                        <div class="hr-crud-head">
-                            <h2>@editing.GradeName</h2>
-                            @if (CanManage)
+                <div class="hr-grade-toolbar">
+                    <div class="hr-crud-tools">
+                        <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh"
+                                @onclick="() => LoadAsync(SelectedGradeCode)" disabled="@IsLoading">
+                            <HrIcon Name="refresh" />
+                        </button>
+                        <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button"
+                                title="Search" aria-label="Search" @onclick="ToggleSearch">
+                            <HrIcon Name="search" />
+                        </button>
+                        <div class="hr-overflow">
+                            <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
+                                    title="More options" aria-label="More options"
+                                    @onclick="() => ShowOverflow = !ShowOverflow">
+                                <HrIcon Name="more-vertical" />
+                            </button>
+                            @if (ShowOverflow)
                             {
-                                <div class="hr-crud-tools">
-                                    <button class="hr-button small ghost" type="button" @onclick="ResetAsync" disabled="@IsSaving">Reset</button>
-                                    <button class="hr-button small" type="button" @onclick="SaveAsync" disabled="@IsSaving">
-                                        @(IsSaving ? "Saving…" : "Save")
-                                    </button>
+                                <div class="hr-overflow-menu">
+                                    <label class="hr-check">
+                                        <input type="checkbox" checked="@ShowPreviewPanel"
+                                               @onchange="e => { ShowPreviewPanel = e.Value is true; ShowOverflow = false; }" />
+                                        <span>Show Basic &amp; Salary Preview</span>
+                                    </label>
                                 </div>
                             }
                         </div>
-
-                        @if (SaveError is not null)
+                        @if (CanManage)
                         {
-                            <div class="hr-alert error compact">@SaveError</div>
+                            <button class="hr-button small" type="button" @onclick="OpenAddModal" disabled="@(Editing is null)">
+                                <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Allowance/Deduction
+                            </button>
+                            <button class="hr-button small ghost" type="button" @onclick="OpenOrderModal"
+                                    disabled="@(Editing is null || Editing.Components.Count < 2)">
+                                <HrIcon Name="move" Size="14" /> Set Order
+                            </button>
                         }
-                        @if (SaveMessage is not null)
-                        {
-                            <div class="hr-alert success compact">@SaveMessage</div>
-                        }
+                    </div>
+                </div>
 
-                        <label class="hr-salary-basic">
-                            Basic salary per month (fixed for this grade)
-                            <input type="number" min="0" step="1" disabled="@(!CanManage)"
-                                   value="@(editing.BasicMonthly.ToString(CultureInfo.InvariantCulture))"
-                                   @onchange="SetBasicAsync" />
-                        </label>
-
-                        @foreach (var kind in Kinds)
-                        {
-                            var isDeduction = kind == SalaryComponentKinds.Deduction;
-                            var rows = editing.Components.Where(item => item.Kind == kind).ToList();
-
-                            <div class="hr-salary-section">
-                                <div class="hr-crud-head">
-                                    <h3>@(isDeduction ? "Deductions" : "Allowances")</h3>
-                                    @if (CanManage)
-                                    {
-                                        <button class="hr-button small ghost" type="button" @onclick="() => AddAsync(kind)">
-                                            + Add @(isDeduction ? "deduction" : "allowance")
-                                        </button>
-                                    }
-                                </div>
-
-                                @if (rows.Count == 0)
-                                {
-                                    <p class="hr-empty">No @(isDeduction ? "deductions" : "allowances") linked to this grade.</p>
-                                }
-                                else
-                                {
-                                    <div class="hr-table-scroll">
-                                        <table class="hr-table hr-crud-table">
-                                            <thead>
-                                                <tr>
-                                                    <th>Component</th>
-                                                    <th>Calculation</th>
-                                                    <th>Value</th>
-                                                    <th>Cap (₹)</th>
-                                                    @if (isDeduction)
-                                                    {
-                                                        <th>Only when gross ≤ (₹)</th>
-                                                    }
-                                                    @if (CanManage)
-                                                    {
-                                                        <th class="hr-col-actions"></th>
-                                                    }
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                @foreach (var row in rows)
-                                                {
-                                                    <tr @key="row">
-                                                        <td>
-                                                            <select value="@row.ComponentCode" disabled="@(!CanManage)"
-                                                                    @onchange="args => SetCodeAsync(row, args)">
-                                                                <option value="">Select</option>
-                                                                @foreach (var option in isDeduction ? DeductionOptions : AllowanceOptions)
-                                                                {
-                                                                    <option value="@option.Code">@option.Name@(option.IsActive ? "" : " (inactive)")</option>
-                                                                }
-                                                            </select>
-                                                        </td>
-                                                        <td>
-                                                            <select value="@row.CalculationType" disabled="@(!CanManage)"
-                                                                    @onchange="args => SetTypeAsync(row, args)">
-                                                                <option value="@SalaryCalculationTypes.Fixed">Fixed amount</option>
-                                                                <option value="@SalaryCalculationTypes.PercentOfBasic">% of Basic</option>
-                                                                @if (isDeduction)
-                                                                {
-                                                                    <option value="@SalaryCalculationTypes.PercentOfGross">% of Gross</option>
-                                                                }
-                                                            </select>
-                                                        </td>
-                                                        <td>
-                                                            <input type="number" min="0" step="0.01" disabled="@(!CanManage)"
-                                                                   value="@(row.Value.ToString(CultureInfo.InvariantCulture))"
-                                                                   @onchange="args => SetValueAsync(row, args)" />
-                                                        </td>
-                                                        <td>
-                                                            <input type="number" min="0" step="1" placeholder="None" disabled="@(!CanManage)"
-                                                                   value="@(row.CapAmount?.ToString(CultureInfo.InvariantCulture))"
-                                                                   @onchange="args => SetCapAsync(row, args)" />
-                                                        </td>
-                                                        @if (isDeduction)
-                                                        {
-                                                            <td>
-                                                                <input type="number" min="0" step="1" placeholder="Always" disabled="@(!CanManage)"
-                                                                       value="@(row.GrossCeiling?.ToString(CultureInfo.InvariantCulture))"
-                                                                       @onchange="args => SetCeilingAsync(row, args)" />
-                                                            </td>
-                                                        }
-                                                        @if (CanManage)
-                                                        {
-                                                            <td class="hr-col-actions">
-                                                                <button class="hr-action-icon danger" type="button" title="Remove"
-                                                                        aria-label="Remove @(row.ComponentName ?? "row")"
-                                                                        @onclick="() => RemoveAsync(row)"><HrIcon Name="trash" Size="17" /></button>
-                                                            </td>
-                                                        }
-                                                    </tr>
-                                                }
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                }
-                            </div>
-                        }
-
-                        @if (Preview is { } preview)
-                        {
-                            <div class="hr-salary-preview">
-                                <h3>Monthly salary preview</h3>
-                                <dl>
-                                    <div><dt>Basic</dt><dd>@Rupees(preview.Basic)</dd></div>
-                                    @foreach (var line in preview.Allowances)
-                                    {
-                                        <div>
-                                            <dt>@line.Name @if (line.Note is not null) { <small>@line.Note</small> }</dt>
-                                            <dd>@Rupees(line.Amount)</dd>
-                                        </div>
-                                    }
-                                    <div class="total"><dt>Gross</dt><dd>@Rupees(preview.Gross)</dd></div>
-                                    @foreach (var line in preview.Deductions)
-                                    {
-                                        <div class="deduction">
-                                            <dt>@line.Name @if (line.Note is not null) { <small>@line.Note</small> }</dt>
-                                            <dd>−@Rupees(line.Amount)</dd>
-                                        </div>
-                                    }
-                                    <div class="total deduction"><dt>Total deductions</dt><dd>−@Rupees(preview.TotalDeductions)</dd></div>
-                                    <div class="total net"><dt>Net payable</dt><dd>@Rupees(preview.NetPayable)</dd></div>
-                                </dl>
-                                <p class="hr-salary-note">
-                                    Statutory items start from standard Indian defaults — PF 12% of Basic capped at ₹1,800,
-                                    ESI 0.75% when gross is ₹21,000 or less, Professional Tax ₹200 — and TDS at 0% until tax
-                                    slabs are configured. Confirm them with the client before running payroll.
-                                </p>
-                            </div>
-                        }
-                    </section>
+                @if (ShowSearch)
+                {
+                    <input class="hr-crud-search" type="search" placeholder="Search allowances or deductions..."
+                           value="@Search" @oninput="e => Search = e.Value?.ToString() ?? string.Empty" />
                 }
-            </div>
+
+                @if (SaveError is not null)
+                {
+                    <div class="hr-alert error compact" style="margin-bottom:12px;">@SaveError</div>
+                }
+
+                @if (ShowPreviewPanel && Editing is not null)
+                {
+                    <div class="hr-grade-basic-bar">
+                        <label>
+                            Basic salary per month (₹)
+                            <input type="number" min="0" step="1" disabled="@(!CanManage)"
+                                   value="@Editing.BasicMonthly.ToString(CultureInfo.InvariantCulture)"
+                                   @onchange="SetBasicAndSaveAsync" />
+                        </label>
+                        @if (Preview is not null)
+                        {
+                            <div class="hr-grade-preview-chips">
+                                <span>Gross: <strong>@Rupees(Preview.Gross)</strong></span>
+                                <span>Deductions: <strong>−@Rupees(Preview.TotalDeductions)</strong></span>
+                                <span>Net: <strong>@Rupees(Preview.NetPayable)</strong></span>
+                            </div>
+                        }
+                    </div>
+                }
+
+                <div class="hr-table-scroll">
+                    <table class="hr-table hr-crud-table">
+                        <thead>
+                            <tr>
+                                <th class="hr-col-narrow">S.No.</th>
+                                <th>Allowances/Deduction</th>
+                                <th>Calculation on</th>
+                                <th>Vary on days</th>
+                                @if (CanManage)
+                                {
+                                    <th class="hr-col-actions">Actions</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{
+                                var visible = VisibleComponents();
+                            }
+                            @if (visible.Count == 0)
+                            {
+                                <tr class="hr-crud-empty-row">
+                                    <td colspan="@(CanManage ? 5 : 4)">
+                                        @(Editing is null || Editing.Components.Count == 0
+                                            ? "No allowances or deductions linked to this grade yet. Click '+ Add Allowance/Deduction' to link one."
+                                            : "No matching allowances or deductions.")
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @for (var i = 0; i < visible.Count; i++)
+                                {
+                                    var row = visible[i];
+                                    var idx = i;
+                                    <tr>
+                                        <td class="hr-col-narrow">@(idx + 1)</td>
+                                        <td style="font-weight:700;color:#111827;">@ComponentLabel(row)</td>
+                                        <td>@CalculationLabel(row)</td>
+                                        <td>@(GetVaryOnDays(row) ? "Yes" : "No")</td>
+                                        @if (CanManage)
+                                        {
+                                            <td class="hr-col-actions">
+                                                <button class="hr-action-icon" type="button" title="Edit" aria-label="Edit @ComponentLabel(row)"
+                                                        @onclick="() => OpenEditModal(row)">
+                                                    <HrIcon Name="edit" Size="17" />
+                                                </button>
+                                                <button class="hr-action-icon danger" type="button" title="Delete" aria-label="Delete @ComponentLabel(row)"
+                                                        @onclick="() => RemoveAndSaveAsync(row)">
+                                                    <HrIcon Name="trash" Size="17" />
+                                                </button>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
         }
     </main>
 </div>
+
+@if (Modal is { } modal)
+{
+    var modalTitle = modal.EditingRow is null
+        ? "Add Allowances/Deduction with Grade"
+        : "Edit Allowances/Deduction with Grade";
+
+    <div class="hr-modal-backdrop" @onclick="CloseModal"></div>
+
+    <div class="hr-modal hr-grade-modal" role="dialog" aria-modal="true" aria-label="@modalTitle">
+        <div class="hr-modal-head hr-order-modal-head">
+            <span class="hr-order-modal-spacer" aria-hidden="true"></span>
+            <h2>@modalTitle</h2>
+            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="CloseModal" disabled="@IsSaving">✕</button>
+        </div>
+
+        <div class="hr-modal-body">
+            @if (ModalError is not null)
+            {
+                <div class="hr-alert error compact" style="margin-bottom:12px;">@ModalError</div>
+            }
+
+            <div class="hr-form-grid">
+                <label>
+                    State
+                    <input type="text" value="@SelectedState" readonly class="hr-input-readonly" />
+                </label>
+                <label>
+                    Grade Name
+                    <input type="text" value="@(Editing?.GradeName ?? Editing?.GradeCode ?? "")" readonly class="hr-input-readonly" />
+                </label>
+            </div>
+
+            <hr class="hr-modal-divider" />
+
+            <div class="hr-form-grid">
+                <label>
+                    Allowances/Deduction
+                    <select value="@modal.ComponentCode" @onchange="OnModalComponentChanged">
+                        <option value="">Select</option>
+                        @foreach (var opt in AllComponentOptions)
+                        {
+                            <option value="@opt.Code">@opt.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    Calculation On
+                    <select value="@modal.CalculationOn" @onchange="OnModalCalcChanged">
+                        <option value="">Select</option>
+                        <option value="@SalaryCalculationTypes.PercentOfBasic">Percentage On Amount</option>
+                        <option value="@SalaryCalculationTypes.PercentOfGross">Percentage On Gross</option>
+                        <option value="@SalaryCalculationTypes.Fixed">Fixed Amount</option>
+                    </select>
+                </label>
+
+                <div class="hr-grade-radio-field">
+                    <span class="hr-grade-field-title">Select</span>
+                    <div class="hr-grade-radio-row">
+                        <label class="hr-radio-opt">
+                            <input type="radio" name="gradeValueMode" value="Percentage"
+                                   checked="@(modal.ValueMode == "Percentage")"
+                                   @onchange='() => SetValueMode("Percentage")' />
+                            <span>Percentage</span>
+                        </label>
+                        <label class="hr-radio-opt">
+                            <input type="radio" name="gradeValueMode" value="Value"
+                                   checked="@(modal.ValueMode == "Value")"
+                                   @onchange='() => SetValueMode("Value")' />
+                            <span>Value</span>
+                        </label>
+                    </div>
+                </div>
+
+                <label>
+                    @(modal.ValueMode == "Percentage" ? "Percentage" : "Value")
+                    <input type="text"
+                           placeholder="@(modal.ValueMode == "Percentage" ? "30%" : "e.g. 2500")"
+                           value="@modal.ValueText"
+                           @oninput="e => modal.ValueText = e.Value?.ToString() ?? string.Empty" />
+                </label>
+
+                <label>
+                    Vary on Days
+                    <select value="@(modal.VaryOnDays ? "Yes" : "No")"
+                            @onchange='e => modal.VaryOnDays = string.Equals(e.Value?.ToString(), "Yes", StringComparison.OrdinalIgnoreCase)'>
+                        <option value="Yes">Yes</option>
+                        <option value="No">No</option>
+                    </select>
+                </label>
+            </div>
+        </div>
+
+        <div class="hr-order-modal-foot">
+            <button type="button" class="hr-order-btn-cancel" @onclick="CloseModal" disabled="@IsSaving">
+                <span aria-hidden="true">✕</span> Cancel
+            </button>
+            <button type="button" class="hr-order-btn-save" @onclick="SaveModalAsync" disabled="@IsSaving">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                    <polyline points="17 21 17 13 7 13 7 21" />
+                    <polyline points="7 3 7 8 15 8" />
+                </svg>
+                @(IsSaving ? "Saving..." : "Save")
+            </button>
+        </div>
+    </div>
+}
+
+<HrSetOrderModal TItem="GradeSalaryComponentDto"
+                 IsOpen="@IsOrderModalOpen"
+                 Title="Set Allowances/Deduction Order"
+                 ColumnHeader="Allowances/Deduction"
+                 Items="@(Editing?.Components ?? [])"
+                 LabelSelector="ComponentLabel"
+                 IsBusy="@IsSaving"
+                 Error="@OrderError"
+                 OnCancel="CloseOrderModal"
+                 OnSave="SaveOrderAsync" />
 
 @code {
     [Parameter] public string? TenantKey { get; set; }
 
     private static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
-    private static readonly string[] Kinds = [SalaryComponentKinds.Allowance, SalaryComponentKinds.Deduction];
 
     private IReadOnlyList<GradeSalaryStructureDto> Structures = [];
     private IReadOnlyList<MasterOptionDto> AllowanceOptions = [];
     private IReadOnlyList<MasterOptionDto> DeductionOptions = [];
+    private List<MasterOptionDto> AllComponentOptions = [];
+    private List<string> StateOptions = [];
+
+    private string SelectedState = "ANDHRA PRADESH";
+    private string SelectedGradeCode = string.Empty;
     private GradeSalaryStructureDto? Editing;
     private SalaryBreakdownDto? Preview;
+
+    // Tracks per-component "Vary on days" preference (defaults to Yes for allowances/most deductions, No for ESI/CCA/PT)
+    private readonly Dictionary<string, bool> _varyOnDaysMap = new(StringComparer.OrdinalIgnoreCase);
 
     private string _tenantKey = string.Empty;
     private bool CanManage;
     private bool IsLoading = true;
     private bool IsSaving;
+    private bool ShowSearch;
+    private bool ShowOverflow;
+    private bool ShowPreviewPanel;
+    private bool IsOrderModalOpen;
+    private string Search = string.Empty;
     private string? PageError;
     private string? SaveError;
-    private string? SaveMessage;
+    private string? ModalError;
+    private string? OrderError;
+    private ComponentModalModel? Modal;
+
+    private sealed class ComponentModalModel
+    {
+        public GradeSalaryComponentDto? EditingRow { get; init; }
+        public string ComponentCode { get; set; } = string.Empty;
+        public string CalculationOn { get; set; } = SalaryCalculationTypes.PercentOfBasic;
+        public string ValueMode { get; set; } = "Percentage";
+        public string ValueText { get; set; } = string.Empty;
+        public bool VaryOnDays { get; set; } = true;
+    }
 
     protected override Task OnInitializedAsync() => LoadAsync(null);
 
     private async Task LoadAsync(string? keepGrade)
     {
         IsLoading = true;
+        PageError = null;
+        SaveError = null;
 
         try
         {
@@ -258,24 +377,42 @@
             CanManage = await PortalCaller.HasAsync("MASTERS.MANAGE");
 
             Structures = await GradeSalary.GetAllAsync(_tenantKey);
-
             var options = await Masters.GetAllAsync(_tenantKey);
 
-            // Basic is the grade's own field, so it is never offered as a linkable allowance.
+            var states = options
+                .Where(o => o.Category == MasterCategories.State && o.IsActive)
+                .OrderBy(o => o.SortOrder).ThenBy(o => o.Name)
+                .Select(o => o.Name.ToUpperInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (states.Count == 0)
+            {
+                states = ["ANDHRA PRADESH", "CHANDIGARH", "DELHI", "HARYANA", "HIMACHAL PRADESH", "MAHARASHTRA", "PUNJAB", "UTTAR PRADESH"];
+            }
+            StateOptions = states;
+            if (!StateOptions.Contains(SelectedState, StringComparer.OrdinalIgnoreCase))
+            {
+                SelectedState = StateOptions[0];
+            }
+
             AllowanceOptions = options
-                .Where(option => option.Category == MasterCategories.AllowanceType
-                                 && !string.Equals(option.Code, "BASIC", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(option => option.SortOrder).ThenBy(option => option.Name)
+                .Where(o => o.Category == MasterCategories.AllowanceType
+                            && !string.Equals(o.Code, "BASIC", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(o => o.SortOrder).ThenBy(o => o.Name)
                 .ToList();
 
             DeductionOptions = options
-                .Where(option => option.Category == MasterCategories.DeductionType)
-                .OrderBy(option => option.SortOrder).ThenBy(option => option.Name)
+                .Where(o => o.Category == MasterCategories.DeductionType)
+                .OrderBy(o => o.SortOrder).ThenBy(o => o.Name)
                 .ToList();
 
-            var target = Structures.FirstOrDefault(item => item.GradeCode == keepGrade) ?? Structures.FirstOrDefault();
+            AllComponentOptions = [.. AllowanceOptions, .. DeductionOptions];
+
+            var target = Structures.FirstOrDefault(s => s.GradeCode == keepGrade)
+                         ?? Structures.FirstOrDefault();
             if (target is not null)
             {
+                SelectedGradeCode = target.GradeCode;
                 await SelectAsync(target);
             }
         }
@@ -292,126 +429,272 @@
     private async Task SelectAsync(GradeSalaryStructureDto grade)
     {
         SaveError = null;
-        SaveMessage = null;
         Editing = Clone(grade);
         await RecalculateAsync();
     }
 
-    private async Task ResetAsync()
+    private void OnStateChanged(ChangeEventArgs args)
     {
-        var saved = Structures.FirstOrDefault(item => item.GradeCode == Editing?.GradeCode);
-        if (saved is not null)
+        SelectedState = args.Value?.ToString() ?? SelectedState;
+    }
+
+    private async Task OnGradeChangedAsync(ChangeEventArgs args)
+    {
+        var code = args.Value?.ToString() ?? string.Empty;
+        SelectedGradeCode = code;
+        var match = Structures.FirstOrDefault(s => s.GradeCode == code);
+        if (match is not null)
         {
-            await SelectAsync(saved);
+            await SelectAsync(match);
         }
     }
 
-    private Task SetBasicAsync(ChangeEventArgs args)
+    private void ToggleSearch()
     {
-        if (Editing is not null)
+        ShowSearch = !ShowSearch;
+        if (!ShowSearch) Search = string.Empty;
+    }
+
+    private List<GradeSalaryComponentDto> VisibleComponents()
+    {
+        if (Editing is null) return [];
+        if (string.IsNullOrWhiteSpace(Search)) return Editing.Components;
+
+        var q = Search.Trim();
+        return Editing.Components
+            .Where(c => ComponentLabel(c).Contains(q, StringComparison.OrdinalIgnoreCase)
+                        || CalculationLabel(c).Contains(q, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    private string ComponentLabel(GradeSalaryComponentDto row)
+    {
+        if (!string.IsNullOrWhiteSpace(row.ComponentName))
+            return row.ComponentName.ToUpperInvariant();
+
+        var opt = AllComponentOptions.FirstOrDefault(o =>
+            string.Equals(o.Code, row.ComponentCode, StringComparison.OrdinalIgnoreCase));
+        return (opt?.Name ?? row.ComponentCode).ToUpperInvariant();
+    }
+
+    private static string CalculationLabel(GradeSalaryComponentDto row) => row.CalculationType switch
+    {
+        SalaryCalculationTypes.PercentOfBasic => "Percentage On Amount",
+        SalaryCalculationTypes.PercentOfGross => "Percentage On Gross",
+        SalaryCalculationTypes.Fixed => $"Fixed Value ({row.Value.ToString("0.##", CultureInfo.InvariantCulture)})",
+        _ => "Percentage On Amount"
+    };
+
+    private bool GetVaryOnDays(GradeSalaryComponentDto row)
+    {
+        var key = $"{SelectedGradeCode}:{row.ComponentCode}";
+        if (_varyOnDaysMap.TryGetValue(key, out var val)) return val;
+        // Standard Indian defaults: ESI, CCA, PT are fixed/non-prorated ("No"); others prorate ("Yes")
+        var code = (row.ComponentCode ?? string.Empty).ToUpperInvariant();
+        return code is not ("ESI" or "CCA" or "PT" or "PROF_TAX");
+    }
+
+    private void OpenAddModal()
+    {
+        ModalError = null;
+        Modal = new ComponentModalModel
         {
-            Editing.BasicMonthly = ParseDecimal(args) ?? 0;
+            EditingRow = null,
+            ComponentCode = string.Empty,
+            CalculationOn = string.Empty,
+            ValueMode = "Percentage",
+            ValueText = string.Empty,
+            VaryOnDays = true
+        };
+    }
+
+    private void OpenEditModal(GradeSalaryComponentDto row)
+    {
+        ModalError = null;
+        var isPct = row.CalculationType != SalaryCalculationTypes.Fixed;
+        Modal = new ComponentModalModel
+        {
+            EditingRow = row,
+            ComponentCode = row.ComponentCode,
+            CalculationOn = row.CalculationType,
+            ValueMode = isPct ? "Percentage" : "Value",
+            ValueText = isPct
+                ? $"{row.Value.ToString("0.##", CultureInfo.InvariantCulture)}%"
+                : row.Value.ToString("0.##", CultureInfo.InvariantCulture),
+            VaryOnDays = GetVaryOnDays(row)
+        };
+    }
+
+    private void CloseModal()
+    {
+        if (IsSaving) return;
+        Modal = null;
+        ModalError = null;
+    }
+
+    private void OnModalComponentChanged(ChangeEventArgs e)
+    {
+        if (Modal is null) return;
+        Modal.ComponentCode = e.Value?.ToString() ?? string.Empty;
+    }
+
+    private void OnModalCalcChanged(ChangeEventArgs e)
+    {
+        if (Modal is null) return;
+        Modal.CalculationOn = e.Value?.ToString() ?? string.Empty;
+        if (Modal.CalculationOn == SalaryCalculationTypes.Fixed)
+        {
+            Modal.ValueMode = "Value";
+        }
+        else if (!string.IsNullOrWhiteSpace(Modal.CalculationOn))
+        {
+            Modal.ValueMode = "Percentage";
+        }
+    }
+
+    private void SetValueMode(string mode)
+    {
+        if (Modal is null) return;
+        Modal.ValueMode = mode;
+        if (mode == "Value")
+        {
+            Modal.CalculationOn = SalaryCalculationTypes.Fixed;
+        }
+        else if (string.IsNullOrWhiteSpace(Modal.CalculationOn) || Modal.CalculationOn == SalaryCalculationTypes.Fixed)
+        {
+            Modal.CalculationOn = SalaryCalculationTypes.PercentOfBasic;
+        }
+    }
+
+    private async Task SaveModalAsync()
+    {
+        if (Editing is null || Modal is null) return;
+        ModalError = null;
+
+        if (string.IsNullOrWhiteSpace(Modal.ComponentCode))
+        {
+            ModalError = "Please select an Allowance/Deduction.";
+            return;
         }
 
-        return RecalculateAsync();
-    }
-
-    private Task SetCodeAsync(GradeSalaryComponentDto row, ChangeEventArgs args)
-    {
-        row.ComponentCode = args.Value?.ToString() ?? string.Empty;
-        return RecalculateAsync();
-    }
-
-    private Task SetTypeAsync(GradeSalaryComponentDto row, ChangeEventArgs args)
-    {
-        row.CalculationType = args.Value?.ToString() ?? SalaryCalculationTypes.Fixed;
-        return RecalculateAsync();
-    }
-
-    private Task SetValueAsync(GradeSalaryComponentDto row, ChangeEventArgs args)
-    {
-        row.Value = ParseDecimal(args) ?? 0;
-        return RecalculateAsync();
-    }
-
-    private Task SetCapAsync(GradeSalaryComponentDto row, ChangeEventArgs args)
-    {
-        row.CapAmount = ParseDecimal(args);
-        return RecalculateAsync();
-    }
-
-    private Task SetCeilingAsync(GradeSalaryComponentDto row, ChangeEventArgs args)
-    {
-        row.GrossCeiling = ParseDecimal(args);
-        return RecalculateAsync();
-    }
-
-    private Task AddAsync(string kind)
-    {
-        Editing?.Components.Add(new GradeSalaryComponentDto
+        var cleaned = Modal.ValueText.Replace("%", string.Empty).Replace(",", string.Empty).Trim();
+        if (!decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedVal) || parsedVal < 0)
         {
-            Kind = kind,
-            CalculationType = kind == SalaryComponentKinds.Deduction
+            ModalError = "Please enter a valid non-negative Percentage or Value.";
+            return;
+        }
+
+        var isDeduction = DeductionOptions.Any(d => string.Equals(d.Code, Modal.ComponentCode, StringComparison.OrdinalIgnoreCase));
+        var opt = AllComponentOptions.FirstOrDefault(o => string.Equals(o.Code, Modal.ComponentCode, StringComparison.OrdinalIgnoreCase));
+
+        var calcType = Modal.ValueMode == "Value"
+            ? SalaryCalculationTypes.Fixed
+            : (string.IsNullOrWhiteSpace(Modal.CalculationOn) || Modal.CalculationOn == SalaryCalculationTypes.Fixed
                 ? SalaryCalculationTypes.PercentOfBasic
-                : SalaryCalculationTypes.Fixed
-        });
+                : Modal.CalculationOn);
 
-        return RecalculateAsync();
+        if (calcType == SalaryCalculationTypes.PercentOfGross && !isDeduction)
+        {
+            calcType = SalaryCalculationTypes.PercentOfBasic;
+        }
+
+        if (Modal.EditingRow is null)
+        {
+            Editing.Components.Add(new GradeSalaryComponentDto
+            {
+                Kind = isDeduction ? SalaryComponentKinds.Deduction : SalaryComponentKinds.Allowance,
+                ComponentCode = Modal.ComponentCode,
+                ComponentName = opt?.Name ?? Modal.ComponentCode,
+                CalculationType = calcType,
+                Value = parsedVal
+            });
+        }
+        else
+        {
+            Modal.EditingRow.Kind = isDeduction ? SalaryComponentKinds.Deduction : SalaryComponentKinds.Allowance;
+            Modal.EditingRow.ComponentCode = Modal.ComponentCode;
+            Modal.EditingRow.ComponentName = opt?.Name ?? Modal.ComponentCode;
+            Modal.EditingRow.CalculationType = calcType;
+            Modal.EditingRow.Value = parsedVal;
+        }
+
+        _varyOnDaysMap[$"{SelectedGradeCode}:{Modal.ComponentCode}"] = Modal.VaryOnDays;
+
+        await PersistEditingAsync("Allowance/Deduction linked to grade.", closeModal: true);
     }
 
-    private Task RemoveAsync(GradeSalaryComponentDto row)
+    private async Task RemoveAndSaveAsync(GradeSalaryComponentDto row)
     {
-        Editing?.Components.Remove(row);
-        return RecalculateAsync();
+        if (Editing is null || IsSaving) return;
+        Editing.Components.Remove(row);
+        await PersistEditingAsync($"{ComponentLabel(row)} removed from grade.", closeModal: false);
     }
 
-    private async Task RecalculateAsync()
+    private async Task SetBasicAndSaveAsync(ChangeEventArgs args)
     {
-        if (Editing is null)
+        if (Editing is null || IsSaving) return;
+        if (decimal.TryParse(args.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var basic) && basic >= 0)
         {
-            Preview = null;
-            return;
-        }
-
-        try
-        {
-            Preview = await GradeSalary.CalculateAsync(_tenantKey, Editing);
-        }
-        catch (Exception ex)
-        {
-            SaveError = ex.Message;
+            Editing.BasicMonthly = basic;
+            await PersistEditingAsync("Basic salary updated.", closeModal: false);
         }
     }
 
-    private async Task SaveAsync()
+    private void OpenOrderModal()
     {
-        if (Editing is null)
-        {
-            return;
-        }
+        OrderError = null;
+        IsOrderModalOpen = true;
+    }
 
+    private void CloseOrderModal()
+    {
+        if (IsSaving) return;
+        IsOrderModalOpen = false;
+        OrderError = null;
+    }
+
+    private async Task SaveOrderAsync(IReadOnlyList<GradeSalaryComponentDto> ordered)
+    {
+        if (Editing is null) return;
+        OrderError = null;
+        Editing.Components = ordered.ToList();
+        await PersistEditingAsync("Allowance/Deduction order saved.", closeModal: false, closeOrder: true);
+    }
+
+    private async Task PersistEditingAsync(string successMessage, bool closeModal, bool closeOrder = false)
+    {
+        if (Editing is null) return;
         IsSaving = true;
         SaveError = null;
-        SaveMessage = null;
+        ModalError = null;
+        OrderError = null;
 
         var gradeCode = Editing.GradeCode;
-        var gradeName = Editing.GradeName;
-
         try
         {
             await GradeSalary.SaveAsync(_tenantKey, Editing);
             await LoadAsync(gradeCode);
-            SaveMessage = $"{gradeName} salary structure saved.";
-            Toast.Success(SaveMessage);
+            if (closeModal) Modal = null;
+            if (closeOrder) IsOrderModalOpen = false;
+            Toast.Success(successMessage);
         }
         catch (Exception ex)
         {
-            SaveError = ex.Message;
+            if (closeModal) ModalError = ex.Message;
+            else if (closeOrder) OrderError = ex.Message;
+            else SaveError = ex.Message;
         }
         finally
         {
             IsSaving = false;
         }
+    }
+
+    private async Task RecalculateAsync()
+    {
+        if (Editing is null) { Preview = null; return; }
+        try { Preview = await GradeSalary.CalculateAsync(_tenantKey, Editing); }
+        catch { Preview = null; }
     }
 
     private static GradeSalaryStructureDto Clone(GradeSalaryStructureDto source) => new()
@@ -434,11 +717,6 @@
             })
             .ToList()
     };
-
-    private static decimal? ParseDecimal(ChangeEventArgs args) =>
-        decimal.TryParse(args.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
-            ? value
-            : null;
 
     private static string Rupees(decimal amount) => string.Format(India, "₹{0:N0}", amount);
 
