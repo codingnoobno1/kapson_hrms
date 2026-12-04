@@ -17,6 +17,7 @@
 @inject IUserThemePreferenceService UserThemes
 @inject IJSRuntime JS
 @inject HrToastService Toast
+@implements IDisposable
 
 @*
     The locked HR chrome (phase D, D-3): the blue left sidebar and the blue top bar from the
@@ -101,6 +102,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Navigation.LocationChanged += HandleLocationChanged;
         try
         {
             var state = await Authentication.GetAuthenticationStateAsync();
@@ -191,8 +193,27 @@
         string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
 
     private void ToggleMenu() => _menuOpen = !_menuOpen;
-    private void CloseMenu() => _menuOpen = false;
+    private void CloseMenu()
+    {
+        _menuOpen = false;
+        _userMenuOpen = false;
+    }
     private void SelectTab(string tab) => _activeTab = tab;
+
+    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (_menuOpen || _userMenuOpen)
+        {
+            _menuOpen = false;
+            _userMenuOpen = false;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= HandleLocationChanged;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -372,19 +393,19 @@
         <div class="hr-mega-menu-body">
             @if (_activeTab == TabAppConfiguration)
             {
-                <HrMasterCardGrid TenantKey="@TenantKey" />
+                <HrMasterCardGrid TenantKey="@TenantKey" OnSelect="CloseMenu" />
             }
             else if (_activeTab == TabEmployee)
             {
-                <HrMenuCardSection Title="Employee" Cards="HrMegaMenuRegistry.EmployeeCards(TenantKey)" />
+                <HrMenuCardSection Title="Employee" Cards="HrMegaMenuRegistry.EmployeeCards(TenantKey)" OnSelect="CloseMenu" />
             }
             else if (_activeTab == TabSalaryManagement)
             {
-                <HrMenuCardSection Title="Salary Management" Cards="HrMegaMenuRegistry.SalaryManagementCards(TenantKey)" />
+                <HrMenuCardSection Title="Salary Management" Cards="HrMegaMenuRegistry.SalaryManagementCards(TenantKey)" OnSelect="CloseMenu" />
             }
             else if (_activeTab == TabEmployeeReport)
             {
-                <HrMenuCardSection Title="Employee Management" Cards="HrMegaMenuRegistry.EmployeeReportCards(TenantKey)" />
+                <HrMenuCardSection Title="Employee Management" Cards="HrMegaMenuRegistry.EmployeeReportCards(TenantKey)" OnSelect="CloseMenu" />
             }
             else if (_activeTab == TabTheme)
             {

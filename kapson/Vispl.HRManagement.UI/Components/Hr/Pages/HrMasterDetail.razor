@@ -515,6 +515,10 @@
         Entry = HrMasterRegistry.Find(MasterKey);
         OrderingCategory = null;
         SearchCategory = null;
+        OverflowCategory = null;
+        Editor = null;
+        PendingDelete = null;
+        SaveError = null;
         Search = string.Empty;
 
         if (Entry is null || Entry.Kind != HrMasterKind.GenericMaster)

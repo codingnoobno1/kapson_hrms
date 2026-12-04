@@ -12,7 +12,7 @@
     <div class="hr-master-grid">
         @foreach (var card in Cards)
         {
-            <a class="hr-master-card @(card.IsReady ? "" : "muted")" href="@card.Href">
+            <a class="hr-master-card @(card.IsReady ? "" : "muted")" href="@card.Href" @onclick="HandleSelectAsync">
                 <span class="hr-master-card-icon">@card.Icon</span>
                 <span class="hr-master-card-body">
                     <strong>@card.Title</strong>
@@ -30,4 +30,7 @@
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter, EditorRequired] public IReadOnlyList<HrMenuCard> Cards { get; set; } = [];
+    [Parameter] public EventCallback OnSelect { get; set; }
+
+    private Task HandleSelectAsync() => OnSelect.HasDelegate ? OnSelect.InvokeAsync() : Task.CompletedTask;
 }
