@@ -35,4 +35,9 @@ public interface IPayrollRepository
         string? updatedBy,
         DateTimeOffset now,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Loads per-employee salary configurations saved in Employee Master ([employee].[EmployeeSalaryConfigs]).</summary>
+    Task<IReadOnlyDictionary<long, EmployeeSalaryConfigRecord>> GetEmployeeSalaryConfigsAsync(
+        string tenantKey, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<long, EmployeeSalaryConfigRecord>>(new Dictionary<long, EmployeeSalaryConfigRecord>());
 }

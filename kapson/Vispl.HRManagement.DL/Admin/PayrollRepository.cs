@@ -248,4 +248,22 @@ public sealed class PayrollRepository(HrManagementDbContext dbContext) : IPayrol
         UpdatedBy = entity.UpdatedBy,
         UpdatedUtc = entity.UpdatedUtc
     };
+
+    public async Task<IReadOnlyDictionary<long, EmployeeSalaryConfigRecord>> GetEmployeeSalaryConfigsAsync(
+        string tenantKey, CancellationToken cancellationToken = default)
+    {
+        var list = await dbContext.EmployeeSalaryConfigs
+            .AsNoTracking()
+            .Where(item => item.TenantKey == tenantKey)
+            .Select(item => new EmployeeSalaryConfigRecord(
+                item.EmployeeId,
+                item.BasicSalary,
+                item.ApplyMaxLimit,
+                item.ComponentsJson))
+            .ToListAsync(cancellationToken);
+
+        return list
+            .GroupBy(item => item.EmployeeId)
+            .ToDictionary(group => group.Key, group => group.First());
+    }
 }

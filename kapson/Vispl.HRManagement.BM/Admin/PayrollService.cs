@@ -586,6 +586,7 @@ public sealed class PayrollService(
 
         var structures = (await gradeSalaries.GetAllAsync(tenantKey, cancellationToken))
             .ToDictionary(structure => structure.GradeCode, StringComparer.OrdinalIgnoreCase);
+        var employeeSalaries = await payroll.GetEmployeeSalaryConfigsAsync(tenantKey, cancellationToken);
 
         var days = people.Count == 0
             ? []
@@ -615,7 +616,15 @@ public sealed class PayrollService(
             }
 
             daysByEmployee.TryGetValue(person.Id, out var personDays);
-            var calculation = Calculate(person, line, personDays ?? [], first, last, structures, recoveries.GetValueOrDefault(person.Id));
+            var calculation = Calculate(
+                person,
+                line,
+                personDays ?? [],
+                first,
+                last,
+                structures,
+                employeeSalaries.GetValueOrDefault(person.Id),
+                recoveries.GetValueOrDefault(person.Id));
 
             var amounts = line is not null ? AmountsOf(line) : calculation.Amounts;
             var row = new EmployeePayrollRowDto(
@@ -660,6 +669,7 @@ public sealed class PayrollService(
         DateOnly first,
         DateOnly last,
         IReadOnlyDictionary<string, GradeSalaryStructureDto> structures,
+        EmployeeSalaryConfigRecord? employeeSalary,
         IReadOnlyList<LoanRecoveryDto>? loanRecoveries)
     {
         var daysInMonth = last.Day;
@@ -703,13 +713,46 @@ public sealed class PayrollService(
         string? reason = null;
         GradeSalaryStructureDto? structure = null;
 
-        if (string.IsNullOrWhiteSpace(person.GradeCode))
+        // 1. Prefer individual salary configured in Employee Master ([employee].[EmployeeSalaryConfigs])
+        if (employeeSalary is not null)
         {
-            reason = "No grade assigned";
+            var customComponents = ParseEmployeeComponents(employeeSalary.ComponentsJson);
+            if (employeeSalary.BasicSalary > 0 || customComponents.Count > 0)
+            {
+                GradeSalaryStructureDto? gradeFallback = null;
+                if (!string.IsNullOrWhiteSpace(person.GradeCode))
+                {
+                    structures.TryGetValue(person.GradeCode, out gradeFallback);
+                }
+
+                var effectiveComponents = customComponents.Count > 0
+                    ? customComponents
+                    : (gradeFallback?.Components ?? []);
+
+                structure = new GradeSalaryStructureDto
+                {
+                    GradeCode = string.IsNullOrWhiteSpace(person.GradeCode) ? "CUSTOM" : person.GradeCode,
+                    GradeName = gradeFallback?.GradeName ?? "Employee Master",
+                    BasicMonthly = employeeSalary.BasicSalary > 0
+                        ? employeeSalary.BasicSalary
+                        : (gradeFallback?.BasicMonthly ?? 0m),
+                    IsConfigured = true,
+                    Components = effectiveComponents
+                };
+            }
         }
-        else if (!structures.TryGetValue(person.GradeCode, out structure) || !structure.IsConfigured)
+
+        // 2. Fallback to Grade Salary Structure ([platform].[GradeSalaryStructures])
+        if (structure is null)
         {
-            reason = $"No salary structure for grade {person.GradeCode}";
+            if (string.IsNullOrWhiteSpace(person.GradeCode))
+            {
+                reason = "No grade or salary assigned";
+            }
+            else if (!structures.TryGetValue(person.GradeCode, out structure) || !structure.IsConfigured)
+            {
+                reason = $"No salary structure for grade {person.GradeCode}";
+            }
         }
 
         if (structure is null || reason is not null || line is not null)
@@ -817,6 +860,48 @@ public sealed class PayrollService(
     /// Adds each due instalment as a deduction, never taking net pay below zero. What cannot be
     /// deducted this month stays outstanding on the loan and is due again next month.
     /// </summary>
+    private static List<GradeSalaryComponentDto> ParseEmployeeComponents(string? componentsJson)
+    {
+        if (string.IsNullOrWhiteSpace(componentsJson))
+        {
+            return [];
+        }
+
+        try
+        {
+            var rows = JsonSerializer.Deserialize<List<EmployeeSalaryAllowanceRowDto>>(componentsJson, Json) ?? [];
+            return rows
+                .Where(row => !string.IsNullOrWhiteSpace(row.Code))
+                .Select(row =>
+                {
+                    var kind = string.Equals(row.Kind, SalaryComponentKinds.Deduction, StringComparison.OrdinalIgnoreCase)
+                        ? SalaryComponentKinds.Deduction
+                        : SalaryComponentKinds.Allowance;
+
+                    var calcType = !row.IsPercentage
+                        ? SalaryCalculationTypes.Fixed
+                        : (kind == SalaryComponentKinds.Deduction &&
+                           string.Equals(row.OnBasicOrGross, "Gross", StringComparison.OrdinalIgnoreCase)
+                            ? SalaryCalculationTypes.PercentOfGross
+                            : SalaryCalculationTypes.PercentOfBasic);
+
+                    return new GradeSalaryComponentDto
+                    {
+                        Kind = kind,
+                        ComponentCode = row.Code.Trim(),
+                        ComponentName = string.IsNullOrWhiteSpace(row.Name) ? row.Code.Trim() : row.Name.Trim(),
+                        CalculationType = calcType,
+                        Value = row.Amount
+                    };
+                })
+                .ToList();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
     private static SalaryBreakdownDto WithLoanRecoveries(SalaryBreakdownDto breakdown, IReadOnlyList<LoanRecoveryDto>? recoveries)
     {
         if (recoveries is null || recoveries.Count == 0)

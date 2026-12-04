@@ -70,3 +70,9 @@ public sealed class BankTransferBatchRecord
     public string? CreatedBy { get; set; }
     public DateTimeOffset CreatedUtc { get; set; }
 }
+
+public sealed record EmployeeSalaryConfigRecord(
+    long EmployeeId,
+    decimal BasicSalary,
+    bool ApplyMaxLimit,
+    string ComponentsJson);
