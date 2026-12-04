@@ -31,40 +31,29 @@
                 <div class="hr-crud-head">
                     <h2>Designation</h2>
                     <div class="hr-crud-tools">
-                        @if (IsOrdering)
-                        {
-                            <span class="hr-crud-hint">Use the arrows, then save.</span>
-                            <button class="hr-button small ghost" type="button" @onclick="CancelOrdering" disabled="@IsSaving">Cancel</button>
-                            <button class="hr-button small" type="button" @onclick="SaveOrderAsync" disabled="@IsSaving">
-                                @(IsSaving ? "Saving…" : "Save order")
-                            </button>
-                        }
-                        else
-                        {
-                            <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh"
-                                    @onclick="LoadAsync" disabled="@IsLoading"><HrIcon Name="refresh" /></button>
-                            <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search"
-                                    aria-label="Search" @onclick="ToggleSearch"><HrIcon Name="search" /></button>
-                            <div class="hr-overflow">
-                                <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
-                                        title="More options" aria-label="More options"
-                                        @onclick="() => ShowOverflow = !ShowOverflow"><HrIcon Name="more-vertical" /></button>
-                                @if (ShowOverflow)
-                                {
-                                    <div class="hr-overflow-menu">
-                                        <label class="hr-check">
-                                            <input type="checkbox" checked="@ShowInactive" @onchange="ToggleInactive" />
-                                            <span>Show inactive</span>
-                                        </label>
-                                    </div>
-                                }
-                            </div>
-                            @if (CanManage)
+                        <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh"
+                                @onclick="LoadAsync" disabled="@IsLoading"><HrIcon Name="refresh" /></button>
+                        <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search"
+                                aria-label="Search" @onclick="ToggleSearch"><HrIcon Name="search" /></button>
+                        <div class="hr-overflow">
+                            <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
+                                    title="More options" aria-label="More options"
+                                    @onclick="() => ShowOverflow = !ShowOverflow"><HrIcon Name="more-vertical" /></button>
+                            @if (ShowOverflow)
                             {
-                                <button class="hr-button small" type="button" @onclick="OpenNew"><HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Designation</button>
-                                <button class="hr-button small ghost" type="button" @onclick="StartOrdering"
-                                        disabled="@(Items.Count < 2)"><HrIcon Name="move" Size="14" /> Set Order</button>
+                                <div class="hr-overflow-menu">
+                                    <label class="hr-check">
+                                        <input type="checkbox" checked="@ShowInactive" @onchange="ToggleInactive" />
+                                        <span>Show inactive</span>
+                                    </label>
+                                </div>
                             }
+                        </div>
+                        @if (CanManage)
+                        {
+                            <button class="hr-button small" type="button" @onclick="OpenNew"><HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Designation</button>
+                            <button class="hr-button small ghost" type="button" @onclick="StartOrdering"
+                                    disabled="@(Items.Count < 2)"><HrIcon Name="move" Size="14" /> Set Order</button>
                         }
                     </div>
                 </div>
@@ -262,6 +251,15 @@
     </div>
 }
 
+<HrSetOrderModal TItem="DesignationDto"
+                 IsOpen="@IsOrdering"
+                 EntityLabel="Designation"
+                 Items="@OrderDraft"
+                 LabelSelector="@(d => d.Name)"
+                 IsSaving="@IsSaving"
+                 OnCancel="CancelOrdering"
+                 OnSave="SaveOrderAsync" />
+
 @code {
     [Parameter] public string? TenantKey { get; set; }
 
@@ -287,9 +285,7 @@
     private string? SaveError;
 
     private IReadOnlyList<DesignationDto> Visible =>
-        IsOrdering
-            ? OrderDraft
-            : Items.Where(item => ShowInactive || item.IsActive).Where(Matches).ToList();
+        Items.Where(item => ShowInactive || item.IsActive).Where(Matches).ToList();
 
     protected override Task OnInitializedAsync() => LoadAsync();
 

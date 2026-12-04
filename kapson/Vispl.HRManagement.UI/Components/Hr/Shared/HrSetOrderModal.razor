@@ -1,0 +1,107 @@
+@typeparam TItem
+
+@if (IsOpen)
+{
+    <div class="hr-modal-backdrop" @onclick="OnCancel"></div>
+
+    <div class="hr-order-modal" role="dialog" aria-modal="true" aria-label="@($"Set {EntityLabel} Order")">
+        <div class="hr-order-modal-head">
+            <h2>Set @EntityLabel Order</h2>
+            <button type="button" class="hr-order-modal-close" aria-label="Close" @onclick="OnCancel">✕</button>
+        </div>
+
+        <div class="hr-order-modal-body">
+            <div class="hr-order-col-bar">@EntityLabel</div>
+
+            <div class="hr-order-list" role="list">
+                @for (var i = 0; i < Items.Count; i++)
+                {
+                    var index = i;
+                    var item = Items[i];
+                    var isDragging = _dragIndex == index;
+                    var isOver = _overIndex == index && _dragIndex >= 0 && _dragIndex != index;
+
+                    <div class="hr-order-row @(isDragging ? "dragging" : null) @(isOver ? "drag-over" : null)"
+                         role="listitem"
+                         draggable="true"
+                         @ondragstart="() => HandleDragStart(index)"
+                         @ondragenter="() => HandleDragEnter(index)"
+                         @ondragover:preventDefault="true"
+                         @ondrop="() => HandleDrop(index)"
+                         @ondragend="HandleDragEnd">
+                        <span class="hr-order-label">@LabelSelector(item)</span>
+                        <span class="hr-order-handle" title="Drag to reorder" aria-hidden="true">
+                            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                                <path d="M8 2L5.5 5H10.5L8 2Z" fill="#94A3B8" />
+                                <line x1="3" y1="8" x2="13" y2="8" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round" />
+                                <path d="M8 14L10.5 11H5.5L8 14Z" fill="#94A3B8" />
+                            </svg>
+                        </span>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="hr-order-modal-foot">
+            <button type="button" class="hr-order-btn cancel" disabled="@IsSaving" @onclick="OnCancel">
+                ✕ Cancel
+            </button>
+            <button type="button" class="hr-order-btn save" disabled="@IsSaving" @onclick="OnSave">
+                @(IsSaving ? "Saving…" : "💾 Save")
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter, EditorRequired] public string EntityLabel { get; set; } = "Item";
+    [Parameter, EditorRequired] public List<TItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public Func<TItem, string> LabelSelector { get; set; } = item => item?.ToString() ?? string.Empty;
+    [Parameter] public bool IsSaving { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+
+    private int _dragIndex = -1;
+    private int _overIndex = -1;
+
+    private void HandleDragStart(int index)
+    {
+        _dragIndex = index;
+        _overIndex = index;
+    }
+
+    private void HandleDragEnter(int index)
+    {
+        if (_dragIndex < 0 || index == _dragIndex || index < 0 || index >= Items.Count)
+        {
+            return;
+        }
+
+        // Live reorder as the user drags over another row for instant tactile feedback.
+        var moved = Items[_dragIndex];
+        Items.RemoveAt(_dragIndex);
+        Items.Insert(index, moved);
+        _dragIndex = index;
+        _overIndex = index;
+    }
+
+    private void HandleDrop(int index)
+    {
+        if (_dragIndex >= 0 && _dragIndex != index && index >= 0 && index < Items.Count)
+        {
+            var moved = Items[_dragIndex];
+            Items.RemoveAt(_dragIndex);
+            Items.Insert(index, moved);
+        }
+
+        _dragIndex = -1;
+        _overIndex = -1;
+    }
+
+    private void HandleDragEnd()
+    {
+        _dragIndex = -1;
+        _overIndex = -1;
+    }
+}

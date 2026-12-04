@@ -3612,3 +3612,181 @@ html[data-hr-dark="true"] .pay-tile.lavender {
     border: 1px solid var(--hr-border) !important;
     color: var(--hr-text) !important;
 }
+
+
+/* ---- Set Order Draggable Modal (Reference Match: Set Designation Order / All Masters) ---- */
+.hr-order-modal {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(560px, calc(100vw - 32px));
+    max-height: 86vh;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--hr-surface, #FFFFFF);
+    color: var(--hr-text, #16202F);
+    box-shadow: 0 24px 60px rgba(15, 23, 42, .32);
+    display: flex;
+    flex-direction: column;
+    z-index: 60;
+}
+
+.hr-order-modal-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 13px 44px;
+    background: var(--hr-primary, #3375EA);
+    color: #FFFFFF;
+}
+
+.hr-order-modal-head h2 {
+    margin: 0;
+    font-size: .96rem;
+    font-weight: 700;
+    color: #FFFFFF !important;
+}
+
+.hr-order-modal-close {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 0;
+    background: transparent;
+    color: #FFFFFF;
+    font-size: 1.05rem;
+    cursor: pointer;
+    padding: 4px 7px;
+    line-height: 1;
+}
+
+.hr-order-modal-close:hover {
+    opacity: .8;
+}
+
+.hr-order-modal-body {
+    padding: 14px 16px 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.hr-order-col-bar {
+    padding: 11px 14px;
+    border-radius: 4px;
+    background: #D9D9D9;
+    color: #111827;
+    font-size: .88rem;
+    font-weight: 700;
+}
+
+html[data-hr-dark="true"] .hr-order-col-bar {
+    background: var(--hr-surface-alt);
+    color: var(--hr-text);
+    border: 1px solid var(--hr-border);
+}
+
+.hr-order-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.hr-order-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--hr-border, #E2E8F0);
+    background: var(--hr-surface, #FFFFFF);
+    color: var(--hr-text, #1F2937);
+    font-size: .86rem;
+    font-weight: 500;
+    cursor: grab;
+    user-select: none;
+    transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease, background-color .12s ease;
+}
+
+.hr-order-row:hover {
+    border-color: var(--hr-primary, #3375EA);
+    background: var(--hr-surface-alt, #F8FAFC);
+}
+
+.hr-order-row.dragging {
+    cursor: grabbing;
+    opacity: .88;
+    border-color: var(--hr-primary, #3375EA);
+    box-shadow: 0 8px 20px rgba(51, 117, 234, .22);
+    background: color-mix(in srgb, var(--hr-primary, #3375EA) 8%, var(--hr-surface, #FFFFFF));
+}
+
+.hr-order-row.drag-over {
+    border: 2px dashed var(--hr-primary, #3375EA);
+}
+
+.hr-order-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.hr-order-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    padding: 2px;
+}
+
+.hr-order-modal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 10px 16px 14px;
+}
+
+.hr-order-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 96px;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 6px;
+    border: 0;
+    font-size: .84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .14s ease, transform .1s ease;
+}
+
+.hr-order-btn.cancel {
+    background: #E2E6EC;
+    color: #1F2937;
+}
+
+.hr-order-btn.cancel:hover:not(:disabled) {
+    background: #D1D7E0;
+}
+
+.hr-order-btn.save {
+    background: var(--hr-primary, #3375EA);
+    color: #FFFFFF;
+}
+
+.hr-order-btn.save:hover:not(:disabled) {
+    background: var(--hr-primary-dark, #245BC2);
+}
+
+.hr-order-btn:disabled {
+    opacity: .55;
+    cursor: default;
+}
