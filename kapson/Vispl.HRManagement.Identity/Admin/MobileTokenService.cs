@@ -280,11 +280,23 @@ public sealed class MobileTokenService(
     {
         if (!login.IsCandidateLogin)
         {
-            var byUserName = await userManager.FindByNameAsync(login.UserName!);
+            var raw = login.UserName!.Trim();
+            var byUserName = await userManager.FindByNameAsync(raw);
+            if (byUserName is not null)
+            {
+                return byUserName;
+            }
 
-            // A candidate's stored username is a uniqueness device, not a credential. Refusing
-            // it here keeps that format an internal detail no client can come to depend on.
-            return byUserName?.Portal == AccountPortal.Candidate ? null : byUserName;
+            // Allow a candidate or staff member to type their email into the single Username box.
+            if (raw.Contains('@'))
+            {
+                var normEmail = userManager.NormalizeEmail(raw);
+                return await userManager.Users
+                    .OrderByDescending(u => u.Portal == AccountPortal.Candidate)
+                    .FirstOrDefaultAsync(u => u.NormalizedEmail == normEmail, cancellationToken);
+            }
+
+            return null;
         }
 
         if (string.IsNullOrWhiteSpace(login.TenantKey) || string.IsNullOrWhiteSpace(login.Email))

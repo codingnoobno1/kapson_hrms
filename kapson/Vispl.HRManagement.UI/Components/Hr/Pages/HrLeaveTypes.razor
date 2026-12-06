@@ -4,6 +4,7 @@
 @inject ILeaveConfigurationService LeaveConfig
 @inject HrPortalCaller PortalCaller
 @inject HrToastService Toast
+@inject IJSRuntime JS
 
 <PageTitle>Leave Type | HR Portal</PageTitle>
 
@@ -12,11 +13,12 @@
         <div class="hr-crud-head">
             <h2>Leave Type</h2>
             <div class="hr-crud-tools">
-                <button class="hr-icon-button" type="button" title="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
-                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search" @onclick="() => ShowSearch = !ShowSearch"><HrIcon Name="search" /></button>
+                <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
+                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search" aria-label="Search" @onclick="ToggleSearch"><HrIcon Name="search" /></button>
                 @if (CanManage)
                 {
-                    <button class="hr-button small" type="button" @onclick="OpenNew">
+                    <button class="hr-button small" type="button" data-master-add="true"
+                            title="Add Leave Type (Alt+N)" @onclick="OpenNew">
                         <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Leave Type
                     </button>
                 }
@@ -65,7 +67,7 @@
                             @if (CanManage)
                             {
                                 <td class="hr-col-actions">
-                                    <button class="hr-action-icon" type="button" title="Edit" @onclick="() => OpenEdit(p)"><HrIcon Name="edit" Size="17" /></button>
+                                    <button class="hr-action-icon" type="button" title="Edit" aria-label="Edit @p.Name" @onclick="() => OpenEdit(p)"><HrIcon Name="edit" Size="17" /></button>
                                 </td>
                             }
                         </tr>
@@ -78,67 +80,122 @@
 
 @if (Editor is not null)
 {
-    <div class="hr-modal-backdrop" @onclick="() => Editor = null"></div>
-    <div class="hr-modal" role="dialog" aria-modal="true" aria-label="Add New Leave Type">
+    var isNew = Editor.Id == 0;
+
+    <div class="hr-modal-backdrop" @onclick="CloseEditor"></div>
+    <div class="hr-modal" role="dialog" aria-modal="true" data-master-form="true"
+         aria-label="@(isNew ? "Add New Leave Type" : "Edit Leave Type")">
         <div class="hr-modal-head">
-            <h2>@(Editor.Id == 0 ? "Add New Leave Type" : "Edit Leave Type")</h2>
-            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="() => Editor = null">✕</button>
+            <h2>@(isNew ? "Add New Leave Type" : "Edit Leave Type")</h2>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseEditor">✕</button>
         </div>
-        <div class="hr-modal-body">
-            @if (SaveError is not null) { <div class="hr-alert error compact">@SaveError</div> }
+        <form @onsubmit="() => SaveAsync(addAnother: false)" @onsubmit:preventDefault novalidate class="hr-modal-form">
+            <div class="hr-modal-body">
+                @if (SaveError is not null) { <div class="hr-alert error compact" role="alert">@SaveError</div> }
 
-            <h3 class="hr-modal-section-title">Leave Information</h3>
-            <div class="hr-form-grid">
-                <label>Leave Name<span class="hr-req">*</span><input @bind="Editor.Name" placeholder="e.g., Casual Leave" /></label>
-                <label>Leave Code<span class="hr-req">*</span><input @bind="Editor.Code" placeholder="e.g., CL" disabled="@(Editor.Id != 0)" /></label>
-                <label class="hr-form-wide">Description<input @bind="Editor.AccrualRuleText" placeholder="e.g., Brief Description of Leave" /></label>
-            </div>
+                <h3 class="hr-modal-section-title">Leave Information</h3>
+                <div class="hr-form-grid">
+                    <label>Leave Name<span class="hr-req">*</span>
+                        <input type="text"
+                               data-autofocus="true"
+                               value="@Editor.Name"
+                               @oninput="OnNameInput"
+                               maxlength="120"
+                               autocomplete="off"
+                               class="@InvalidClass("name")"
+                               aria-invalid="@HasErrorAttr("name")"
+                               placeholder="e.g., Casual Leave" />
+                        @if (FieldError("name") is { } nameErr) { <small class="hr-field-err">@nameErr</small> }
+                    </label>
+                    <label>Leave Code<span class="hr-req">*</span>
+                        <input type="text"
+                               value="@Editor.Code"
+                               @oninput="OnCodeInput"
+                               maxlength="32"
+                               autocomplete="off"
+                               disabled="@(!isNew)"
+                               class="@InvalidClass("code")"
+                               aria-invalid="@HasErrorAttr("code")"
+                               placeholder="e.g., CL" />
+                        @if (FieldError("code") is { } codeErr)
+                        {
+                            <small class="hr-field-err">@codeErr</small>
+                        }
+                        else if (isNew)
+                        {
+                            <small class="hr-hint">Auto-filled from name; edit to customize.</small>
+                        }
+                    </label>
+                    <label class="hr-form-wide">Description
+                        <input type="text" @bind="Editor.AccrualRuleText" @bind:event="oninput" maxlength="250"
+                               placeholder="e.g., Brief Description of Leave" />
+                    </label>
+                </div>
 
-            <h3 class="hr-modal-section-title">Leave Entitlement</h3>
-            <div class="hr-form-grid">
-                <label>Days Allowed Per Year<span class="hr-req">*</span><input type="number" step="0.5" @bind="Editor.AnnualEntitlement" placeholder="e.g., 12" /></label>
-                <label>Carry Forward Days<input type="number" step="0.5" @bind="Editor.CarryForwardCap" placeholder="e.g., 12" /></label>
-            </div>
+                <h3 class="hr-modal-section-title">Leave Entitlement</h3>
+                <div class="hr-form-grid">
+                    <label>Days Allowed Per Year<span class="hr-req">*</span>
+                        <input type="number" min="0" step="0.5" @bind="Editor.AnnualEntitlement" @bind:event="oninput"
+                               class="@InvalidClass("entitlement")" aria-invalid="@HasErrorAttr("entitlement")" placeholder="e.g., 12" />
+                        @if (FieldError("entitlement") is { } entErr) { <small class="hr-field-err">@entErr</small> }
+                    </label>
+                    <label>Carry Forward Days
+                        <input type="number" min="0" step="0.5" @bind="Editor.CarryForwardCap" @bind:event="oninput"
+                               class="@InvalidClass("carryForward")" aria-invalid="@HasErrorAttr("carryForward")" placeholder="e.g., 12" />
+                        @if (FieldError("carryForward") is { } cfErr) { <small class="hr-field-err">@cfErr</small> }
+                    </label>
+                </div>
 
-            <h3 class="hr-modal-section-title">Eligibility</h3>
-            <div class="hr-form-grid">
-                <label>Applicable Gender<span class="hr-req">*</span>
-                    <select @bind="ApplicableGender">
-                        <option value="Both">Both</option>
-                        <option value="Male">Male</option>
-                        <option value="Female">Female</option>
-                    </select>
-                </label>
-                <label>Requires Approval<span class="hr-req">*</span>
-                    <select @bind="RequiresApproval">
-                        <option value="Yes">Yes</option>
-                        <option value="No">No</option>
-                    </select>
-                </label>
-            </div>
+                <h3 class="hr-modal-section-title">Eligibility</h3>
+                <div class="hr-form-grid">
+                    <label>Applicable Gender<span class="hr-req">*</span>
+                        <select @bind="ApplicableGender">
+                            <option value="Both">Both</option>
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                        </select>
+                    </label>
+                    <label>Requires Approval<span class="hr-req">*</span>
+                        <select @bind="RequiresApproval">
+                            <option value="Yes">Yes</option>
+                            <option value="No">No</option>
+                        </select>
+                    </label>
+                </div>
 
-            <h3 class="hr-modal-section-title">Status</h3>
-            <div class="hr-form-grid">
-                <label>Status<span class="hr-req">*</span>
-                    <select @bind="StatusValue">
-                        <option value="Active">Active</option>
-                        <option value="Inactive">Inactive</option>
-                    </select>
-                </label>
-            </div>
+                <h3 class="hr-modal-section-title">Status</h3>
+                <div class="hr-form-grid">
+                    <label>Status<span class="hr-req">*</span>
+                        <select @bind="StatusValue">
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
+                    </label>
+                </div>
 
-            <div class="hr-tip-box">
-                <strong>Tip:</strong>
-                <p>Configure all leave types before starting employee leave management. Carry Forward days allow unused leaves to be carried to the next year.</p>
+                <div class="hr-tip-box">
+                    <strong>Tip:</strong>
+                    <p>Configure all leave types before starting employee leave management. Carry Forward days allow unused leaves to be carried to the next year.</p>
+                </div>
             </div>
-        </div>
-        <div class="hr-modal-foot">
-            <span></span>
-            <div class="hr-modal-actions">
-                <button type="button" class="hr-button small ghost" @onclick="() => Editor = null">✕ Cancel</button>
-                <button type="button" class="hr-button small" disabled="@IsSaving" @onclick="SaveAsync">@(IsSaving ? "Saving…" : "💾 Save")</button>
+            <div class="hr-modal-foot">
+                <span class="hr-kbd-hints">@MasterFormHelper.KeyboardHintText</span>
+                <div class="hr-modal-actions">
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">Cancel</button>
+                    @if (isNew)
+                    {
+                        <button type="button" class="hr-button small ghost" data-master-save-new="true" disabled="@IsSaving"
+                                title="Save and add another (Ctrl+Shift+Enter)"
+                                @onclick="() => SaveAsync(addAnother: true)">
+                            @(IsSaving ? "Saving…" : "Save & New")
+                        </button>
+                    }
+                    <button type="submit" class="hr-button small" data-master-save="true" disabled="@IsSaving">
+                        @(IsSaving ? "Saving…" : "Save")
+                    </button>
+                </div>
             </div>
-        </div>
+        </form>
     </div>
 }
 
@@ -157,6 +214,11 @@
 
     private List<LeavePolicyAdminDto> Items = [];
     private LeavePolicyAdminDto? Editor;
+    private readonly Dictionary<string, string> FieldErrors = new(StringComparer.OrdinalIgnoreCase);
+    private bool _codeManuallyEdited;
+    private bool _focusEditorPending;
+    private bool _focusInvalidPending;
+
     private string ApplicableGender = "Both";
     private string RequiresApproval = "Yes";
     private string StatusValue = "Active";
@@ -179,6 +241,37 @@
         catch (Exception ex) { PageError = ex.Message; }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInvalidPending)
+        {
+            _focusInvalidPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirstInvalid", ".hr-modal[role='dialog']");
+        }
+        else if (_focusEditorPending)
+        {
+            _focusEditorPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirst", ".hr-modal[role='dialog']", false);
+        }
+    }
+
+    private async Task SafeInvokeFocusAsync(string fn, params object?[] args)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(fn, args);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    private void ToggleSearch()
+    {
+        ShowSearch = !ShowSearch;
+        if (!ShowSearch) Search = string.Empty;
+    }
+
     private async Task LoadAsync()
     {
         try
@@ -194,15 +287,20 @@
     private void OpenNew()
     {
         SaveError = null;
+        FieldErrors.Clear();
+        _codeManuallyEdited = false;
         ApplicableGender = "Both";
         RequiresApproval = "Yes";
         StatusValue = "Active";
         Editor = new LeavePolicyAdminDto { TenantKey = EffectiveTenant, AnnualEntitlement = 12, Unit = "Days", AccrualMode = "Annual", IsActive = true };
+        _focusEditorPending = true;
     }
 
     private void OpenEdit(LeavePolicyAdminDto p)
     {
         SaveError = null;
+        FieldErrors.Clear();
+        _codeManuallyEdited = true;
         ApplicableGender = string.IsNullOrWhiteSpace(p.EligibilityText) ? "Both" : p.EligibilityText;
         RequiresApproval = "Yes";
         StatusValue = p.IsActive ? "Active" : "Inactive";
@@ -215,27 +313,117 @@
             EligibilityText = p.EligibilityText, AccrualRuleText = p.AccrualRuleText, CarryForwardRuleText = p.CarryForwardRuleText,
             NoticeRuleText = p.NoticeRuleText, IsActive = p.IsActive
         };
+        _focusEditorPending = true;
     }
 
-    private async Task SaveAsync()
+    private void CloseEditor()
+    {
+        if (IsSaving) return;
+        Editor = null;
+        SaveError = null;
+        FieldErrors.Clear();
+    }
+
+    private void OnNameInput(ChangeEventArgs e)
     {
         if (Editor is null) return;
+        var text = e.Value?.ToString() ?? string.Empty;
+        Editor.Name = text;
+        FieldErrors.Remove("name");
+
+        if (Editor.Id == 0 && !_codeManuallyEdited)
+        {
+            Editor.Code = MasterFormHelper.GenerateCode(text, 16);
+            FieldErrors.Remove("code");
+        }
+    }
+
+    private void OnCodeInput(ChangeEventArgs e)
+    {
+        if (Editor is null) return;
+        var text = e.Value?.ToString() ?? string.Empty;
+        Editor.Code = text.ToUpperInvariant();
+        _codeManuallyEdited = !string.IsNullOrWhiteSpace(text);
+        FieldErrors.Remove("code");
+    }
+
+    private string? FieldError(string key) => FieldErrors.TryGetValue(key, out var msg) ? msg : null;
+    private string InvalidClass(string key) => FieldErrors.ContainsKey(key) ? "hr-field-invalid" : string.Empty;
+    private string? HasErrorAttr(string key) => FieldErrors.ContainsKey(key) ? "true" : null;
+
+    private bool ValidateEditor()
+    {
+        FieldErrors.Clear();
+        SaveError = null;
+        if (Editor is null) return false;
+
+        Editor.Name = (Editor.Name ?? string.Empty).Trim();
+        Editor.Code = MasterFormHelper.NormalizeCode(Editor.Code);
+
+        if (string.IsNullOrWhiteSpace(Editor.Name))
+        {
+            FieldErrors["name"] = "Leave Name is required.";
+        }
+
+        if (string.IsNullOrWhiteSpace(Editor.Code))
+        {
+            FieldErrors["code"] = "Leave Code is required.";
+        }
+        else if (!MasterFormHelper.IsValidCode(Editor.Code))
+        {
+            FieldErrors["code"] = "Use letters, numbers, underscores (_) or hyphens (-) only.";
+        }
+        else if (Editor.Id == 0 && Items.Any(p => string.Equals(p.Code, Editor.Code, StringComparison.OrdinalIgnoreCase)))
+        {
+            FieldErrors["code"] = $"Leave code \"{Editor.Code}\" already exists.";
+        }
+
+        if (Editor.AnnualEntitlement < 0)
+        {
+            FieldErrors["entitlement"] = "Days allowed per year must be 0 or greater.";
+        }
+
+        if (Editor.CarryForwardCap < 0)
+        {
+            FieldErrors["carryForward"] = "Carry forward days must be 0 or greater.";
+        }
+
+        if (FieldErrors.Count > 0)
+        {
+            SaveError = "Please fix the highlighted fields before saving.";
+            _focusInvalidPending = true;
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task SaveAsync(bool addAnother)
+    {
+        if (Editor is null || IsSaving) return;
+        if (!ValidateEditor()) return;
+
         try
         {
             IsSaving = true;
             SaveError = null;
-            if (string.IsNullOrWhiteSpace(Editor.Name) || string.IsNullOrWhiteSpace(Editor.Code))
-            {
-                SaveError = "Leave Name and Leave Code are required.";
-                return;
-            }
-            Editor.Code = Editor.Code.Trim().ToUpperInvariant();
+            var isNew = Editor.Id == 0;
+            var savedName = Editor.Name;
+
             Editor.EligibilityText = ApplicableGender;
             Editor.IsActive = StatusValue == "Active";
             await LeaveConfig.SavePolicyAsync(Editor);
-            Toast.Success($"Leave type '{Editor.Name}' saved.");
-            Editor = null;
+            Toast.Success($"Leave type \"{savedName}\" saved.");
             await LoadAsync();
+
+            if (addAnother && isNew)
+            {
+                OpenNew();
+            }
+            else
+            {
+                Editor = null;
+            }
         }
         catch (Exception ex) { SaveError = ex.Message; }
         finally { IsSaving = false; }

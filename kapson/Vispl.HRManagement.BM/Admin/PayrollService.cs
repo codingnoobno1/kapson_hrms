@@ -148,12 +148,11 @@ public sealed class PayrollService(
 
         var requested = request.EmployeeIds.Select(ParseId).ToHashSet();
 
-        // No selection generates everyone still pending; a selection may also regenerate a line that
-        // is only Generated. A paid or transferred salary is never recalculated.
+        // No selection generates/regenerates everyone who is Pending or Generated (unpaid);
+        // a paid or transferred salary is never recalculated.
         var targets = context.Calculations
-            .Where(item => requested.Count == 0
-                ? item.Line is null
-                : requested.Contains(item.Employee.Id) && item.Line?.Status is null or PayrollLineStatuses.Generated)
+            .Where(item => (requested.Count == 0 || requested.Contains(item.Employee.Id))
+                && item.Line?.Status is null or PayrollLineStatuses.Generated)
             .ToList();
 
         var skipped = targets
@@ -716,7 +715,7 @@ public sealed class PayrollService(
         // 1. Prefer individual salary configured in Employee Master ([employee].[EmployeeSalaryConfigs])
         if (employeeSalary is not null)
         {
-            var customComponents = ParseEmployeeComponents(employeeSalary.ComponentsJson);
+            var customComponents = ParseEmployeeComponents(employeeSalary.ComponentsJson, employeeSalary.ApplyMaxLimit);
             if (employeeSalary.BasicSalary > 0 || customComponents.Count > 0)
             {
                 GradeSalaryStructureDto? gradeFallback = null;
@@ -755,7 +754,8 @@ public sealed class PayrollService(
             }
         }
 
-        if (structure is null || reason is not null || line is not null)
+        var isLocked = line?.Status is PayrollLineStatuses.Paid or PayrollLineStatuses.Transferred;
+        if (structure is null || reason is not null || isLocked)
         {
             return new Figures(PayrollAmountsDto.Zero, null, reason, shift, worked, expected, payableDays, daysInMonth);
         }
@@ -860,7 +860,7 @@ public sealed class PayrollService(
     /// Adds each due instalment as a deduction, never taking net pay below zero. What cannot be
     /// deducted this month stays outstanding on the loan and is due again next month.
     /// </summary>
-    private static List<GradeSalaryComponentDto> ParseEmployeeComponents(string? componentsJson)
+    private static List<GradeSalaryComponentDto> ParseEmployeeComponents(string? componentsJson, bool applyMaxLimit)
     {
         if (string.IsNullOrWhiteSpace(componentsJson))
         {
@@ -874,6 +874,7 @@ public sealed class PayrollService(
                 .Where(row => !string.IsNullOrWhiteSpace(row.Code))
                 .Select(row =>
                 {
+                    var code = row.Code.Trim();
                     var kind = string.Equals(row.Kind, SalaryComponentKinds.Deduction, StringComparison.OrdinalIgnoreCase)
                         ? SalaryComponentKinds.Deduction
                         : SalaryComponentKinds.Allowance;
@@ -885,13 +886,22 @@ public sealed class PayrollService(
                             ? SalaryCalculationTypes.PercentOfGross
                             : SalaryCalculationTypes.PercentOfBasic);
 
+                    decimal? capAmount = applyMaxLimit && string.Equals(code, PfCode, StringComparison.OrdinalIgnoreCase)
+                        ? 1800m
+                        : null;
+                    decimal? grossCeiling = applyMaxLimit && string.Equals(code, EsiCode, StringComparison.OrdinalIgnoreCase)
+                        ? 21000m
+                        : null;
+
                     return new GradeSalaryComponentDto
                     {
                         Kind = kind,
-                        ComponentCode = row.Code.Trim(),
-                        ComponentName = string.IsNullOrWhiteSpace(row.Name) ? row.Code.Trim() : row.Name.Trim(),
+                        ComponentCode = code,
+                        ComponentName = string.IsNullOrWhiteSpace(row.Name) ? code : row.Name.Trim(),
                         CalculationType = calcType,
-                        Value = row.Amount
+                        Value = row.Amount,
+                        CapAmount = capAmount,
+                        GrossCeiling = grossCeiling
                     };
                 })
                 .ToList();

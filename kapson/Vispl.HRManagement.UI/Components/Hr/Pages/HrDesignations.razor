@@ -5,6 +5,7 @@
 @inject IMasterDataService Masters
 @inject HrPortalCaller PortalCaller
 @inject HrToastService Toast
+@inject IJSRuntime JS
 
 <PageTitle>Designation | HR Portal</PageTitle>
 
@@ -51,7 +52,10 @@
                         </div>
                         @if (CanManage)
                         {
-                            <button class="hr-button small" type="button" @onclick="OpenNew"><HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Designation</button>
+                            <button class="hr-button small" type="button" data-master-add="true"
+                                    title="Add Designation (Alt+N)" @onclick="OpenNew">
+                                <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Designation
+                            </button>
                             <button class="hr-button small ghost" type="button" @onclick="StartOrdering"
                                     disabled="@(Items.Count < 2)"><HrIcon Name="move" Size="14" /> Set Order</button>
                         }
@@ -154,95 +158,129 @@
 
 @if (Editor is { } editor)
 {
+    var isNew = string.IsNullOrEmpty(editor.Id);
+
     <div class="hr-modal-backdrop" @onclick="CloseEditor"></div>
 
-    <div class="hr-modal" role="dialog" aria-modal="true"
-         aria-label="@(string.IsNullOrEmpty(editor.Id) ? "Add Designation" : "Edit Designation")">
+    <div class="hr-modal" role="dialog" aria-modal="true" data-master-form="true"
+         aria-label="@(isNew ? "Add Designation" : "Edit Designation")">
         <div class="hr-modal-head">
-            <h2>@(string.IsNullOrEmpty(editor.Id) ? "Add Designation" : "Edit Designation")</h2>
-            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="CloseEditor">✕</button>
+            <h2>@(isNew ? "Add Designation" : "Edit Designation")</h2>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseEditor">✕</button>
         </div>
 
-        <EditForm Model="editor" OnValidSubmit="SaveAsync" FormName="designation-editor" class="hr-modal-form">
-            <DataAnnotationsValidator />
-
+        <form @onsubmit="() => SaveAsync(addAnother: false)" @onsubmit:preventDefault novalidate class="hr-modal-form">
             <div class="hr-modal-body">
                 @if (SaveError is not null)
                 {
-                    <div class="hr-alert error compact">@SaveError</div>
+                    <div class="hr-alert error compact" role="alert">@SaveError</div>
                 }
-                <ValidationSummary class="hr-validation" />
 
                 <div class="hr-form-grid">
                     <label>
-                        Designation Name
-                        <InputText @bind-Value="editor.Name" placeholder="Store Manager" />
+                        Designation Name<span class="hr-req">*</span>
+                        <input type="text"
+                               data-autofocus="true"
+                               value="@editor.Name"
+                               @oninput="OnNameInput"
+                               maxlength="120"
+                               autocomplete="off"
+                               class="@InvalidClass("name")"
+                               aria-invalid="@HasErrorAttr("name")"
+                               placeholder="Store Manager" />
+                        @if (FieldError("name") is { } nameErr) { <small class="hr-field-err">@nameErr</small> }
                     </label>
                     <label>
-                        Code
-                        <InputText @bind-Value="editor.Code" placeholder="SM" />
+                        Code<span class="hr-req">*</span>
+                        <input type="text"
+                               value="@editor.Code"
+                               @oninput="OnCodeInput"
+                               maxlength="50"
+                               autocomplete="off"
+                               class="@InvalidClass("code")"
+                               aria-invalid="@HasErrorAttr("code")"
+                               placeholder="SM" />
+                        @if (FieldError("code") is { } codeErr)
+                        {
+                            <small class="hr-field-err">@codeErr</small>
+                        }
+                        else if (isNew)
+                        {
+                            <small class="hr-hint">Auto-filled from name; edit to customize.</small>
+                        }
                     </label>
                     <label>
                         Grade
-                        <InputSelect @bind-Value="editor.GradeCode">
+                        <select value="@(editor.GradeCode ?? string.Empty)" @onchange="e => editor.GradeCode = e.Value?.ToString() ?? string.Empty">
                             <option value="">Select grade</option>
                             @foreach (var grade in Grades)
                             {
                                 <option value="@grade.Code">@grade.Name@(grade.IsActive ? "" : " (inactive)")</option>
                             }
-                        </InputSelect>
+                        </select>
                     </label>
                     <label>
                         Department
-                        <InputSelect @bind-Value="editor.DepartmentCode">
+                        <select value="@(editor.DepartmentCode ?? string.Empty)" @onchange="e => editor.DepartmentCode = e.Value?.ToString() ?? string.Empty">
                             <option value="">Select department</option>
                             @foreach (var department in Departments)
                             {
                                 <option value="@department.Code">@department.Name@(department.IsActive ? "" : " (inactive)")</option>
                             }
-                        </InputSelect>
+                        </select>
                     </label>
                     <label class="hr-form-wide">
                         Description
-                        <InputTextArea @bind-Value="editor.Description" rows="3"
-                                       placeholder="What this role is responsible for" />
+                        <textarea value="@(editor.Description ?? string.Empty)"
+                                  @oninput="e => editor.Description = NormalizeOptional(e.Value)"
+                                  rows="3"
+                                  maxlength="500"
+                                  placeholder="What this role is responsible for"></textarea>
                     </label>
                     <label class="hr-check">
-                        <InputCheckbox @bind-Value="editor.IsActive" />
+                        <input type="checkbox" checked="@editor.IsActive" @onchange="e => editor.IsActive = e.Value is true" />
                         <span>Active</span>
                     </label>
                 </div>
             </div>
 
             <div class="hr-modal-foot">
-                <span></span>
+                <span class="hr-kbd-hints">@MasterFormHelper.KeyboardHintText</span>
                 <div class="hr-modal-actions">
-                    <button type="button" class="hr-button small ghost" @onclick="CloseEditor">Cancel</button>
-                    <button type="submit" class="hr-button small" disabled="@IsSaving">
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">Cancel</button>
+                    @if (isNew)
+                    {
+                        <button type="button" class="hr-button small ghost" data-master-save-new="true" disabled="@IsSaving"
+                                title="Save and add another (Ctrl+Shift+Enter)"
+                                @onclick="() => SaveAsync(addAnother: true)">
+                            @(IsSaving ? "Saving…" : "Save & New")
+                        </button>
+                    }
+                    <button type="submit" class="hr-button small" data-master-save="true" disabled="@IsSaving">
                         @(IsSaving ? "Saving…" : "Save")
                     </button>
                 </div>
             </div>
-        </EditForm>
+        </form>
     </div>
 }
 
 @if (PendingDelete is { } doomed)
 {
-    <div class="hr-modal-backdrop" @onclick="() => PendingDelete = null"></div>
+    <div class="hr-modal-backdrop" @onclick="CloseDelete"></div>
 
     <div class="hr-modal hr-modal-small" role="dialog" aria-modal="true" aria-label="Delete Designation">
         <div class="hr-modal-head">
             <h2>Delete Designation</h2>
-            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="() => PendingDelete = null">✕</button>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseDelete">✕</button>
         </div>
         <div class="hr-modal-body">
             <p>Delete <strong>@doomed.Name</strong> (@doomed.Code)? This cannot be undone.</p>
         </div>
         <div class="hr-modal-foot">
-            <span></span>
+            <span class="hr-kbd-hints">Esc Cancel</span>
             <div class="hr-modal-actions">
-                <button type="button" class="hr-button small ghost" @onclick="() => PendingDelete = null">Cancel</button>
+                <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseDelete">Cancel</button>
                 <button type="button" class="hr-button small danger" disabled="@IsSaving" @onclick="ConfirmDeleteAsync">
                     @(IsSaving ? "Deleting…" : "Delete")
                 </button>
@@ -270,6 +308,10 @@
 
     private SaveDesignationRequest? Editor;
     private DesignationDto? PendingDelete;
+    private readonly Dictionary<string, string> FieldErrors = new(StringComparer.OrdinalIgnoreCase);
+    private bool _codeManuallyEdited;
+    private bool _focusEditorPending;
+    private bool _focusInvalidPending;
 
     private string _tenantKey = string.Empty;
     private bool CanManage;
@@ -288,6 +330,31 @@
         Items.Where(item => ShowInactive || item.IsActive).Where(Matches).ToList();
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInvalidPending)
+        {
+            _focusInvalidPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirstInvalid", ".hr-modal[role='dialog']");
+        }
+        else if (_focusEditorPending)
+        {
+            _focusEditorPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirst", ".hr-modal[role='dialog']", false);
+        }
+    }
+
+    private async Task SafeInvokeFocusAsync(string fn, params object?[] args)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(fn, args);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+    }
 
     private async Task LoadAsync()
     {
@@ -354,12 +421,17 @@
     private void OpenNew()
     {
         SaveError = null;
+        FieldErrors.Clear();
+        _codeManuallyEdited = false;
         Editor = new SaveDesignationRequest { IsActive = true };
+        _focusEditorPending = true;
     }
 
     private void OpenEdit(DesignationDto item)
     {
         SaveError = null;
+        FieldErrors.Clear();
+        _codeManuallyEdited = true;
         Editor = new SaveDesignationRequest
         {
             Id = item.Id,
@@ -370,17 +442,102 @@
             Description = item.Description,
             IsActive = item.IsActive
         };
+        _focusEditorPending = true;
     }
 
     private void CloseEditor()
     {
+        if (IsSaving) return;
         Editor = null;
         SaveError = null;
+        FieldErrors.Clear();
     }
 
-    private async Task SaveAsync()
+    private void CloseDelete()
     {
-        if (Editor is null)
+        if (IsSaving) return;
+        PendingDelete = null;
+    }
+
+    private void OnNameInput(ChangeEventArgs e)
+    {
+        if (Editor is null) return;
+        var text = e.Value?.ToString() ?? string.Empty;
+        Editor.Name = text;
+        FieldErrors.Remove("name");
+
+        if (string.IsNullOrEmpty(Editor.Id) && !_codeManuallyEdited)
+        {
+            Editor.Code = MasterFormHelper.GenerateCode(text);
+            FieldErrors.Remove("code");
+        }
+    }
+
+    private void OnCodeInput(ChangeEventArgs e)
+    {
+        if (Editor is null) return;
+        var text = e.Value?.ToString() ?? string.Empty;
+        Editor.Code = text.ToUpperInvariant();
+        _codeManuallyEdited = !string.IsNullOrWhiteSpace(text);
+        FieldErrors.Remove("code");
+    }
+
+    private static string? NormalizeOptional(object? value)
+    {
+        var text = value?.ToString()?.Trim();
+        return string.IsNullOrWhiteSpace(text) ? null : text;
+    }
+
+    private string? FieldError(string key) => FieldErrors.TryGetValue(key, out var msg) ? msg : null;
+    private string InvalidClass(string key) => FieldErrors.ContainsKey(key) ? "hr-field-invalid" : string.Empty;
+    private string? HasErrorAttr(string key) => FieldErrors.ContainsKey(key) ? "true" : null;
+
+    private bool ValidateEditor()
+    {
+        FieldErrors.Clear();
+        SaveError = null;
+        if (Editor is null) return false;
+
+        Editor.Name = (Editor.Name ?? string.Empty).Trim();
+        Editor.Code = MasterFormHelper.NormalizeCode(Editor.Code);
+
+        if (string.IsNullOrWhiteSpace(Editor.Name))
+        {
+            FieldErrors["name"] = "Designation Name is required.";
+        }
+
+        if (string.IsNullOrWhiteSpace(Editor.Code))
+        {
+            FieldErrors["code"] = "Code is required.";
+        }
+        else if (!MasterFormHelper.IsValidCode(Editor.Code))
+        {
+            FieldErrors["code"] = "Use letters, numbers, underscores (_) or hyphens (-) only.";
+        }
+        else if (Items.Any(i => !string.Equals(i.Id, Editor.Id, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(i.Code, Editor.Code, StringComparison.OrdinalIgnoreCase)))
+        {
+            FieldErrors["code"] = $"Code \"{Editor.Code}\" already exists.";
+        }
+
+        if (FieldErrors.Count > 0)
+        {
+            SaveError = "Please fix the highlighted fields before saving.";
+            _focusInvalidPending = true;
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task SaveAsync(bool addAnother)
+    {
+        if (Editor is null || IsSaving)
+        {
+            return;
+        }
+
+        if (!ValidateEditor())
         {
             return;
         }
@@ -393,9 +550,17 @@
             var isNew = string.IsNullOrEmpty(Editor.Id);
             var savedName = Editor.Name;
             await Designations.SaveAsync(_tenantKey, Editor);
-            Editor = null;
             await LoadAsync();
             Toast.Success($"Designation \"{savedName}\" {(isNew ? "added" : "updated")} successfully.");
+
+            if (addAnother && isNew)
+            {
+                OpenNew();
+            }
+            else
+            {
+                Editor = null;
+            }
         }
         catch (Exception ex)
         {
@@ -411,7 +576,7 @@
 
     private async Task ConfirmDeleteAsync()
     {
-        if (PendingDelete is not { } doomed)
+        if (PendingDelete is not { } doomed || IsSaving)
         {
             return;
         }
@@ -443,7 +608,11 @@
         IsOrdering = true;
     }
 
-    private void CancelOrdering() => IsOrdering = false;
+    private void CancelOrdering()
+    {
+        if (IsSaving) return;
+        IsOrdering = false;
+    }
 
     private void Move(int index, int delta)
     {
@@ -458,6 +627,7 @@
 
     private async Task SaveOrderAsync()
     {
+        if (IsSaving) return;
         IsSaving = true;
 
         try

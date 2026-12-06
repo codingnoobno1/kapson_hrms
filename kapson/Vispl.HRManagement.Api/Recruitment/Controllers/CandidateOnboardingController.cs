@@ -191,4 +191,54 @@ public sealed class CandidateOnboardingController(IOnboardingService onboarding)
         return OkEnvelope(new MutationResultDto(
             taskId.ToString(), OnboardingTaskStatuses.Submitted, null, DateTimeOffset.UtcNow));
     }
+
+    [HttpPost("onboarding/{id:long}/documents/{categoryCode}")]
+    [RequestSizeLimit(ApplicationDocumentRules.MaximumFileBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = ApplicationDocumentRules.MaximumFileBytes)]
+    public async Task<ActionResult<ApiEnvelope<MutationResultDto>>> SubmitDocumentByCategoryAsync(
+        long id,
+        string categoryCode,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(TenantKey))
+        {
+            return TenantClaimRequired<MutationResultDto>();
+        }
+
+        if (CandidateId is not { } candidateId)
+        {
+            return Forbid();
+        }
+
+        if (!Request.HasFormContentType || Request.Form.Files.Count == 0)
+        {
+            return BadRequest(RecruitmentProblems.From(
+                HttpContext, new ApplicationRejectedException("FILE_REQUIRED", "Attach a file.")));
+        }
+
+        var posted = Request.Form.Files[0];
+        await using var content = posted.OpenReadStream();
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, cancellationToken);
+        buffer.Position = 0;
+
+        try
+        {
+            await onboarding.SubmitDocumentByCategoryAsync(
+                TenantKey, id, categoryCode, candidateId,
+                new UploadedFile(categoryCode, posted.FileName, posted.ContentType ?? "application/octet-stream", buffer.Length, buffer),
+                cancellationToken);
+        }
+        catch (ApplicationRejectedException rejected)
+        {
+            return BadRequest(RecruitmentProblems.From(HttpContext, rejected));
+        }
+
+        return OkEnvelope(new MutationResultDto(
+            categoryCode.Trim().ToUpperInvariant(),
+            OnboardingTaskStatuses.Submitted,
+            null,
+            DateTimeOffset.UtcNow,
+            $"Uploaded {posted.FileName}."));
+    }
 }

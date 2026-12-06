@@ -11,6 +11,14 @@ namespace Vispl.HRManagement.BM.ITF.Candidate;
 /// It stays out of <c>IApplicationService</c> deliberately. Recruitment does not know about
 /// identity or mail and should not learn; this is the seam where those three meet.
 /// </summary>
+public sealed record CandidateOnboardingCredentials(
+    string LoginId,
+    string Email,
+    string TemporaryPassword,
+    string DownloadUrl,
+    bool EmailSent,
+    string? EmailFailure = null);
+
 public interface ICandidateInvitation
 {
     /// <summary>
@@ -22,5 +30,17 @@ public interface ICandidateInvitation
         string tenantKey,
         string email,
         string candidateName,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Provisions or refreshes temporary mobile login credentials for a shortlisted candidate
+    /// and emails them the app download link along with their temporary ID and password.
+    /// </summary>
+    Task<CandidateOnboardingCredentials> IssueTemporaryOnboardingAccessAsync(
+        string tenantKey,
+        long candidateId,
+        string email,
+        string candidateName,
+        string jobTitle,
         CancellationToken cancellationToken = default);
 }

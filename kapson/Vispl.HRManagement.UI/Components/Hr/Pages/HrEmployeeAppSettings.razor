@@ -38,6 +38,7 @@
 
         @if (Settings is { } settings)
         {
+            <div data-master-form="true">
             @foreach (var group in Groups)
             {
                 <section class="hr-panel hr-master-section">
@@ -72,6 +73,7 @@
                     <strong>Attendance target %</strong>
                     <input type="number" min="50" max="100" step="any" value="@settings.AttendanceTargetPercent"
                            disabled="@(!CanManage || IsSaving)"
+                           @oninput="args => SetTarget(settings, args.Value?.ToString())"
                            @onchange="args => SetTarget(settings, args.Value?.ToString())" />
                     <small class="hr-hint">Employees see this in Attendance Analytics ("Target Status"). Between 50 and 100.</small>
                 </label>
@@ -90,10 +92,11 @@
                 </small>
                 @if (CanManage)
                 {
-                    <button class="hr-button" type="button" disabled="@IsSaving" @onclick="SaveAsync">
+                    <button class="hr-button" type="button" data-master-save="true" disabled="@IsSaving" @onclick="SaveAsync">
                         @(IsSaving ? "Saving…" : "Save changes")
                     </button>
                 }
+            </div>
             </div>
         }
         else if (LoadError is null)
@@ -187,7 +190,7 @@
 
     private async Task SaveAsync()
     {
-        if (Settings is null)
+        if (Settings is null || IsSaving)
         {
             return;
         }

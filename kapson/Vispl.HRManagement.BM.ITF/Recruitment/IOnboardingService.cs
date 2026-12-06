@@ -26,11 +26,21 @@ public interface IOnboardingService
     Task<long> AcceptOfferAsync(
         string tenantKey, long applicationId, long candidateId, DateOnly? joiningOn, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Idempotently creates the onboarding checklist as soon as HR shortlists/approves an applicant,
+    /// so the candidate can sign in with temporary credentials and start the 9-step onboarding wizard.
+    /// </summary>
+    Task<long> EnsureStartedForShortlistAsync(
+        string tenantKey, long applicationId, long candidateId, CancellationToken cancellationToken = default);
+
     Task DeclineOfferAsync(
         string tenantKey, long applicationId, long candidateId, string? reason, CancellationToken cancellationToken = default);
 
     Task SubmitDocumentTaskAsync(
         string tenantKey, long onboardingId, long taskId, long candidateId, UploadedFile file, CancellationToken cancellationToken = default);
+
+    Task SubmitDocumentByCategoryAsync(
+        string tenantKey, long onboardingId, string categoryCode, long candidateId, UploadedFile file, CancellationToken cancellationToken = default);
 
     Task SubmitFormTaskAsync(
         string tenantKey, long onboardingId, long taskId, long candidateId, IReadOnlyDictionary<string, string> values, CancellationToken cancellationToken = default);

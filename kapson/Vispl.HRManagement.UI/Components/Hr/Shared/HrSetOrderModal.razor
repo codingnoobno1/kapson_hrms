@@ -7,7 +7,7 @@
     <div class="hr-order-modal" role="dialog" aria-modal="true" aria-label="@($"Set {EntityLabel} Order")">
         <div class="hr-order-modal-head">
             <h2>Set @EntityLabel Order</h2>
-            <button type="button" class="hr-order-modal-close" aria-label="Close" @onclick="OnCancel">✕</button>
+            <button type="button" class="hr-order-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="OnCancel">✕</button>
         </div>
 
         <div class="hr-order-modal-body">
@@ -43,10 +43,10 @@
         </div>
 
         <div class="hr-order-modal-foot">
-            <button type="button" class="hr-order-btn cancel" disabled="@IsSaving" @onclick="OnCancel">
+            <button type="button" class="hr-order-btn cancel" data-master-cancel="true" disabled="@IsSaving" @onclick="OnCancel">
                 ✕ Cancel
             </button>
-            <button type="button" class="hr-order-btn save" disabled="@IsSaving" @onclick="OnSave">
+            <button type="button" class="hr-order-btn save" data-master-save="true" disabled="@IsSaving" @onclick="OnSave">
                 @(IsSaving ? "Saving…" : "💾 Save")
             </button>
         </div>

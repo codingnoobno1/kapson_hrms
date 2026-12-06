@@ -23,6 +23,7 @@
     <ProjectReference Include="..\Vispl.HRManagement.BM.ITF\Vispl.HRManagement.BM.ITF.csproj" />
     <ProjectReference Include="..\Vispl.HRManagement.Worker\Vispl.HRManagement.Worker.csproj" />
     <ProjectReference Include="..\Vispl.HRManagement.Mobile.Client\Vispl.HRManagement.Mobile.Client.csproj" />
+    <ProjectReference Include="..\Vispl.HRManagement.UI\Vispl.HRManagement.UI.csproj" />
   </ItemGroup>
 
 </Project>

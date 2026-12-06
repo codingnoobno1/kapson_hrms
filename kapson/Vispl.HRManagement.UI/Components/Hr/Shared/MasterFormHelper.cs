@@ -1,0 +1,165 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Vispl.HRManagement.UI.Components.Hr.Shared;
+
+/// <summary>
+/// Shared validation, code auto-generation, and date safety helpers for HR &amp; Admin master forms.
+/// Keeps client-side form robustness consistent across <c>HrMasterDetail</c>, dedicated master
+/// pages (<c>HrDesignations</c>, <c>HrShifts</c>, <c>HrHolidays</c>, <c>HrLeaveTypes</c>,
+/// <c>HrGradeSalary</c>), and Admin configuration screens.
+/// </summary>
+public static partial class MasterFormHelper
+{
+    public const string KeyboardHintText = "Enter Next · Shift+Enter Prev · Ctrl+Enter Save · Esc Cancel";
+
+    /// <summary>
+    /// Converts a display name into a clean uppercase master code (e.g. "Retail Ops &amp; Stores" -&gt; "RETAIL_OPS_STORES").
+    /// </summary>
+    public static string GenerateCode(string? name, int maxLength = 32)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return string.Empty;
+        }
+
+        var replaced = NonCodeCharsRegex().Replace(name.Trim().ToUpperInvariant(), "_");
+        var collapsed = MultiUnderscoreRegex().Replace(replaced, "_").Trim('_');
+        if (collapsed.Length > maxLength)
+        {
+            collapsed = collapsed[..maxLength].TrimEnd('_');
+        }
+
+        return collapsed;
+    }
+
+    /// <summary>Normalizes a user-typed code before validation and save.</summary>
+    public static string NormalizeCode(string? code) =>
+        string.IsNullOrWhiteSpace(code) ? string.Empty : code.Trim().ToUpperInvariant();
+
+    /// <summary>True when <paramref name="code"/> matches standard master code syntax (letters, digits, _ or -).</summary>
+    public static bool IsValidCode(string? code)
+    {
+        var normalized = NormalizeCode(code);
+        return normalized.Length > 0 && ValidCodeRegex().IsMatch(normalized);
+    }
+
+    /// <summary>
+    /// Clamps <paramref name="day"/> to the valid days in <paramref name="year"/>/<paramref name="month"/>
+    /// so opening a Holiday form for a non-leap year on Feb 29 never throws <see cref="ArgumentOutOfRangeException"/>.
+    /// </summary>
+    public static DateOnly SafeDate(int year, int month, int day)
+    {
+        var clampedYear = Math.Clamp(year, 1900, 2100);
+        var clampedMonth = Math.Clamp(month, 1, 12);
+        var maxDay = DateTime.DaysInMonth(clampedYear, clampedMonth);
+        return new DateOnly(clampedYear, clampedMonth, Math.Clamp(day, 1, maxDay));
+    }
+
+    /// <summary>
+    /// Validates required metadata fields and numeric invariants for specialized <c>HrMasterDetail</c> screens.
+    /// Returns a map of metadata field keys to human-readable validation messages (empty when valid).
+    /// </summary>
+    public static Dictionary<string, string> ValidateMasterMeta(
+        string? masterKey,
+        IReadOnlyDictionary<string, string> meta)
+    {
+        var errors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var key = (masterKey ?? string.Empty).Trim().ToLowerInvariant();
+
+        string Val(string k) => meta.TryGetValue(k, out var v) ? v.Trim() : string.Empty;
+        void Require(string k, string label)
+        {
+            if (string.IsNullOrWhiteSpace(Val(k)))
+            {
+                errors[k] = $"{label} is required.";
+            }
+        }
+
+        switch (key)
+        {
+            case "department-sub-department":
+                Require("subDeptName", "Sub Department Name");
+                Require("subDeptShort", "Sub Department Short Name");
+                break;
+
+            case "qualification":
+                Require("level", "Level");
+                Require("duration", "Duration");
+                break;
+
+            case "allowance-deduction":
+                Require("accountType", "Account Type");
+                Require("headKind", "Allowance or Deduction");
+                Require("subType", "Allowance/Deduction Type");
+                Require("roundingMode", "Rounding Mode");
+                break;
+
+            case "grade":
+                var hasMin = TryNonNegative(Val("minBasic"), out var minBasic);
+                var hasMax = TryNonNegative(Val("maxBasic"), out var maxBasic);
+                var hasFixed = TryNonNegative(Val("fixedBasic"), out _);
+                if (!hasMin) errors["minBasic"] = "Minimum Basic Salary must be 0 or greater.";
+                if (!hasMax) errors["maxBasic"] = "Maximum Basic Salary must be 0 or greater.";
+                if (!hasFixed) errors["fixedBasic"] = "Fixed Basic Salary must be 0 or greater.";
+                if (hasMin && hasMax && maxBasic > 0 && minBasic > maxBasic)
+                {
+                    errors["maxBasic"] = "Maximum Basic Salary cannot be less than Minimum Basic Salary.";
+                }
+                if (!TryNonNegative(Val("leaveAllowedMonth"), out _))
+                {
+                    errors["leaveAllowedMonth"] = "Leave Allowed (Per Month) must be 0 or greater.";
+                }
+                if (!TryNonNegative(Val("cancelBenefitLeaves"), out _))
+                {
+                    errors["cancelBenefitLeaves"] = "Cancel Benefit Leaves must be 0 or greater.";
+                }
+                break;
+
+            case "marital-status":
+                if (!TryNonNegative(Val("defaultDependents"), out _))
+                {
+                    errors["defaultDependents"] = "Default Dependents must be 0 or greater.";
+                }
+                break;
+
+            case "division-office-location":
+                Require("officeLocation", "Office Location");
+                Require("officeAddress", "Office Address");
+                Require("city", "City");
+                Require("state", "State");
+                Require("country", "Country");
+                break;
+
+            case "document-category":
+                Require("subCategory", "Sub Category");
+                break;
+
+            case "occupation":
+                Require("occCategory", "Category");
+                break;
+        }
+
+        return errors;
+    }
+
+    private static bool TryNonNegative(string text, out decimal value)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            value = 0m;
+            return true;
+        }
+
+        return decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value) && value >= 0m;
+    }
+
+    [GeneratedRegex(@"[^A-Z0-9]+")]
+    private static partial Regex NonCodeCharsRegex();
+
+    [GeneratedRegex(@"_+")]
+    private static partial Regex MultiUnderscoreRegex();
+
+    [GeneratedRegex(@"^[A-Z0-9][A-Z0-9_-]{0,49}$")]
+    private static partial Regex ValidCodeRegex();
+}

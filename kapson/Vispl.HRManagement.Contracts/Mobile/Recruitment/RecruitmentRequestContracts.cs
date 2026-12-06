@@ -90,6 +90,11 @@ public sealed class SaveJobRequest
     public IReadOnlyList<string> Requirements { get; set; } = [];
     public IReadOnlyList<string> Skills { get; set; } = [];
     public DateOnly? ClosesOn { get; set; }
+    public decimal? SalaryMinimum { get; set; }
+    public decimal? SalaryMaximum { get; set; }
+    [StringLength(120)] public string? SalaryRange { get; set; }
+    [StringLength(40)] public string? Status { get; set; }
+    public bool PublishImmediately { get; set; }
     [StringLength(64)] public string? RowVersion { get; set; }
 }
 

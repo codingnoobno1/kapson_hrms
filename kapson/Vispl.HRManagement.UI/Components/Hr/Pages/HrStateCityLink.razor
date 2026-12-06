@@ -4,6 +4,7 @@
 @inject IMasterDataService Masters
 @inject HrPortalCaller PortalCaller
 @inject HrToastService Toast
+@inject IJSRuntime JS
 
 <PageTitle>Link City with State | HR Portal</PageTitle>
 
@@ -12,11 +13,12 @@
         <div class="hr-crud-head">
             <h2>Link City with State</h2>
             <div class="hr-crud-tools">
-                <button class="hr-icon-button" type="button" title="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
-                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search" @onclick="() => ShowSearch = !ShowSearch"><HrIcon Name="search" /></button>
+                <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
+                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search" aria-label="Search" @onclick="ToggleSearch"><HrIcon Name="search" /></button>
                 @if (CanManage)
                 {
-                    <button class="hr-button small" type="button" @onclick="OpenModal">
+                    <button class="hr-button small" type="button" data-master-add="true"
+                            title="Add Link (Alt+N)" @onclick="OpenModal">
                         <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Link
                     </button>
                 }
@@ -58,7 +60,7 @@
                             @if (CanManage)
                             {
                                 <td class="hr-col-actions">
-                                    <button class="hr-action-icon danger" type="button" title="Unlink" @onclick="() => UnlinkCityAsync(city)"><HrIcon Name="trash" Size="17" /></button>
+                                    <button class="hr-action-icon danger" type="button" title="Unlink" aria-label="Unlink @city.Name" @onclick="() => UnlinkCityAsync(city)"><HrIcon Name="trash" Size="17" /></button>
                                 </td>
                             }
                         </tr>
@@ -71,74 +73,83 @@
 
 @if (ShowModal)
 {
-    <div class="hr-modal-backdrop" @onclick="() => ShowModal = false"></div>
-    <div class="hr-modal" role="dialog" aria-modal="true" aria-label="Add Link City with State">
+    <div class="hr-modal-backdrop" @onclick="CloseModal"></div>
+    <div class="hr-modal" role="dialog" aria-modal="true" data-master-form="true" aria-label="Add Link City with State">
         <div class="hr-modal-head">
             <h2>Add Link City with State</h2>
-            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="() => ShowModal = false">✕</button>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseModal">✕</button>
         </div>
-        <div class="hr-modal-body">
-            @if (SaveError is not null) { <div class="hr-alert error compact">@SaveError</div> }
+        <form @onsubmit="SaveLinksAsync" @onsubmit:preventDefault novalidate class="hr-modal-form">
+            <div class="hr-modal-body">
+                @if (SaveError is not null) { <div class="hr-alert error compact" role="alert">@SaveError</div> }
 
-            <div class="hr-form-grid">
-                <label class="hr-form-wide">Select State<span class="hr-req">*</span>
-                    <select @bind="SelectedStateCode" @bind:after="OnStateSelected">
-                        <option value="">Choose a State..</option>
-                        @foreach (var st in States)
-                        {
-                            <option value="@st.Code">@st.Name (@st.Code)</option>
-                        }
-                    </select>
-                </label>
-            </div>
-
-            <div style="margin-top:12px;">
-                <strong style="font-size:.86rem;color:#1E293B;">📍 Select Multiple Cities to Link:</strong>
-                <div style="border:1px solid #D8E2F0;border-radius:8px;padding:12px;margin-top:6px;min-height:140px;max-height:220px;overflow:auto;background:#FAFCFF;">
-                    @if (string.IsNullOrWhiteSpace(SelectedStateCode))
-                    {
-                        <p style="text-align:center;color:#94A3B8;margin:40px 0;">Select a state first to see available cities</p>
-                    }
-                    else
-                    {
-                        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
-                            @foreach (var c in Cities)
+                <div class="hr-form-grid">
+                    <label class="hr-form-wide">Select State<span class="hr-req">*</span>
+                        <select data-autofocus="true"
+                                @bind="SelectedStateCode"
+                                @bind:after="OnStateSelected"
+                                class="@(StateInvalid ? "hr-field-invalid" : string.Empty)"
+                                aria-invalid="@(StateInvalid ? "true" : null)">
+                            <option value="">Choose a State..</option>
+                            @foreach (var st in States)
                             {
-                                var code = c.Code;
-                                var isChecked = SelectedCityCodes.Contains(code);
-                                <label class="hr-check">
-                                    <input type="checkbox" checked="@isChecked" @onchange="e => ToggleCity(code, e.Value is true)" />
-                                    <span>@c.Name</span>
-                                </label>
+                                <option value="@st.Code">@st.Name (@st.Code)</option>
                             }
-                        </div>
-                    }
+                        </select>
+                        @if (StateInvalid) { <small class="hr-field-err">Please select a state first.</small> }
+                    </label>
                 </div>
-                <div style="display:flex;gap:8px;justify-content:center;margin-top:8px;">
-                    <button type="button" class="hr-button small ghost" disabled="@string.IsNullOrWhiteSpace(SelectedStateCode)" @onclick="SelectAllCities">Select All</button>
-                    <button type="button" class="hr-button small ghost" disabled="@string.IsNullOrWhiteSpace(SelectedStateCode)" @onclick="() => SelectedCityCodes.Clear()">Deselect All</button>
+
+                <div style="margin-top:12px;">
+                    <strong style="font-size:.86rem;color:#1E293B;">Select Multiple Cities to Link:</strong>
+                    <div style="border:1px solid #D8E2F0;border-radius:8px;padding:12px;margin-top:6px;min-height:140px;max-height:220px;overflow:auto;background:#FAFCFF;">
+                        @if (string.IsNullOrWhiteSpace(SelectedStateCode))
+                        {
+                            <p style="text-align:center;color:#94A3B8;margin:40px 0;">Select a state first to see available cities</p>
+                        }
+                        else
+                        {
+                            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+                                @foreach (var c in Cities)
+                                {
+                                    var code = c.Code;
+                                    var isChecked = SelectedCityCodes.Contains(code);
+                                    <label class="hr-check">
+                                        <input type="checkbox" checked="@isChecked" @onchange="e => ToggleCity(code, e.Value is true)" />
+                                        <span>@c.Name</span>
+                                    </label>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div style="display:flex;gap:8px;justify-content:center;margin-top:8px;">
+                        <button type="button" class="hr-button small ghost" disabled="@string.IsNullOrWhiteSpace(SelectedStateCode)" @onclick="SelectAllCities">Select All</button>
+                        <button type="button" class="hr-button small ghost" disabled="@string.IsNullOrWhiteSpace(SelectedStateCode)" @onclick="() => SelectedCityCodes.Clear()">Deselect All</button>
+                    </div>
+                </div>
+
+                <h3 class="hr-modal-section-title">Status</h3>
+                <div class="hr-form-grid">
+                    <label>Status<span class="hr-req">*</span>
+                        <select><option value="Active">Active</option></select>
+                    </label>
+                </div>
+
+                <div class="hr-tip-box">
+                    <strong>Tip:</strong>
+                    <p>Select one state and multiple cities to create multiple links at once. This saves time for state-city relationships.</p>
                 </div>
             </div>
-
-            <h3 class="hr-modal-section-title">Status</h3>
-            <div class="hr-form-grid">
-                <label>Status<span class="hr-req">*</span>
-                    <select><option value="Active">Active</option></select>
-                </label>
+            <div class="hr-modal-foot">
+                <span class="hr-kbd-hints">@MasterFormHelper.KeyboardHintText</span>
+                <div class="hr-modal-actions">
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseModal">Cancel</button>
+                    <button type="submit" class="hr-button small" data-master-save="true" disabled="@(IsSaving || string.IsNullOrWhiteSpace(SelectedStateCode))">
+                        @(IsSaving ? "Saving…" : "Save")
+                    </button>
+                </div>
             </div>
-
-            <div class="hr-tip-box">
-                <strong>Tip:</strong>
-                <p>Select one state and multiple cities to create multiple links at once. This saves time for state-city relationships.</p>
-            </div>
-        </div>
-        <div class="hr-modal-foot">
-            <span></span>
-            <div class="hr-modal-actions">
-                <button type="button" class="hr-button small ghost" @onclick="() => ShowModal = false">✕ Cancel</button>
-                <button type="button" class="hr-button small" disabled="@(IsSaving || string.IsNullOrWhiteSpace(SelectedStateCode))" @onclick="SaveLinksAsync">@(IsSaving ? "Saving…" : "💾 Save")</button>
-            </div>
-        </div>
+        </form>
     </div>
 }
 
@@ -151,6 +162,8 @@
     private bool IsSaving;
     private bool ShowSearch;
     private bool ShowModal;
+    private bool StateInvalid;
+    private bool _focusModalPending;
     private string Search = string.Empty;
     private string SelectedStateCode = string.Empty;
     private readonly HashSet<string> SelectedCityCodes = new(StringComparer.OrdinalIgnoreCase);
@@ -181,6 +194,27 @@
         catch (Exception ex) { PageError = ex.Message; }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusModalPending)
+        {
+            _focusModalPending = false;
+            try
+            {
+                await JS.InvokeVoidAsync("hrForms.focusFirst", ".hr-modal[role='dialog']", false);
+            }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }
+            catch (TaskCanceledException) { }
+        }
+    }
+
+    private void ToggleSearch()
+    {
+        ShowSearch = !ShowSearch;
+        if (!ShowSearch) Search = string.Empty;
+    }
+
     private async Task LoadAsync()
     {
         try
@@ -198,13 +232,24 @@
     private void OpenModal()
     {
         SaveError = null;
+        StateInvalid = false;
         SelectedStateCode = string.Empty;
         SelectedCityCodes.Clear();
         ShowModal = true;
+        _focusModalPending = true;
+    }
+
+    private void CloseModal()
+    {
+        if (IsSaving) return;
+        ShowModal = false;
+        SaveError = null;
+        StateInvalid = false;
     }
 
     private void OnStateSelected()
     {
+        StateInvalid = false;
         SelectedCityCodes.Clear();
         if (string.IsNullOrWhiteSpace(SelectedStateCode)) return;
         foreach (var c in Cities.Where(x => string.Equals(x.ParentCode, SelectedStateCode, StringComparison.OrdinalIgnoreCase)))
@@ -227,6 +272,14 @@
 
     private async Task SaveLinksAsync()
     {
+        if (IsSaving) return;
+        if (string.IsNullOrWhiteSpace(SelectedStateCode))
+        {
+            StateInvalid = true;
+            SaveError = "Please select a state before saving.";
+            return;
+        }
+
         try
         {
             IsSaving = true;
@@ -259,13 +312,16 @@
 
     private async Task UnlinkCityAsync(MasterOptionDto city)
     {
+        if (IsSaving) return;
         try
         {
+            IsSaving = true;
             city.ParentCode = null;
             await Masters.SaveAsync(city);
             Toast.Success($"Unlinked '{city.Name}'.");
             await LoadAsync();
         }
         catch (Exception ex) { ListError = ex.Message; }
+        finally { IsSaving = false; }
     }
 }

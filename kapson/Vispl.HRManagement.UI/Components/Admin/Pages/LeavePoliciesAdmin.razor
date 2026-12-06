@@ -1,7 +1,9 @@
 @page "/admin/leave-policies"
 @attribute [Authorize(Policy = "AdminPortal")]
+@using Vispl.HRManagement.UI.Components.Hr.Shared
 @inject ITenantService TenantService
 @inject ILeaveConfigurationService LeaveConfiguration
+@inject IJSRuntime JS
 
 <PageTitle>Leave Policies | Admin</PageTitle>
 <div class="admin-app">
@@ -24,7 +26,7 @@
 
         @if (!string.IsNullOrWhiteSpace(StatusMessage))
         {
-            <div class="admin-alert @StatusClass">@StatusMessage</div>
+            <div class="admin-alert @StatusClass" role="alert">@StatusMessage</div>
         }
 
         <div class="admin-masters-shell admin-leave-shell">
@@ -35,7 +37,8 @@
                         <span>@Policies.Count</span>
                         <h2>Policies</h2>
                     </div>
-                    <button class="admin-button secondary" type="button" @onclick="NewPolicy">+ Add policy</button>
+                    <button class="admin-button secondary" type="button" data-master-add="true"
+                            title="Add policy (Alt+N)" @onclick="NewPolicy">+ Add policy</button>
                 </div>
                 <div class="admin-master-list">
                     @foreach (var policy in Policies)
@@ -61,8 +64,8 @@
                 </div>
             </section>
 
-            <section class="admin-panel">
-                <EditForm Model="EditorModel" OnValidSubmit="SaveAsync">
+            <section id="admin-leave-policy-editor" class="admin-panel" data-master-form="true">
+                <EditForm Model="EditorModel" OnValidSubmit="SaveAsync" OnInvalidSubmit="HandleInvalidSubmit">
                     <DataAnnotationsValidator />
                     <div class="admin-section-title">
                         <div>
@@ -80,11 +83,11 @@
 
                     <div class="admin-form-grid">
                         <label>Code
-                            <InputText @bind-Value="EditorModel.Code" disabled="@(EditorModel.Id != 0)" placeholder="AL" />
+                            <InputText @bind-Value="EditorModel.Code" data-autofocus="true" autocomplete="off" disabled="@(EditorModel.Id != 0)" placeholder="AL" />
                             <small>Permanent once saved. Employees apply against this code.</small>
                         </label>
                         <label>Display name
-                            <InputText @bind-Value="EditorModel.Name" placeholder="Annual Leave" />
+                            <InputText @bind-Value="EditorModel.Name" autocomplete="off" placeholder="Annual Leave" />
                         </label>
 
                         <label>Unit
@@ -167,10 +170,19 @@
                     <ValidationSummary />
 
                     <div class="admin-form-actions">
-                        <button class="admin-button" type="submit" disabled="@IsSaving">
+                        <button class="admin-button" type="submit" data-master-save="true" disabled="@IsSaving">
                             @(IsSaving ? "Saving…" : "Save policy")
                         </button>
+                        @if (EditorModel.Id == 0)
+                        {
+                            <button class="admin-button secondary" type="button" data-master-save-new="true" disabled="@IsSaving"
+                                    title="Save and add another (Ctrl+Shift+Enter)"
+                                    @onclick="SaveAndNewAsync">
+                                @(IsSaving ? "Saving…" : "Save & New")
+                            </button>
+                        }
                     </div>
+                    <p class="admin-kbd-hints">@MasterFormHelper.KeyboardHintText</p>
                 </EditForm>
             </section>
         </div>
@@ -185,6 +197,8 @@
     private string? StatusMessage;
     private string StatusClass = "success";
     private bool IsSaving;
+    private bool _focusEditorPending;
+    private bool _focusInvalidPending;
 
     private bool IsSelected(LeavePolicyAdminDto policy) =>
         EditorModel.Id != 0 && EditorModel.Id == policy.Id;
@@ -202,6 +216,31 @@
         NewPolicy();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInvalidPending)
+        {
+            _focusInvalidPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirstInvalid", "#admin-leave-policy-editor");
+        }
+        else if (_focusEditorPending)
+        {
+            _focusEditorPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirst", "#admin-leave-policy-editor", false);
+        }
+    }
+
+    private async Task SafeInvokeFocusAsync(string fn, params object?[] args)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(fn, args);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+    }
+
     private async Task ChangeTenant(ChangeEventArgs args)
     {
         var requested = args.Value?.ToString();
@@ -214,15 +253,19 @@
         NewPolicy();
     }
 
-    private void NewPolicy() => EditorModel = new LeavePolicyAdminDto
+    private void NewPolicy()
     {
-        TenantKey = TenantKey,
-        Unit = "Days",
-        AccrualMode = "Annual",
-        Version = $"{DateTime.UtcNow.Year}.1",
-        AllowsHalfDay = true,
-        IsActive = true
-    };
+        EditorModel = new LeavePolicyAdminDto
+        {
+            TenantKey = TenantKey,
+            Unit = "Days",
+            AccrualMode = "Annual",
+            Version = $"{DateTime.UtcNow.Year}.1",
+            AllowsHalfDay = true,
+            IsActive = true
+        };
+        _focusEditorPending = true;
+    }
 
     private void EditPolicy(LeavePolicyAdminDto policy)
     {
@@ -252,22 +295,53 @@
             ToneKey = policy.ToneKey,
             Emoji = policy.Emoji
         };
+        _focusEditorPending = true;
     }
 
-    private async Task SaveAsync()
+    private void HandleInvalidSubmit() => _focusInvalidPending = true;
+
+    private Task SaveAsync() => SaveCoreAsync(addAnother: false);
+
+    private Task SaveAndNewAsync() => SaveCoreAsync(addAnother: true);
+
+    private async Task SaveCoreAsync(bool addAnother)
     {
+        if (IsSaving) return;
+
+        EditorModel.Name = (EditorModel.Name ?? string.Empty).Trim();
+        EditorModel.Code = string.IsNullOrWhiteSpace(EditorModel.Code)
+            ? MasterFormHelper.GenerateCode(EditorModel.Name, 16)
+            : MasterFormHelper.NormalizeCode(EditorModel.Code);
+
+        if (string.IsNullOrWhiteSpace(EditorModel.Code) || string.IsNullOrWhiteSpace(EditorModel.Name))
+        {
+            StatusClass = "error";
+            StatusMessage = "Both Code and Display name are required.";
+            _focusEditorPending = true;
+            return;
+        }
+
         try
         {
             IsSaving = true;
+            var isNew = EditorModel.Id == 0;
+            var savedName = EditorModel.Name;
             EditorModel.TenantKey = TenantKey;
             var id = await LeaveConfiguration.SavePolicyAsync(EditorModel);
             await RefreshAsync();
 
-            var saved = Policies.FirstOrDefault(policy => policy.Id == id);
-            if (saved is not null) { EditPolicy(saved); }
-
             StatusClass = "success";
-            StatusMessage = $"{EditorModel.Name} saved. New requests will use these rules.";
+            StatusMessage = $"{savedName} saved. New requests will use these rules.";
+
+            if (addAnother && isNew)
+            {
+                NewPolicy();
+            }
+            else
+            {
+                var saved = Policies.FirstOrDefault(policy => policy.Id == id);
+                if (saved is not null) { EditPolicy(saved); }
+            }
         }
         catch (Exception ex)
         {

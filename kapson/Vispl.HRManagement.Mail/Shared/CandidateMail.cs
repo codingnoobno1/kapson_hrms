@@ -105,5 +105,59 @@ public static class CandidateMail
         return new EmailMessage(toAddress, candidateName, subject, text, html);
     }
 
+    /// <summary>
+    /// Sent when HR shortlists/approves a candidate for onboarding: includes the app download
+    /// link along with their temporary login ID and temporary password.
+    /// </summary>
+    public static EmailMessage ShortlistedOnboarding(
+        string toAddress,
+        string candidateName,
+        string companyName,
+        string jobTitle,
+        string downloadUrl,
+        string loginId,
+        string temporaryPassword)
+    {
+        var brand = string.IsNullOrWhiteSpace(companyName) ? "KAPSONS" : companyName.ToUpperInvariant();
+        var subject = $"You're shortlisted at {brand} — Complete your onboarding in the app";
+
+        var text =
+            $"""
+             Hello {candidateName},
+
+             Congratulations! Your application for {jobTitle} at {brand} has been shortlisted.
+
+             Please download the {brand} app and sign in with your temporary credentials to complete your Employee Onboarding:
+
+             App Download Link: {downloadUrl}
+             Temporary Login ID: {loginId} (or your email: {toAddress})
+             Temporary Password: {temporaryPassword}
+
+             Once you sign in, the app will open directly on your 9-step Employee Onboarding form.
+
+             {brand} HR Team
+             """;
+
+        var html =
+            $"""
+             <p>Hello {Escape(candidateName)},</p>
+             <p>Congratulations! Your application for <strong>{Escape(jobTitle)}</strong> at <strong>{Escape(brand)}</strong> has been shortlisted.</p>
+             <p>Please download the {Escape(brand)} app and sign in with your temporary credentials below to complete your Employee Onboarding:</p>
+             <p><a href="{Escape(downloadUrl)}"
+                   style="display:inline-block;padding:12px 22px;border-radius:8px;
+                          background:#FF6153;color:#ffffff;font-weight:700;
+                          text-decoration:none">Download {Escape(brand)} App</a></p>
+             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin:14px 0;font-family:monospace;">
+               <div><strong>Login ID:</strong> {Escape(loginId)} (or {Escape(toAddress)})</div>
+               <div><strong>Temporary Password:</strong> {Escape(temporaryPassword)}</div>
+               <div><strong>Download URL:</strong> {Escape(downloadUrl)}</div>
+             </div>
+             <p style="color:#64748b;font-size:13px">Once signed in, the app opens directly on your Employee Onboarding wizard.</p>
+             <p>{Escape(brand)} HR Team</p>
+             """;
+
+        return new EmailMessage(toAddress, candidateName, subject, text, html);
+    }
+
     private static string Escape(string value) => WebUtility.HtmlEncode(value);
 }

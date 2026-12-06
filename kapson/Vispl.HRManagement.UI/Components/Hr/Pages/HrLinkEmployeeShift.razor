@@ -8,7 +8,7 @@
 <PageTitle>Link Employees To Working Shift | HR Portal</PageTitle>
 
 <HrSettingsPage TenantKey="@TenantKey" Title="Link Employees To Working Shift" Error="@PageError">
-    <section class="hr-panel hr-crud-card">
+    <section class="hr-panel hr-crud-card" data-master-form="true">
         <div class="hr-crud-head" style="flex-wrap:wrap;gap:12px;">
             <div>
                 <h2>Link Employees To Working Shift</h2>
@@ -39,7 +39,7 @@
                     <span class="hr-link-badge">@FilteredAll.Count</span>
                 </div>
                 <div class="hr-link-pane-body">
-                    <input class="hr-crud-search" type="search" placeholder="Search by name, ID, dept..."
+                    <input class="hr-crud-search" type="search" data-autofocus="true" placeholder="Search by name, ID, dept..."
                            @bind="LeftSearch" @bind:event="oninput" />
                     <div class="hr-link-list">
                         @foreach (var emp in FilteredAll)

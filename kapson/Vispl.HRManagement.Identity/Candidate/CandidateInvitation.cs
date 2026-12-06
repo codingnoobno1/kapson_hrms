@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -15,9 +16,12 @@ public sealed class CandidateInvitation(
     ICandidateActivationService activation,
     IEmailSender mailer,
     IOptions<MailOptions> mail,
+    IConfiguration configuration,
     IHostEnvironment environment,
     ILogger<CandidateInvitation> logger) : ICandidateInvitation
 {
+    private const string DefaultDownloadUrl = "https://app-kapson-dev-um4u7q.azurewebsites.net/download";
+
     public async Task InviteAsync(
         string tenantKey,
         string email,
@@ -65,5 +69,49 @@ public sealed class CandidateInvitation(
             logger.LogError(exception,
                 "Could not invite {Email}. Their application was still accepted.", email);
         }
+    }
+
+    public async Task<CandidateOnboardingCredentials> IssueTemporaryOnboardingAccessAsync(
+        string tenantKey,
+        long candidateId,
+        string email,
+        string candidateName,
+        string jobTitle,
+        CancellationToken cancellationToken = default)
+    {
+        var (loginId, tempPassword) = await activation.ProvisionTemporaryLoginAsync(
+            tenantKey, candidateId, email, candidateName, cancellationToken);
+
+        var configuredUrl = configuration["MobileApi:UpdateUrl"]?.Trim();
+        var downloadUrl = !string.IsNullOrWhiteSpace(configuredUrl) ? configuredUrl : DefaultDownloadUrl;
+
+        EmailSendResult sent;
+        try
+        {
+            sent = await mailer.SendAsync(
+                CandidateMail.ShortlistedOnboarding(
+                    email, candidateName, tenantKey, jobTitle, downloadUrl, loginId, tempPassword),
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not mail onboarding credentials to {Email}.", email);
+            sent = EmailSendResult.Failed(ex.Message);
+        }
+
+        if (!sent.Sent)
+        {
+            logger.LogWarning(
+                "Shortlisted onboarding email did not send to {Email} ({Reason}); credentials returned to HR for direct sharing.",
+                email, sent.Failure);
+        }
+
+        return new CandidateOnboardingCredentials(
+            loginId,
+            email.Trim().ToLowerInvariant(),
+            tempPassword,
+            downloadUrl,
+            sent.Sent,
+            sent.Failure);
     }
 }

@@ -383,8 +383,8 @@
                     {
                         <span>@VisibleEmployees.Count Employees</span>
                         <span class="pay-footer-actions">
-                            <button class="pay-btn primary" type="button" disabled="@(!CanGenerate || IsBusy || workspace.Summary.Pending == 0)"
-                                    @onclick="() => GenerateAsync(Array.Empty<string>())">📊 Generate Pending</button>
+                            <button class="pay-btn primary" type="button" disabled="@(!CanGenerate || IsBusy)"
+                                    @onclick="() => GenerateAsync(Array.Empty<string>())">📊 Generate / Recalculate</button>
                             <button class="pay-btn amber" type="button" disabled="@(!CanTransfer)" title="@(CanTransfer ? null : "Needs PAYROLL.TRANSFER")"
                                     @onclick="() => OpenModal(PayModal.Transfer)">🏦 Transfer to Bank</button>
                             <button class="pay-btn green" type="button" disabled="@(!CanManage)" title="@(CanManage ? null : "Needs PAYROLL.MANAGE")"

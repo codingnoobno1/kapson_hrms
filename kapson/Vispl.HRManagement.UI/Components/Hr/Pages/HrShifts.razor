@@ -4,6 +4,7 @@
 @inject IShiftConfigurationService Shifts
 @inject HrPortalCaller PortalCaller
 @inject HrToastService Toast
+@inject IJSRuntime JS
 
 <PageTitle>Working Shift | HR Portal</PageTitle>
 
@@ -15,10 +16,11 @@
                 <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh"
                         @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
                 <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search"
-                        aria-label="Search" @onclick="() => ShowSearch = !ShowSearch"><HrIcon Name="search" /></button>
+                        aria-label="Search" @onclick="ToggleSearch"><HrIcon Name="search" /></button>
                 @if (CanManage)
                 {
-                    <button class="hr-button small" type="button" @onclick="OpenNew">
+                    <button class="hr-button small" type="button" data-master-add="true"
+                            title="Add New Shift (Alt+N)" @onclick="OpenNew">
                         <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add New Shift
                     </button>
                 }
@@ -83,7 +85,8 @@
                                 @if (CanManage)
                                 {
                                     <td class="hr-col-actions">
-                                        <button class="hr-action-icon" type="button" title="Edit" @onclick="() => OpenEdit(s)"><HrIcon Name="edit" Size="17" /></button>
+                                        <button class="hr-action-icon" type="button" title="Edit" aria-label="Edit @s.Name"
+                                                @onclick="() => OpenEdit(s)"><HrIcon Name="edit" Size="17" /></button>
                                     </td>
                                 }
                             </tr>
@@ -97,81 +100,153 @@
 
 @if (Editor is not null)
 {
+    var isNew = Editor.Id == 0;
+
     <div class="hr-modal-backdrop" @onclick="CloseEditor"></div>
-    <div class="hr-modal" style="max-width:760px;" role="dialog" aria-modal="true" aria-label="Add New Shift">
+    <div class="hr-modal" style="max-width:760px;" role="dialog" aria-modal="true" data-master-form="true"
+         aria-label="@(isNew ? "Add New Shift" : "Edit Working Shift")">
         <div class="hr-modal-head">
-            <h2>@(Editor.Id == 0 ? "Add New Shift" : "Edit Working Shift")</h2>
-            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="CloseEditor">✕</button>
+            <h2>@(isNew ? "Add New Shift" : "Edit Working Shift")</h2>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseEditor">✕</button>
         </div>
-        <div class="hr-modal-body">
-            @if (SaveError is not null) { <div class="hr-alert error compact">@SaveError</div> }
+        <form @onsubmit="() => SaveAsync(addAnother: false)" @onsubmit:preventDefault novalidate class="hr-modal-form">
+            <div class="hr-modal-body">
+                @if (SaveError is not null) { <div class="hr-alert error compact" role="alert">@SaveError</div> }
 
-            <h3 class="hr-modal-section-title">Basic Information</h3>
-            <div class="hr-form-grid">
-                <label>Shift Time
-                    <select @bind="ShiftPeriod">
-                        <option value="Morning-Night">Morning-Night</option>
-                        <option value="Night-Morning">Night-Morning</option>
-                        <option value="Rotational">Rotational</option>
-                    </select>
-                </label>
-                <label>Shift Name<span class="hr-req">*</span>
-                    <input @bind="Editor.Name" placeholder="e.g., store, HO KFPL" />
-                </label>
-                <label>Shift Code<span class="hr-req">*</span>
-                    <input @bind="Editor.Code" placeholder="e.g., STORE_GEN" disabled="@(Editor.Id != 0)" />
-                </label>
-                <label class="hr-check" style="align-self:end;">
-                    <input type="checkbox" @bind="Editor.IsActive" /><span>Active Shift</span>
-                </label>
-            </div>
+                <h3 class="hr-modal-section-title">Basic Information</h3>
+                <div class="hr-form-grid">
+                    <label>Shift Name<span class="hr-req">*</span>
+                        <input type="text"
+                               data-autofocus="true"
+                               value="@Editor.Name"
+                               @oninput="OnNameInput"
+                               maxlength="120"
+                               autocomplete="off"
+                               class="@InvalidClass("name")"
+                               aria-invalid="@HasErrorAttr("name")"
+                               placeholder="e.g., store, HO KFPL" />
+                        @if (FieldError("name") is { } nameErr) { <small class="hr-field-err">@nameErr</small> }
+                    </label>
+                    <label>Shift Code<span class="hr-req">*</span>
+                        <input type="text"
+                               value="@Editor.Code"
+                               @oninput="OnCodeInput"
+                               maxlength="50"
+                               autocomplete="off"
+                               disabled="@(!isNew)"
+                               class="@InvalidClass("code")"
+                               aria-invalid="@HasErrorAttr("code")"
+                               placeholder="e.g., STORE_GEN" />
+                        @if (FieldError("code") is { } codeErr)
+                        {
+                            <small class="hr-field-err">@codeErr</small>
+                        }
+                        else if (isNew)
+                        {
+                            <small class="hr-hint">Auto-filled from name; edit to customize.</small>
+                        }
+                    </label>
+                    <label>Shift Time
+                        <select @bind="ShiftPeriod">
+                            <option value="Morning-Night">Morning-Night</option>
+                            <option value="Night-Morning">Night-Morning</option>
+                            <option value="Rotational">Rotational</option>
+                        </select>
+                    </label>
+                    <label class="hr-check" style="align-self:end;">
+                        <input type="checkbox" @bind="Editor.IsActive" /><span>Active Shift</span>
+                    </label>
+                </div>
 
-            <h3 class="hr-modal-section-title">Working Hours</h3>
-            <div class="hr-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
-                <label>Full Day Working (MIN)<input type="number" @bind="FullDayMin" placeholder="e.g., 530" /></label>
-                <label>Half Day Working (MIN)<input type="number" @bind="HalfDayMin" placeholder="e.g., 260" /></label>
-                <label>Day In Time<input type="time" value="@DayInStr" @onchange="e => DayInStr = e.Value?.ToString() ?? DayInStr" /></label>
-                <label>Grace Time (MIN)<input type="number" @bind="Editor.GraceMinutes" placeholder="e.g., 10" /></label>
-            </div>
+                <h3 class="hr-modal-section-title">Working Hours</h3>
+                <div class="hr-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+                    <label>Full Day Working (MIN)
+                        <input type="number" min="0" @bind="FullDayMin" @bind:event="oninput"
+                               class="@InvalidClass("fullDayMin")" aria-invalid="@HasErrorAttr("fullDayMin")" placeholder="e.g., 530" />
+                        @if (FieldError("fullDayMin") is { } fdErr) { <small class="hr-field-err">@fdErr</small> }
+                    </label>
+                    <label>Half Day Working (MIN)
+                        <input type="number" min="0" @bind="HalfDayMin" @bind:event="oninput"
+                               class="@InvalidClass("halfDayMin")" aria-invalid="@HasErrorAttr("halfDayMin")" placeholder="e.g., 260" />
+                        @if (FieldError("halfDayMin") is { } hdErr) { <small class="hr-field-err">@hdErr</small> }
+                    </label>
+                    <label>Day In Time
+                        <input type="time" value="@DayInStr"
+                               @oninput="e => DayInStr = e.Value?.ToString() ?? DayInStr"
+                               @onchange="e => DayInStr = e.Value?.ToString() ?? DayInStr" />
+                    </label>
+                    <label>Grace Time (MIN)
+                        <input type="number" min="0" @bind="Editor.GraceMinutes" @bind:event="oninput"
+                               class="@InvalidClass("grace")" aria-invalid="@HasErrorAttr("grace")" placeholder="e.g., 10" />
+                        @if (FieldError("grace") is { } grErr) { <small class="hr-field-err">@grErr</small> }
+                    </label>
+                </div>
 
-            <h3 class="hr-modal-section-title">Break 1</h3>
-            <div class="hr-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
-                <label>Break Time From<input type="time" @bind="Break1From" /></label>
-                <label>Break Time To<input type="time" @bind="Break1To" /></label>
-                <label>Break Duration (MIN)<input type="number" @bind="Break1Min" /></label>
-                <label>Break Grace Time (MIN)<input type="number" @bind="Break1Grace" /></label>
-            </div>
+                <h3 class="hr-modal-section-title">Break 1</h3>
+                <div class="hr-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+                    <label>Break Time From<input type="time" @bind="Break1From" /></label>
+                    <label>Break Time To<input type="time" @bind="Break1To" /></label>
+                    <label>Break Duration (MIN)
+                        <input type="number" min="0" @bind="Break1Min" @bind:event="oninput"
+                               class="@InvalidClass("break1Min")" aria-invalid="@HasErrorAttr("break1Min")" />
+                        @if (FieldError("break1Min") is { } b1Err) { <small class="hr-field-err">@b1Err</small> }
+                    </label>
+                    <label>Break Grace Time (MIN)<input type="number" min="0" @bind="Break1Grace" @bind:event="oninput" /></label>
+                </div>
 
-            <h3 class="hr-modal-section-title">Meal Time</h3>
-            <div class="hr-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
-                <label>Meal Time From<input type="time" @bind="MealFrom" /></label>
-                <label>Meal Time To<input type="time" @bind="MealTo" /></label>
-                <label>Meal Duration (MIN)<input type="number" @bind="MealMin" /></label>
-                <label>Meal Grace Time (MIN)<input type="number" @bind="MealGrace" /></label>
-            </div>
+                <h3 class="hr-modal-section-title">Meal Time</h3>
+                <div class="hr-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+                    <label>Meal Time From<input type="time" @bind="MealFrom" /></label>
+                    <label>Meal Time To<input type="time" @bind="MealTo" /></label>
+                    <label>Meal Duration (MIN)
+                        <input type="number" min="0" @bind="MealMin" @bind:event="oninput"
+                               class="@InvalidClass("mealMin")" aria-invalid="@HasErrorAttr("mealMin")" />
+                        @if (FieldError("mealMin") is { } mErr) { <small class="hr-field-err">@mErr</small> }
+                    </label>
+                    <label>Meal Grace Time (MIN)<input type="number" min="0" @bind="MealGrace" @bind:event="oninput" /></label>
+                </div>
 
-            <h3 class="hr-modal-section-title">Break 2</h3>
-            <div class="hr-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
-                <label>Break 2 Time From<input type="time" @bind="Break2From" /></label>
-                <label>Break 2 Time To<input type="time" @bind="Break2To" /></label>
-                <label>Break 2 Duration (MIN)<input type="number" @bind="Break2Min" /></label>
-                <label>Break 2 Grace Time (MIN)<input type="number" @bind="Break2Grace" /></label>
-            </div>
+                <h3 class="hr-modal-section-title">Break 2</h3>
+                <div class="hr-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+                    <label>Break 2 Time From<input type="time" @bind="Break2From" /></label>
+                    <label>Break 2 Time To<input type="time" @bind="Break2To" /></label>
+                    <label>Break 2 Duration (MIN)
+                        <input type="number" min="0" @bind="Break2Min" @bind:event="oninput"
+                               class="@InvalidClass("break2Min")" aria-invalid="@HasErrorAttr("break2Min")" />
+                        @if (FieldError("break2Min") is { } b2Err) { <small class="hr-field-err">@b2Err</small> }
+                    </label>
+                    <label>Break 2 Grace Time (MIN)<input type="number" min="0" @bind="Break2Grace" @bind:event="oninput" /></label>
+                </div>
 
-            <h3 class="hr-modal-section-title">Day Out</h3>
-            <div class="hr-form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
-                <label>Day Out Time<input type="time" value="@DayOutStr" @onchange="e => DayOutStr = e.Value?.ToString() ?? DayOutStr" /></label>
-                <label>Day Out Grace Time (MIN)<input type="number" @bind="DayOutGrace" /></label>
-                <label>Day Out Extra Time (MIN)<input type="number" @bind="DayOutExtra" /></label>
+                <h3 class="hr-modal-section-title">Day Out</h3>
+                <div class="hr-form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+                    <label>Day Out Time
+                        <input type="time" value="@DayOutStr"
+                               @oninput="e => DayOutStr = e.Value?.ToString() ?? DayOutStr"
+                               @onchange="e => DayOutStr = e.Value?.ToString() ?? DayOutStr" />
+                    </label>
+                    <label>Day Out Grace Time (MIN)<input type="number" min="0" @bind="DayOutGrace" @bind:event="oninput" /></label>
+                    <label>Day Out Extra Time (MIN)<input type="number" min="0" @bind="DayOutExtra" @bind:event="oninput" /></label>
+                </div>
             </div>
-        </div>
-        <div class="hr-modal-foot">
-            <span></span>
-            <div class="hr-modal-actions">
-                <button type="button" class="hr-button small ghost" @onclick="CloseEditor">Cancel</button>
-                <button type="button" class="hr-button small" disabled="@IsSaving" @onclick="SaveAsync">@(IsSaving ? "Saving…" : "Save")</button>
+            <div class="hr-modal-foot">
+                <span class="hr-kbd-hints">@MasterFormHelper.KeyboardHintText</span>
+                <div class="hr-modal-actions">
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">Cancel</button>
+                    @if (isNew)
+                    {
+                        <button type="button" class="hr-button small ghost" data-master-save-new="true" disabled="@IsSaving"
+                                title="Save and add another (Ctrl+Shift+Enter)"
+                                @onclick="() => SaveAsync(addAnother: true)">
+                            @(IsSaving ? "Saving…" : "Save & New")
+                        </button>
+                    }
+                    <button type="submit" class="hr-button small" data-master-save="true" disabled="@IsSaving">
+                        @(IsSaving ? "Saving…" : "Save")
+                    </button>
+                </div>
             </div>
-        </div>
+        </form>
     </div>
 }
 
@@ -190,6 +265,10 @@
 
     private List<ShiftDefinitionAdminDto> Items = [];
     private ShiftDefinitionAdminDto? Editor;
+    private readonly Dictionary<string, string> FieldErrors = new(StringComparer.OrdinalIgnoreCase);
+    private bool _codeManuallyEdited;
+    private bool _focusEditorPending;
+    private bool _focusInvalidPending;
 
     private string ShiftPeriod = "Morning-Night";
     private int FullDayMin = 530;
@@ -229,6 +308,37 @@
         catch (Exception ex) { PageError = ex.Message; }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInvalidPending)
+        {
+            _focusInvalidPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirstInvalid", ".hr-modal[role='dialog']");
+        }
+        else if (_focusEditorPending)
+        {
+            _focusEditorPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirst", ".hr-modal[role='dialog']", false);
+        }
+    }
+
+    private async Task SafeInvokeFocusAsync(string fn, params object?[] args)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(fn, args);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    private void ToggleSearch()
+    {
+        ShowSearch = !ShowSearch;
+        if (!ShowSearch) Search = string.Empty;
+    }
+
     private async Task LoadAsync()
     {
         try
@@ -244,18 +354,26 @@
     private void OpenNew()
     {
         SaveError = null;
+        FieldErrors.Clear();
+        _codeManuallyEdited = false;
         ShiftPeriod = "Morning-Night";
         DayInStr = "09:30";
         DayOutStr = "18:30";
         FullDayMin = 510;
         HalfDayMin = 255;
-        Break1Min = 0; MealMin = 30; Break2Min = 0;
+        Break1From = null; Break1To = null; Break1Min = 0; Break1Grace = 0;
+        MealFrom = null; MealTo = null; MealMin = 30; MealGrace = 0;
+        Break2From = null; Break2To = null; Break2Min = 0; Break2Grace = 0;
+        DayOutGrace = 0; DayOutExtra = 0;
         Editor = new ShiftDefinitionAdminDto { TenantKey = EffectiveTenant, GraceMinutes = 10, BreakMinutes = 30, IsActive = true };
+        _focusEditorPending = true;
     }
 
     private void OpenEdit(ShiftDefinitionAdminDto s)
     {
         SaveError = null;
+        FieldErrors.Clear();
+        _codeManuallyEdited = true;
         ShiftPeriod = s.CrossesMidnight ? "Night-Morning" : "Morning-Night";
         DayInStr = s.StartTime.ToString("HH:mm");
         DayOutStr = s.EndTime.ToString("HH:mm");
@@ -272,31 +390,120 @@
             Saturday = s.Saturday, Sunday = s.Sunday, CrossesMidnight = s.CrossesMidnight,
             IsDefault = s.IsDefault, IsActive = s.IsActive
         };
+        _focusEditorPending = true;
     }
 
-    private void CloseEditor() => Editor = null;
+    private void CloseEditor()
+    {
+        if (IsSaving) return;
+        Editor = null;
+        SaveError = null;
+        FieldErrors.Clear();
+    }
 
-    private async Task SaveAsync()
+    private void OnNameInput(ChangeEventArgs e)
     {
         if (Editor is null) return;
+        var text = e.Value?.ToString() ?? string.Empty;
+        Editor.Name = text;
+        FieldErrors.Remove("name");
+
+        if (Editor.Id == 0 && !_codeManuallyEdited)
+        {
+            Editor.Code = MasterFormHelper.GenerateCode(text);
+            FieldErrors.Remove("code");
+        }
+    }
+
+    private void OnCodeInput(ChangeEventArgs e)
+    {
+        if (Editor is null) return;
+        var text = e.Value?.ToString() ?? string.Empty;
+        Editor.Code = text.ToUpperInvariant();
+        _codeManuallyEdited = !string.IsNullOrWhiteSpace(text);
+        FieldErrors.Remove("code");
+    }
+
+    private string? FieldError(string key) => FieldErrors.TryGetValue(key, out var msg) ? msg : null;
+    private string InvalidClass(string key) => FieldErrors.ContainsKey(key) ? "hr-field-invalid" : string.Empty;
+    private string? HasErrorAttr(string key) => FieldErrors.ContainsKey(key) ? "true" : null;
+
+    private bool ValidateEditor()
+    {
+        FieldErrors.Clear();
+        SaveError = null;
+        if (Editor is null) return false;
+
+        Editor.Name = (Editor.Name ?? string.Empty).Trim();
+        Editor.Code = string.IsNullOrWhiteSpace(Editor.Code)
+            ? MasterFormHelper.GenerateCode(Editor.Name)
+            : MasterFormHelper.NormalizeCode(Editor.Code);
+
+        if (string.IsNullOrWhiteSpace(Editor.Name))
+        {
+            FieldErrors["name"] = "Shift Name is required.";
+        }
+
+        if (string.IsNullOrWhiteSpace(Editor.Code))
+        {
+            FieldErrors["code"] = "Shift Code is required.";
+        }
+        else if (!MasterFormHelper.IsValidCode(Editor.Code))
+        {
+            FieldErrors["code"] = "Use letters, numbers, underscores (_) or hyphens (-) only.";
+        }
+        else if (Editor.Id == 0 && Items.Any(s => string.Equals(s.Code, Editor.Code, StringComparison.OrdinalIgnoreCase)))
+        {
+            FieldErrors["code"] = $"Shift code \"{Editor.Code}\" already exists.";
+        }
+
+        if (FullDayMin < 0) FieldErrors["fullDayMin"] = "Cannot be negative.";
+        if (HalfDayMin < 0) FieldErrors["halfDayMin"] = "Cannot be negative.";
+        else if (FullDayMin > 0 && HalfDayMin > FullDayMin) FieldErrors["halfDayMin"] = "Must not exceed Full Day minutes.";
+        if (Editor.GraceMinutes < 0) FieldErrors["grace"] = "Cannot be negative.";
+        if (Break1Min < 0) FieldErrors["break1Min"] = "Cannot be negative.";
+        if (MealMin < 0) FieldErrors["mealMin"] = "Cannot be negative.";
+        if (Break2Min < 0) FieldErrors["break2Min"] = "Cannot be negative.";
+
+        if (FieldErrors.Count > 0)
+        {
+            SaveError = "Please fix the highlighted fields before saving.";
+            _focusInvalidPending = true;
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task SaveAsync(bool addAnother)
+    {
+        if (Editor is null || IsSaving) return;
+        if (!ValidateEditor()) return;
+
         try
         {
             IsSaving = true;
             SaveError = null;
-            if (string.IsNullOrWhiteSpace(Editor.Name)) { SaveError = "Shift Name is required."; return; }
-            if (string.IsNullOrWhiteSpace(Editor.Code))
-            {
-                Editor.Code = new string(Editor.Name.Trim().ToUpperInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
-            }
+            var isNew = Editor.Id == 0;
+            var savedName = Editor.Name;
+
             if (TimeOnly.TryParse(DayInStr, out var tin)) Editor.StartTime = tin;
             if (TimeOnly.TryParse(DayOutStr, out var tout)) Editor.EndTime = tout;
             Editor.CrossesMidnight = ShiftPeriod == "Night-Morning";
             Editor.BreakMinutes = Math.Max(0, Break1Min + MealMin + Break2Min);
 
             await Shifts.SaveDefinitionAsync(Editor);
-            Toast.Success($"Shift '{Editor.Name}' saved.");
-            Editor = null;
+            Toast.Success($"Shift \"{savedName}\" saved.");
             await LoadAsync();
+
+            if (addAnother && isNew)
+            {
+                OpenNew();
+            }
+            else
+            {
+                Editor = null;
+            }
         }
         catch (Exception ex) { SaveError = ex.Message; }
         finally { IsSaving = false; }

@@ -143,6 +143,33 @@ public sealed class OnboardingService(
         return onboardingId;
     }
 
+    public async Task<long> EnsureStartedForShortlistAsync(
+        string tenantKey, long applicationId, long candidateId, CancellationToken cancellationToken = default)
+    {
+        var existing = await applications.GetOnboardingByApplicationAsync(tenantKey, applicationId, cancellationToken);
+        if (existing is not null)
+        {
+            return existing.Id;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var onboardingId = await applications.UpsertOnboardingAsync(
+            new OnboardingRecord(0, tenantKey, applicationId, candidateId, "InProgress", null, now, null, now),
+            cancellationToken);
+
+        var order = 0;
+        await applications.AddOnboardingTasksAsync(
+            OnboardingTemplate.Default
+                .Select(template => new OnboardingTaskRecord(
+                    0, tenantKey, onboardingId, template.Code, template.Title, template.Instructions,
+                    template.TaskType, template.OwnerKind, template.IsRequired, order++,
+                    OnboardingTaskStatuses.Pending, null, null, null, null, null, now))
+                .ToList(),
+            cancellationToken);
+
+        return onboardingId;
+    }
+
     public async Task DeclineOfferAsync(
         string tenantKey, long applicationId, long candidateId, string? reason, CancellationToken cancellationToken = default)
     {
@@ -209,6 +236,85 @@ public sealed class OnboardingService(
                 UpdatedUtc = now
             },
             cancellationToken);
+    }
+
+    public async Task SubmitDocumentByCategoryAsync(
+        string tenantKey, long onboardingId, string categoryCode, long candidateId, UploadedFile file, CancellationToken cancellationToken = default)
+    {
+        var onboarding = await applications.GetOnboardingAsync(tenantKey, onboardingId, cancellationToken)
+            ?? throw new ApplicationRejectedException("ONBOARDING_NOT_FOUND", "That onboarding no longer exists.");
+
+        if (onboarding.CandidateId != candidateId)
+        {
+            throw new ApplicationRejectedException("NOT_YOUR_ONBOARDING", "That onboarding does not belong to you.");
+        }
+
+        if (!string.Equals(onboarding.Stage, "InProgress", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ApplicationRejectedException("ONBOARDING_CLOSED", "This onboarding is no longer open for changes.");
+        }
+
+        var code = categoryCode.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(code) || code.Length > 60)
+        {
+            throw new ApplicationRejectedException("INVALID_CATEGORY", "Specify a valid document category.");
+        }
+
+        try
+        {
+            await ApplicationFileValidator.ValidateAsync(file, cancellationToken);
+        }
+        catch (ApplicationRejected rejected)
+        {
+            throw new ApplicationRejectedException(rejected.Code, rejected.Message);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+
+        var replaced = await applications.RemoveDocumentsAsync(
+            tenantKey, onboarding.ApplicationId, [code], cancellationToken);
+        foreach (var path in replaced)
+        {
+            await storage.DeleteAsync(path, cancellationToken);
+        }
+
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        var storedName = $"onboarding/{onboardingId}/{Guid.NewGuid():N}{extension}";
+        var storagePath = await storage.SaveAsync(tenantKey, storedName, file.Content, cancellationToken);
+
+        var documentId = await applications.AddDocumentAsync(
+            new ApplicationDocumentRecord(
+                0, tenantKey, onboarding.ApplicationId, code, Path.GetFileName(file.FileName),
+                file.ContentType, file.Length, storagePath, "PendingScan", now),
+            cancellationToken);
+
+        // Map granular wizard document slots back to their corresponding template task so progress updates live.
+        var mappedTaskCode = code.StartsWith("EDU_", StringComparison.OrdinalIgnoreCase)
+            ? "EDUCATION_CERTIFICATES"
+            : code switch
+            {
+                "AADHAR" or "AADHAAR" or "AADHAR_CARD" => "AADHAAR",
+                "PAN" or "PAN_CARD" => "PAN",
+                _ => code
+            };
+
+        var tasks = await applications.GetOnboardingTasksAsync(tenantKey, onboardingId, cancellationToken);
+        var matchingTask = tasks.FirstOrDefault(t =>
+            string.Equals(t.Code, mappedTaskCode, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(t.OwnerKind, OnboardingTemplate.Candidate, StringComparison.OrdinalIgnoreCase));
+
+        if (matchingTask is not null)
+        {
+            await applications.UpdateOnboardingTaskAsync(
+                matchingTask with
+                {
+                    Status = OnboardingTaskStatuses.Submitted,
+                    DocumentId = documentId,
+                    DecisionReason = null,
+                    UpdatedUtc = now
+                },
+                cancellationToken);
+        }
     }
 
     public async Task SubmitFormTaskAsync(
@@ -522,7 +628,16 @@ public sealed class OnboardingService(
                     fileName);
             }).ToList(),
             onboarding.StartedUtc,
-            onboarding.CompletedUtc);
+            onboarding.CompletedUtc,
+            documents.Select(doc => new ApplicationDocumentDto(
+                doc.Id,
+                doc.CategoryCode,
+                doc.OriginalFileName,
+                doc.ContentType,
+                doc.SizeBytes,
+                doc.ScanState,
+                string.Equals(doc.ScanState, "Clean", StringComparison.OrdinalIgnoreCase),
+                doc.UploadedUtc)).ToList());
     }
 
     private static IReadOnlyDictionary<string, string>? ParseFormValues(string? json)

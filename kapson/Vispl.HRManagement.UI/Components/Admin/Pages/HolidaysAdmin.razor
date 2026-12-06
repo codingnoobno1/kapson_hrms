@@ -1,8 +1,10 @@
 @page "/admin/holidays"
 @attribute [Authorize(Policy = "AdminPortal")]
+@using Vispl.HRManagement.UI.Components.Hr.Shared
 @inject ITenantService TenantService
 @inject ILeaveConfigurationService LeaveConfiguration
 @inject IMasterDataService MasterDataService
+@inject IJSRuntime JS
 
 <PageTitle>Holiday Calendar | Admin</PageTitle>
 <div class="admin-app">
@@ -30,7 +32,7 @@
 
         @if (!string.IsNullOrWhiteSpace(StatusMessage))
         {
-            <div class="admin-alert @StatusClass">@StatusMessage</div>
+            <div class="admin-alert @StatusClass" role="alert">@StatusMessage</div>
         }
 
         <div class="admin-masters-shell admin-leave-shell">
@@ -41,7 +43,8 @@
                         <span>@Holidays.Count</span>
                         <h2>@Year</h2>
                     </div>
-                    <button class="admin-button secondary" type="button" @onclick="NewHoliday">+ Add holiday</button>
+                    <button class="admin-button secondary" type="button" data-master-add="true"
+                            title="Add holiday (Alt+N)" @onclick="NewHoliday">+ Add holiday</button>
                 </div>
 
                 <div class="admin-master-list">
@@ -81,8 +84,8 @@
                 </div>
             </section>
 
-            <section class="admin-panel">
-                <EditForm Model="EditorModel" OnValidSubmit="SaveAsync">
+            <section id="admin-holiday-editor" class="admin-panel" data-master-form="true">
+                <EditForm Model="EditorModel" OnValidSubmit="SaveAsync" OnInvalidSubmit="HandleInvalidSubmit">
                     <DataAnnotationsValidator />
                     <div class="admin-section-title">
                         <div>
@@ -92,14 +95,14 @@
 
                     <div class="admin-form-grid">
                         <label>Date
-                            <InputDate @bind-Value="EditorModel.Date" />
+                            <InputDate @bind-Value="EditorModel.Date" data-autofocus="true" />
                             @if (IsWeekend(EditorModel.Date))
                             {
                                 <small>This falls on a @EditorModel.Date.DayOfWeek, which is already excluded from ordinary leave.</small>
                             }
                         </label>
                         <label>Name
-                            <InputText @bind-Value="EditorModel.Name" placeholder="Republic Day" />
+                            <InputText @bind-Value="EditorModel.Name" autocomplete="off" placeholder="Republic Day" />
                         </label>
 
                         <label class="span-two">Location
@@ -117,25 +120,34 @@
                     <ValidationSummary />
 
                     <div class="admin-form-actions">
-                        <button class="admin-button" type="submit" disabled="@IsSaving">
+                        <button class="admin-button" type="submit" data-master-save="true" disabled="@IsSaving">
                             @(IsSaving ? "Saving…" : "Save holiday")
                         </button>
+                        @if (EditorModel.Id == 0)
+                        {
+                            <button class="admin-button secondary" type="button" data-master-save-new="true" disabled="@IsSaving"
+                                    title="Save and add another (Ctrl+Shift+Enter)"
+                                    @onclick="SaveAndNewAsync">
+                                @(IsSaving ? "Saving…" : "Save & New")
+                            </button>
+                        }
                         @if (EditorModel.Id != 0)
                         {
                             @if (ConfirmingDelete)
                             {
                                 <span class="admin-confirm">
                                     Remove @EditorModel.Name?
-                                    <button class="admin-button danger" type="button" @onclick="DeleteAsync">Yes, remove</button>
-                                    <button class="admin-button secondary" type="button" @onclick="() => ConfirmingDelete = false">Cancel</button>
+                                    <button class="admin-button danger" type="button" disabled="@IsSaving" @onclick="DeleteAsync">Yes, remove</button>
+                                    <button class="admin-button secondary" type="button" disabled="@IsSaving" @onclick="() => ConfirmingDelete = false">Cancel</button>
                                 </span>
                             }
                             else
                             {
-                                <button class="admin-button secondary" type="button" @onclick="() => ConfirmingDelete = true">Remove</button>
+                                <button class="admin-button secondary" type="button" disabled="@IsSaving" @onclick="() => ConfirmingDelete = true">Remove</button>
                             }
                         }
                     </div>
+                    <p class="admin-kbd-hints">@MasterFormHelper.KeyboardHintText</p>
 
                     @if (EditorModel.Id != 0)
                     {
@@ -161,6 +173,8 @@
     private string StatusClass = "success";
     private bool IsSaving;
     private bool ConfirmingDelete;
+    private bool _focusEditorPending;
+    private bool _focusInvalidPending;
 
     private static IReadOnlyList<int> SelectableYears { get; } =
         Enumerable.Range(DateTime.UtcNow.Year - 2, 6).ToList();
@@ -177,6 +191,31 @@
         TenantKey = Tenants.FirstOrDefault()?.TenantKey ?? "kapson";
         await RefreshAsync();
         NewHoliday();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInvalidPending)
+        {
+            _focusInvalidPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirstInvalid", "#admin-holiday-editor");
+        }
+        else if (_focusEditorPending)
+        {
+            _focusEditorPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirst", "#admin-holiday-editor", false);
+        }
+    }
+
+    private async Task SafeInvokeFocusAsync(string fn, params object?[] args)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(fn, args);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
     }
 
     private async Task ChangeTenant(ChangeEventArgs args)
@@ -205,8 +244,9 @@
         EditorModel = new LeaveHolidayAdminDto
         {
             TenantKey = TenantKey,
-            Date = new DateOnly(Year, 1, 1)
+            Date = MasterFormHelper.SafeDate(Year, 1, 1)
         };
+        _focusEditorPending = true;
     }
 
     private void EditHoliday(LeaveHolidayAdminDto holiday)
@@ -221,13 +261,33 @@
             Name = holiday.Name,
             LocationCode = holiday.LocationCode
         };
+        _focusEditorPending = true;
     }
 
-    private async Task SaveAsync()
+    private void HandleInvalidSubmit() => _focusInvalidPending = true;
+
+    private Task SaveAsync() => SaveCoreAsync(addAnother: false);
+
+    private Task SaveAndNewAsync() => SaveCoreAsync(addAnother: true);
+
+    private async Task SaveCoreAsync(bool addAnother)
     {
+        if (IsSaving) return;
+
+        EditorModel.Name = (EditorModel.Name ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(EditorModel.Name))
+        {
+            StatusClass = "error";
+            StatusMessage = "Holiday Name is required.";
+            _focusEditorPending = true;
+            return;
+        }
+
         try
         {
             IsSaving = true;
+            var isNew = EditorModel.Id == 0;
+            var savedName = EditorModel.Name;
             EditorModel.TenantKey = TenantKey;
             var id = await LeaveConfiguration.SaveHolidayAsync(EditorModel);
 
@@ -235,11 +295,18 @@
             Year = EditorModel.Date.Year;
             await RefreshAsync();
 
-            var saved = Holidays.FirstOrDefault(holiday => holiday.Id == id);
-            if (saved is not null) { EditHoliday(saved); }
-
             StatusClass = "success";
-            StatusMessage = $"{EditorModel.Name} saved.";
+            StatusMessage = $"{savedName} saved.";
+
+            if (addAnother && isNew)
+            {
+                NewHoliday();
+            }
+            else
+            {
+                var saved = Holidays.FirstOrDefault(holiday => holiday.Id == id);
+                if (saved is not null) { EditHoliday(saved); }
+            }
         }
         catch (Exception ex)
         {
@@ -251,6 +318,7 @@
 
     private async Task DeleteAsync()
     {
+        if (IsSaving) return;
         try
         {
             IsSaving = true;

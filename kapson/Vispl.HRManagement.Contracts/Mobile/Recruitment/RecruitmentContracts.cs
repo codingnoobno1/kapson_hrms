@@ -144,8 +144,8 @@ public sealed class ChangeApplicationStageRequest
 
 public sealed class ApplicationDecisionRequest
 {
-    [Required, RegularExpression("^(shortlist|reject|return)$")] public string Decision { get; set; } = string.Empty;
-    [Required, StringLength(1000)] public string Reason { get; set; } = string.Empty;
-    public bool NotifyCandidate { get; set; }
-    [Required, StringLength(200)] public string RowVersion { get; set; } = string.Empty;
+    [Required, RegularExpression("^(shortlist|approve|reject|return)$")] public string Decision { get; set; } = string.Empty;
+    [StringLength(1000)] public string? Reason { get; set; }
+    public bool NotifyCandidate { get; set; } = true;
+    [StringLength(200)] public string? RowVersion { get; set; }
 }

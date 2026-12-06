@@ -36,6 +36,7 @@ public static class ImplementedEndpoints
         ("GET",  "api/candidate/v1/onboarding/{}"),
         ("POST", "api/candidate/v1/onboarding/{}/tasks/{}/form"),
         ("POST", "api/candidate/v1/onboarding/{}/tasks/{}/document"),
+        ("POST", "api/candidate/v1/onboarding/{}/documents/{}"),
 
         // Token issuance.
         ("POST", "api/mobile/v1/auth/token"),
@@ -53,12 +54,18 @@ public static class ImplementedEndpoints
         // Tenant master data.
         ("GET",  "api/mobile/v1/masters"),
 
-        // Recruitment reads that are backed by real persistence.
+        // Recruitment reads and mutations backed by real persistence.
         ("GET",  "api/mobile/v1/recruitment/jobs"),
         ("GET",  "api/mobile/v1/recruitment/jobs/{}"),
+        ("POST", "api/mobile/v1/recruitment/jobs/draft"),
+        ("PUT",  "api/mobile/v1/recruitment/jobs/{}/draft"),
+        ("POST", "api/mobile/v1/recruitment/jobs/{}/publish"),
+        ("POST", "api/mobile/v1/recruitment/jobs/{}/status"),
         ("GET",  "api/mobile/v1/recruitment/applications"),
         ("GET",  "api/mobile/v1/recruitment/applications/{}"),
         ("POST", "api/mobile/v1/recruitment/applications/{}/stage"),
+        ("POST", "api/mobile/v1/recruitment/applications/{}/decision"),
+        ("POST", "api/mobile/v1/recruitment/applications/{}/rating"),
         ("GET",  "api/mobile/v1/recruitment/applications/{}/documents/{}"),
 
         // Home dashboard and notifications.
@@ -214,6 +221,8 @@ public static class ImplementedEndpoints
         typeof(BM.ITF.Mobile.IInterviewService),
         typeof(BM.ITF.Mobile.IMobileNotificationService),
         typeof(BM.ITF.Mobile.IMobileHomeService),
+        typeof(BM.ITF.Mobile.IMobileJobService),
+        typeof(BM.ITF.Mobile.IMobileApplicationService),
         typeof(BM.ITF.Mobile.IAttendanceService),
         typeof(BM.ITF.Mobile.IEmployeeKpiService),
         typeof(BM.ITF.Mobile.IHrDashboardService),

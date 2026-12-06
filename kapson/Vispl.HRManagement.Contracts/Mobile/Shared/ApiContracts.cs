@@ -109,7 +109,8 @@ public sealed record MutationResultDto(
     string State,
     string? RowVersion,
     DateTimeOffset OccurredUtc,
-    string? Message = null);
+    string? Message = null,
+    IReadOnlyDictionary<string, string>? Details = null);
 
 public sealed record MobileFeatureStatusDto(
     string Module,

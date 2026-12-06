@@ -4,6 +4,7 @@
 @inject ILeaveConfigurationService LeaveConfig
 @inject HrPortalCaller PortalCaller
 @inject HrToastService Toast
+@inject IJSRuntime JS
 
 <PageTitle>Holiday | HR Portal</PageTitle>
 
@@ -18,11 +19,12 @@
                         <option value="@y">@y</option>
                     }
                 </select>
-                <button class="hr-icon-button" type="button" title="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
-                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search" @onclick="() => ShowSearch = !ShowSearch"><HrIcon Name="search" /></button>
+                <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
+                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search" aria-label="Search" @onclick="ToggleSearch"><HrIcon Name="search" /></button>
                 @if (CanManage)
                 {
-                    <button class="hr-button small" type="button" @onclick="OpenNew">
+                    <button class="hr-button small" type="button" data-master-add="true"
+                            title="Add Holiday (Alt+N)" @onclick="OpenNew">
                         <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Holiday
                     </button>
                 }
@@ -67,8 +69,8 @@
                             @if (CanManage)
                             {
                                 <td class="hr-col-actions">
-                                    <button class="hr-action-icon" type="button" title="Edit" @onclick="() => OpenEdit(h)"><HrIcon Name="edit" Size="17" /></button>
-                                    <button class="hr-action-icon danger" type="button" title="Delete" @onclick="() => DeleteAsync(h)"><HrIcon Name="trash" Size="17" /></button>
+                                    <button class="hr-action-icon" type="button" title="Edit" aria-label="Edit @h.Name" @onclick="() => OpenEdit(h)"><HrIcon Name="edit" Size="17" /></button>
+                                    <button class="hr-action-icon danger" type="button" title="Delete" aria-label="Delete @h.Name" @onclick="() => AskDelete(h)"><HrIcon Name="trash" Size="17" /></button>
                                 </td>
                             }
                         </tr>
@@ -81,51 +83,113 @@
 
 @if (Editor is not null)
 {
-    <div class="hr-modal-backdrop" @onclick="() => Editor = null"></div>
-    <div class="hr-modal" role="dialog" aria-modal="true" aria-label="Add Holiday">
+    var isNew = Editor.Id == 0;
+
+    <div class="hr-modal-backdrop" @onclick="CloseEditor"></div>
+    <div class="hr-modal" role="dialog" aria-modal="true" data-master-form="true"
+         aria-label="@(isNew ? "Add Holiday" : "Edit Holiday")">
         <div class="hr-modal-head">
-            <h2>@(Editor.Id == 0 ? "Add Holiday" : "Edit Holiday")</h2>
-            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="() => Editor = null">✕</button>
+            <h2>@(isNew ? "Add Holiday" : "Edit Holiday")</h2>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseEditor">✕</button>
+        </div>
+        <form @onsubmit="() => SaveAsync(addAnother: false)" @onsubmit:preventDefault novalidate class="hr-modal-form">
+            <div class="hr-modal-body">
+                @if (SaveError is not null) { <div class="hr-alert error compact" role="alert">@SaveError</div> }
+
+                <h3 class="hr-modal-section-title">Basic Information</h3>
+                <div class="hr-form-grid">
+                    <label>Holiday Name<span class="hr-req">*</span>
+                        <input type="text"
+                               data-autofocus="true"
+                               value="@Editor.Name"
+                               @oninput="OnNameInput"
+                               maxlength="120"
+                               autocomplete="off"
+                               class="@InvalidClass("name")"
+                               aria-invalid="@HasErrorAttr("name")"
+                               placeholder="e.g., Diwali..." />
+                        @if (FieldError("name") is { } nameErr) { <small class="hr-field-err">@nameErr</small> }
+                    </label>
+                    <label>Holiday Date<span class="hr-req">*</span>
+                        <input type="date"
+                               @bind="Editor.Date"
+                               class="@InvalidClass("date")"
+                               aria-invalid="@HasErrorAttr("date")" />
+                        @if (FieldError("date") is { } dateErr) { <small class="hr-field-err">@dateErr</small> }
+                    </label>
+                </div>
+
+                <h3 class="hr-modal-section-title">Holiday Details</h3>
+                <div class="hr-form-grid">
+                    <label>Holiday Type<span class="hr-req">*</span>
+                        <select @bind="HolidayType">
+                            <option value="National">National</option>
+                            <option value="Regional">Regional</option>
+                            <option value="Restricted">Restricted</option>
+                            <option value="Company">Company</option>
+                        </select>
+                    </label>
+                    <label>Location Code (blank = All)
+                        <input type="text" @bind="Editor.LocationCode" @bind:event="oninput" maxlength="50"
+                               autocomplete="off" placeholder="e.g., STR-CHD-01" />
+                    </label>
+                </div>
+
+                <h3 class="hr-modal-section-title">Description &amp; Details</h3>
+                <div class="hr-form-grid">
+                    <label class="hr-form-wide">Description
+                        <input type="text" @bind="HolidayDesc" @bind:event="oninput" maxlength="250"
+                               placeholder="e.g., Festival celebration description" />
+                    </label>
+                </div>
+
+                <h3 class="hr-modal-section-title">Status</h3>
+                <div class="hr-form-grid">
+                    <label>Status<span class="hr-req">*</span>
+                        <select><option value="Active">Active</option></select>
+                    </label>
+                </div>
+            </div>
+            <div class="hr-modal-foot">
+                <span class="hr-kbd-hints">@MasterFormHelper.KeyboardHintText</span>
+                <div class="hr-modal-actions">
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">Cancel</button>
+                    @if (isNew)
+                    {
+                        <button type="button" class="hr-button small ghost" data-master-save-new="true" disabled="@IsSaving"
+                                title="Save and add another (Ctrl+Shift+Enter)"
+                                @onclick="() => SaveAsync(addAnother: true)">
+                            @(IsSaving ? "Saving…" : "Save & New")
+                        </button>
+                    }
+                    <button type="submit" class="hr-button small" data-master-save="true" disabled="@IsSaving">
+                        @(IsSaving ? "Saving…" : "Save")
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+}
+
+@if (PendingDelete is { } doomed)
+{
+    <div class="hr-modal-backdrop" @onclick="CloseDelete"></div>
+
+    <div class="hr-modal hr-modal-small" role="dialog" aria-modal="true" aria-label="Delete Holiday">
+        <div class="hr-modal-head">
+            <h2>Delete Holiday</h2>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseDelete">✕</button>
         </div>
         <div class="hr-modal-body">
-            @if (SaveError is not null) { <div class="hr-alert error compact">@SaveError</div> }
-
-            <h3 class="hr-modal-section-title">Basic Information</h3>
-            <div class="hr-form-grid">
-                <label>Holiday Name<span class="hr-req">*</span><input @bind="Editor.Name" placeholder="e.g., Diwali..." /></label>
-                <label>Holiday Date<span class="hr-req">*</span><input type="date" @bind="Editor.Date" /></label>
-            </div>
-
-            <h3 class="hr-modal-section-title">Holiday Details</h3>
-            <div class="hr-form-grid">
-                <label>Holiday Type<span class="hr-req">*</span>
-                    <select @bind="HolidayType">
-                        <option value="National">National</option>
-                        <option value="Regional">Regional</option>
-                        <option value="Restricted">Restricted</option>
-                        <option value="Company">Company</option>
-                    </select>
-                </label>
-                <label>Location Code (blank = All)<input @bind="Editor.LocationCode" placeholder="e.g., STR-CHD-01" /></label>
-            </div>
-
-            <h3 class="hr-modal-section-title">Description &amp; Details</h3>
-            <div class="hr-form-grid">
-                <label class="hr-form-wide">Description<input @bind="HolidayDesc" placeholder="e.g., Festival celebration description" /></label>
-            </div>
-
-            <h3 class="hr-modal-section-title">Status</h3>
-            <div class="hr-form-grid">
-                <label>Status<span class="hr-req">*</span>
-                    <select><option value="Active">Active</option></select>
-                </label>
-            </div>
+            <p>Delete <strong>@doomed.Name</strong> (@doomed.Date.ToString("dd-MMM-yyyy"))? This cannot be undone.</p>
         </div>
         <div class="hr-modal-foot">
-            <span></span>
+            <span class="hr-kbd-hints">Esc Cancel</span>
             <div class="hr-modal-actions">
-                <button type="button" class="hr-button small ghost" @onclick="() => Editor = null">✕ Cancel</button>
-                <button type="button" class="hr-button small" disabled="@IsSaving" @onclick="SaveAsync">@(IsSaving ? "Saving…" : "💾 Save")</button>
+                <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseDelete">Cancel</button>
+                <button type="button" class="hr-button small danger" disabled="@IsSaving" @onclick="ConfirmDeleteAsync">
+                    @(IsSaving ? "Deleting…" : "Delete")
+                </button>
             </div>
         </div>
     </div>
@@ -147,6 +211,11 @@
 
     private List<LeaveHolidayAdminDto> Items = [];
     private LeaveHolidayAdminDto? Editor;
+    private LeaveHolidayAdminDto? PendingDelete;
+    private readonly Dictionary<string, string> FieldErrors = new(StringComparer.OrdinalIgnoreCase);
+    private bool _focusEditorPending;
+    private bool _focusInvalidPending;
+
     private string HolidayType = "National";
     private string HolidayDesc = string.Empty;
 
@@ -166,6 +235,37 @@
         catch (Exception ex) { PageError = ex.Message; }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInvalidPending)
+        {
+            _focusInvalidPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirstInvalid", ".hr-modal[role='dialog']");
+        }
+        else if (_focusEditorPending)
+        {
+            _focusEditorPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirst", ".hr-modal[role='dialog']", false);
+        }
+    }
+
+    private async Task SafeInvokeFocusAsync(string fn, params object?[] args)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(fn, args);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    private void ToggleSearch()
+    {
+        ShowSearch = !ShowSearch;
+        if (!ShowSearch) Search = string.Empty;
+    }
+
     private async Task LoadAsync()
     {
         try
@@ -181,43 +281,137 @@
     private void OpenNew()
     {
         SaveError = null;
+        FieldErrors.Clear();
         HolidayType = "National";
         HolidayDesc = string.Empty;
-        Editor = new LeaveHolidayAdminDto { TenantKey = EffectiveTenant, Date = new DateOnly(SelectedYear, DateTime.Today.Month, DateTime.Today.Day) };
+        Editor = new LeaveHolidayAdminDto
+        {
+            TenantKey = EffectiveTenant,
+            Date = MasterFormHelper.SafeDate(SelectedYear, DateTime.Today.Month, DateTime.Today.Day)
+        };
+        _focusEditorPending = true;
     }
 
     private void OpenEdit(LeaveHolidayAdminDto h)
     {
         SaveError = null;
+        FieldErrors.Clear();
         Editor = new LeaveHolidayAdminDto { Id = h.Id, TenantKey = h.TenantKey, Date = h.Date, Name = h.Name, LocationCode = h.LocationCode };
+        _focusEditorPending = true;
     }
 
-    private async Task SaveAsync()
+    private void CloseEditor()
+    {
+        if (IsSaving) return;
+        Editor = null;
+        SaveError = null;
+        FieldErrors.Clear();
+    }
+
+    private void AskDelete(LeaveHolidayAdminDto h) => PendingDelete = h;
+
+    private void CloseDelete()
+    {
+        if (IsSaving) return;
+        PendingDelete = null;
+    }
+
+    private void OnNameInput(ChangeEventArgs e)
     {
         if (Editor is null) return;
+        Editor.Name = e.Value?.ToString() ?? string.Empty;
+        FieldErrors.Remove("name");
+    }
+
+    private string? FieldError(string key) => FieldErrors.TryGetValue(key, out var msg) ? msg : null;
+    private string InvalidClass(string key) => FieldErrors.ContainsKey(key) ? "hr-field-invalid" : string.Empty;
+    private string? HasErrorAttr(string key) => FieldErrors.ContainsKey(key) ? "true" : null;
+
+    private bool ValidateEditor()
+    {
+        FieldErrors.Clear();
+        SaveError = null;
+        if (Editor is null) return false;
+
+        Editor.Name = (Editor.Name ?? string.Empty).Trim();
+        Editor.LocationCode = string.IsNullOrWhiteSpace(Editor.LocationCode)
+            ? null
+            : Editor.LocationCode.Trim().ToUpperInvariant();
+
+        if (string.IsNullOrWhiteSpace(Editor.Name))
+        {
+            FieldErrors["name"] = "Holiday Name is required.";
+        }
+
+        if (Editor.Date.Year < 1900 || Editor.Date.Year > 2100)
+        {
+            FieldErrors["date"] = "Choose a valid Holiday Date.";
+        }
+        else if (Items.Any(h => h.Id != Editor.Id
+                                && h.Date == Editor.Date
+                                && string.Equals(h.LocationCode ?? string.Empty, Editor.LocationCode ?? string.Empty, StringComparison.OrdinalIgnoreCase)))
+        {
+            FieldErrors["date"] = $"A holiday is already scheduled on {Editor.Date:dd-MMM-yyyy} for this location scope.";
+        }
+
+        if (FieldErrors.Count > 0)
+        {
+            SaveError = "Please fix the highlighted fields before saving.";
+            _focusInvalidPending = true;
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task SaveAsync(bool addAnother)
+    {
+        if (Editor is null || IsSaving) return;
+        if (!ValidateEditor()) return;
+
         try
         {
             IsSaving = true;
             SaveError = null;
-            if (string.IsNullOrWhiteSpace(Editor.Name)) { SaveError = "Holiday Name is required."; return; }
+            var isNew = Editor.Id == 0;
+            var savedName = Editor.Name;
+            var savedYear = Editor.Date.Year;
+
             await LeaveConfig.SaveHolidayAsync(Editor);
-            Toast.Success($"Holiday '{Editor.Name}' saved.");
-            SelectedYear = Editor.Date.Year;
-            Editor = null;
+            Toast.Success($"Holiday \"{savedName}\" saved.");
+            SelectedYear = savedYear;
             await LoadAsync();
+
+            if (addAnother && isNew)
+            {
+                OpenNew();
+            }
+            else
+            {
+                Editor = null;
+            }
         }
         catch (Exception ex) { SaveError = ex.Message; }
         finally { IsSaving = false; }
     }
 
-    private async Task DeleteAsync(LeaveHolidayAdminDto h)
+    private async Task ConfirmDeleteAsync()
     {
+        if (PendingDelete is not { } doomed || IsSaving) return;
+
         try
         {
-            await LeaveConfig.DeleteHolidayAsync(EffectiveTenant, h.Id);
-            Toast.Success($"Holiday '{h.Name}' removed.");
+            IsSaving = true;
+            await LeaveConfig.DeleteHolidayAsync(EffectiveTenant, doomed.Id);
+            PendingDelete = null;
+            Toast.Success($"Holiday \"{doomed.Name}\" removed.");
             await LoadAsync();
         }
-        catch (Exception ex) { ListError = ex.Message; }
+        catch (Exception ex)
+        {
+            PendingDelete = null;
+            ListError = ex.Message;
+        }
+        finally { IsSaving = false; }
     }
 }

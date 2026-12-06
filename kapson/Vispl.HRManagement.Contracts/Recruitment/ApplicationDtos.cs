@@ -25,9 +25,9 @@ public static class ApplicationStages
     /// <summary>Stages HR may move an application into, keyed by the current stage.</summary>
     private static readonly Dictionary<string, string[]> HrTransitions = new(StringComparer.OrdinalIgnoreCase)
     {
-        [Applied] = [Screening, Rejected],
+        [Applied] = [Screening, Shortlisted, Rejected],
         [Screening] = [Shortlisted, Rejected],
-        [Shortlisted] = [Interviewing, Rejected],
+        [Shortlisted] = [Interviewing, Offered, Rejected],
         [Interviewing] = [Offered, Rejected],
         [Offered] = [Rejected]
     };
@@ -269,7 +269,8 @@ public sealed record OnboardingDto(
     int OutstandingRequiredCount,
     IReadOnlyList<OnboardingTaskDto> Tasks,
     DateTimeOffset StartedUtc,
-    DateTimeOffset? CompletedUtc);
+    DateTimeOffset? CompletedUtc,
+    IReadOnlyList<ApplicationDocumentDto>? Documents = null);
 
 /// <summary>One application, as the person who submitted it is allowed to see it.</summary>
 public sealed record CandidateApplicationDto(

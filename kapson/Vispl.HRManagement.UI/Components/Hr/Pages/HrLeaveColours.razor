@@ -17,7 +17,7 @@
 *@
 
 <HrSettingsPage TenantKey="@TenantKey" Title="Leave Type Colours" Error="@PageError">
-    <section class="hr-panel hr-crud-card">
+    <section class="hr-panel hr-crud-card" data-master-form="true">
         <div class="hr-crud-head">
             <h2>Leave Type Colours</h2>
             <div class="hr-crud-tools">
@@ -25,7 +25,7 @@
                         @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
                 @if (CanManage)
                 {
-                    <button class="hr-button small" type="button" @onclick="SaveAsync" disabled="@(IsBusy || !HasChanges)">
+                    <button class="hr-button small" type="button" data-master-save="true" @onclick="SaveAsync" disabled="@(IsBusy || !HasChanges)">
                         @(IsBusy ? "Saving…" : "Save changes")
                     </button>
                 }
@@ -78,6 +78,7 @@
                             </td>
                             <td>
                                 <input value="@policy.Emoji" maxlength="8" style="width:64px" disabled="@(!CanManage)"
+                                       @oninput="args => policy.Emoji = args.Value?.ToString()?.Trim() ?? string.Empty"
                                        @onchange="args => policy.Emoji = args.Value?.ToString()?.Trim() ?? string.Empty" />
                             </td>
                             <td>
@@ -144,6 +145,7 @@
 
     private async Task SaveAsync()
     {
+        if (IsBusy) return;
         IsBusy = true;
         ListError = null;
         Notice = null;

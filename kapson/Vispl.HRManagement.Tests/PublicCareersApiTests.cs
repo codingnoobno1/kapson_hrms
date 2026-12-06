@@ -112,5 +112,20 @@ public sealed class PublicCareersApiTests
     {
         public Task InviteAsync(string tenantKey, string email, string fullName, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
+
+        public Task<CandidateOnboardingCredentials> IssueTemporaryOnboardingAccessAsync(
+            string tenantKey,
+            long candidateId,
+            string email,
+            string fullName,
+            string jobTitle,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CandidateOnboardingCredentials(
+                $"KAP-ONB-{candidateId:D4}",
+                email,
+                "Kapsons@1234",
+                "https://app-kapson-dev-um4u7q.azurewebsites.net/download",
+                false,
+                null));
     }
 }

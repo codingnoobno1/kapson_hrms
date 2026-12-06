@@ -70,6 +70,8 @@ public static class BusinessServiceCollectionExtensions
         services.AddScoped<Vispl.HRManagement.BM.ITF.Mobile.ILeavePolicyService, Mobile.LeaveService>();
         services.AddScoped<Vispl.HRManagement.BM.ITF.Mobile.IMobileConfigurationService, Mobile.MobileConfigurationService>();
         services.AddScoped<Vispl.HRManagement.BM.ITF.Mobile.IRecruitmentDashboardService, Mobile.RecruitmentDashboardService>();
+        services.AddScoped<Vispl.HRManagement.BM.ITF.Mobile.IMobileJobService, Mobile.MobileJobService>();
+        services.AddScoped<Vispl.HRManagement.BM.ITF.Mobile.IMobileApplicationService, Mobile.MobileApplicationService>();
         services.AddScoped<Vispl.HRManagement.BM.ITF.Mobile.IMobileSearchService, Mobile.MobileSearchService>();
         services.AddScoped<Vispl.HRManagement.BM.ITF.Mobile.IMobileCalendarService, Mobile.MobileCalendarService>();
         services.AddScoped<Vispl.HRManagement.BM.ITF.Mobile.IMobileProfileService, Mobile.MobileProfileService>();

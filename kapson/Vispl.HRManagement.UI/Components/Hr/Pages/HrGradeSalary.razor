@@ -6,6 +6,7 @@
 @inject IMasterDataService Masters
 @inject HrPortalCaller PortalCaller
 @inject HrToastService Toast
+@inject IJSRuntime JS
 
 <PageTitle>Link Allowances/Deduction with Grade | HR Portal</PageTitle>
 
@@ -93,7 +94,9 @@
                         </div>
                         @if (CanManage)
                         {
-                            <button class="hr-button small" type="button" @onclick="OpenAddModal" disabled="@(Editing is null)">
+                            <button class="hr-button small" type="button" data-master-add="true"
+                                    title="Add Allowance/Deduction (Alt+N)"
+                                    @onclick="OpenAddModal" disabled="@(Editing is null)">
                                 <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Allowance/Deduction
                             </button>
                             <button class="hr-button small ghost" type="button" @onclick="OpenOrderModal"
@@ -200,122 +203,141 @@
 
 @if (Modal is { } modal)
 {
-    var modalTitle = modal.EditingRow is null
+    var isNew = modal.EditingRow is null;
+    var modalTitle = isNew
         ? "Add Allowances/Deduction with Grade"
         : "Edit Allowances/Deduction with Grade";
 
     <div class="hr-modal-backdrop" @onclick="CloseModal"></div>
 
-    <div class="hr-modal hr-grade-modal" role="dialog" aria-modal="true" aria-label="@modalTitle">
+    <div class="hr-modal hr-grade-modal" role="dialog" aria-modal="true" data-master-form="true" aria-label="@modalTitle">
         <div class="hr-modal-head hr-order-modal-head">
             <span class="hr-order-modal-spacer" aria-hidden="true"></span>
             <h2>@modalTitle</h2>
-            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="CloseModal" disabled="@IsSaving">✕</button>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" @onclick="CloseModal" disabled="@IsSaving">✕</button>
         </div>
 
-        <div class="hr-modal-body">
-            @if (ModalError is not null)
-            {
-                <div class="hr-alert error compact" style="margin-bottom:12px;">@ModalError</div>
-            }
+        <form @onsubmit="() => SaveModalAsync(addAnother: false)" @onsubmit:preventDefault novalidate class="hr-modal-form">
+            <div class="hr-modal-body">
+                @if (ModalError is not null)
+                {
+                    <div class="hr-alert error compact" role="alert" style="margin-bottom:12px;">@ModalError</div>
+                }
 
-            <div class="hr-form-grid">
-                <label>
-                    State
-                    <input type="text" value="@SelectedState" readonly class="hr-input-readonly" />
-                </label>
-                <label>
-                    Grade Name
-                    <input type="text" value="@(Editing?.GradeName ?? Editing?.GradeCode ?? "")" readonly class="hr-input-readonly" />
-                </label>
-            </div>
-
-            <hr class="hr-modal-divider" />
-
-            <div class="hr-form-grid">
-                <label>
-                    Allowances/Deduction<span class="hr-req">*</span>
-                    <select value="@modal.ComponentCode" @onchange="OnModalComponentChanged">
-                        <option value="">Select</option>
-                        @foreach (var opt in AllComponentOptions)
-                        {
-                            <option value="@opt.Code">@opt.Name</option>
-                        }
-                    </select>
-                </label>
-                <label>
-                    Calculation On<span class="hr-req">*</span>
-                    <select value="@modal.CalculationOn" @onchange="OnModalCalcChanged">
-                        <option value="">Select</option>
-                        <option value="@CalcOnAmount">% On Amount</option>
-                        <option value="@CalcOnSalary">Calculate on Salary</option>
-                    </select>
-                </label>
-
-                <div class="hr-grade-radio-field">
-                    <span class="hr-grade-field-title">Select</span>
-                    <div class="hr-grade-radio-row">
-                        <label class="hr-radio-opt">
-                            <input type="radio" name="gradeValueMode" value="Percentage"
-                                   checked="@(modal.ValueMode == "Percentage")"
-                                   @onchange='() => SetValueMode("Percentage")' />
-                            <span>Percentage</span>
-                        </label>
-                        <label class="hr-radio-opt">
-                            <input type="radio" name="gradeValueMode" value="Value"
-                                   checked="@(modal.ValueMode == "Value")"
-                                   @onchange='() => SetValueMode("Value")' />
-                            <span>Value</span>
-                        </label>
-                    </div>
+                <div class="hr-form-grid">
+                    <label>
+                        State
+                        <input type="text" value="@SelectedState" readonly tabindex="-1" class="hr-input-readonly" />
+                    </label>
+                    <label>
+                        Grade Name
+                        <input type="text" value="@(Editing?.GradeName ?? Editing?.GradeCode ?? "")" readonly tabindex="-1" class="hr-input-readonly" />
+                    </label>
                 </div>
 
-                <label>
-                    @(modal.ValueMode == "Percentage" ? "Percentage" : "Value")
-                    <input type="text"
-                           placeholder="@(modal.ValueMode == "Percentage" ? "30%" : "e.g. 2500")"
-                           value="@modal.ValueText"
-                           @oninput="e => modal.ValueText = e.Value?.ToString() ?? string.Empty" />
-                </label>
+                <hr class="hr-modal-divider" />
 
-                <label>
-                    Vary on Days
-                    <select value="@(modal.VaryOnDays ? "Yes" : "No")"
-                            @onchange='e => modal.VaryOnDays = string.Equals(e.Value?.ToString(), "Yes", StringComparison.OrdinalIgnoreCase)'>
-                        <option value="Yes">Yes</option>
-                        <option value="No">No</option>
-                    </select>
-                </label>
+                <div class="hr-form-grid">
+                    <label>
+                        Allowances/Deduction<span class="hr-req">*</span>
+                        <select data-autofocus="true"
+                                value="@modal.ComponentCode"
+                                @onchange="OnModalComponentChanged"
+                                class="@InvalidClass("component")"
+                                aria-invalid="@HasErrorAttr("component")">
+                            <option value="">Select</option>
+                            @foreach (var opt in AllComponentOptions)
+                            {
+                                <option value="@opt.Code">@opt.Name</option>
+                            }
+                        </select>
+                        @if (FieldError("component") is { } compErr) { <small class="hr-field-err">@compErr</small> }
+                    </label>
+                    <label>
+                        Calculation On<span class="hr-req">*</span>
+                        <select value="@modal.CalculationOn"
+                                @onchange="OnModalCalcChanged"
+                                class="@InvalidClass("calcOn")"
+                                aria-invalid="@HasErrorAttr("calcOn")">
+                            <option value="">Select</option>
+                            <option value="@CalcOnAmount">% On Amount</option>
+                            <option value="@CalcOnSalary">Calculate on Salary</option>
+                        </select>
+                        @if (FieldError("calcOn") is { } calcErr) { <small class="hr-field-err">@calcErr</small> }
+                    </label>
+
+                    <div class="hr-grade-radio-field">
+                        <span class="hr-grade-field-title">Select</span>
+                        <div class="hr-grade-radio-row">
+                            <label class="hr-radio-opt">
+                                <input type="radio" name="gradeValueMode" value="Percentage"
+                                       checked="@(modal.ValueMode == "Percentage")"
+                                       @onchange='() => SetValueMode("Percentage")' />
+                                <span>Percentage</span>
+                            </label>
+                            <label class="hr-radio-opt">
+                                <input type="radio" name="gradeValueMode" value="Value"
+                                       checked="@(modal.ValueMode == "Value")"
+                                       @onchange='() => SetValueMode("Value")' />
+                                <span>Value</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <label>
+                        @(modal.ValueMode == "Percentage" ? "Percentage" : "Value")<span class="hr-req">*</span>
+                        <input type="text"
+                               placeholder="@(modal.ValueMode == "Percentage" ? "30%" : "e.g. 2500")"
+                               value="@modal.ValueText"
+                               autocomplete="off"
+                               class="@InvalidClass("value")"
+                               aria-invalid="@HasErrorAttr("value")"
+                               @oninput="OnModalValueInput" />
+                        @if (FieldError("value") is { } valErr) { <small class="hr-field-err">@valErr</small> }
+                    </label>
+
+                    <label>
+                        Vary on Days
+                        <select value="@(modal.VaryOnDays ? "Yes" : "No")"
+                                @onchange='e => modal.VaryOnDays = string.Equals(e.Value?.ToString(), "Yes", StringComparison.OrdinalIgnoreCase)'>
+                            <option value="Yes">Yes</option>
+                            <option value="No">No</option>
+                        </select>
+                    </label>
+                </div>
             </div>
-        </div>
 
-        <div class="hr-order-modal-foot">
-            <button type="button" class="hr-order-btn-cancel" @onclick="CloseModal" disabled="@IsSaving">
-                <span aria-hidden="true">✕</span> Cancel
-            </button>
-            <button type="button" class="hr-order-btn-save" @onclick="SaveModalAsync" disabled="@IsSaving">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
-                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-                    <polyline points="17 21 17 13 7 13 7 21" />
-                    <polyline points="7 3 7 8 15 8" />
-                </svg>
-                @(IsSaving ? "Saving..." : "Save")
-            </button>
-        </div>
+            <div class="hr-modal-foot">
+                <span class="hr-kbd-hints">@MasterFormHelper.KeyboardHintText</span>
+                <div class="hr-modal-actions">
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" @onclick="CloseModal" disabled="@IsSaving">
+                        Cancel
+                    </button>
+                    @if (isNew)
+                    {
+                        <button type="button" class="hr-button small ghost" data-master-save-new="true" disabled="@IsSaving"
+                                title="Save and add another (Ctrl+Shift+Enter)"
+                                @onclick="() => SaveModalAsync(addAnother: true)">
+                            @(IsSaving ? "Saving…" : "Save & New")
+                        </button>
+                    }
+                    <button type="submit" class="hr-button small" data-master-save="true" disabled="@IsSaving">
+                        @(IsSaving ? "Saving…" : "Save")
+                    </button>
+                </div>
+            </div>
+        </form>
     </div>
 }
 
-@if (IsOrderModalOpen)
-{
-    <HrSetOrderModal TItem="GradeSalaryComponentDto"
-                     EntityLabel="Allowances/Deduction"
-                     Items="OrderDraft"
-                     LabelSelector="ComponentLabel"
-                     IsSaving="@IsSaving"
-                     OnCancel="CloseOrderModal"
-                     OnSave="SaveOrderAsync" />
-}
+<HrSetOrderModal TItem="GradeSalaryComponentDto"
+                 IsOpen="@IsOrderModalOpen"
+                 EntityLabel="Allowances/Deduction"
+                 Items="OrderDraft"
+                 LabelSelector="ComponentLabel"
+                 IsSaving="@IsSaving"
+                 OnCancel="CloseOrderModal"
+                 OnSave="SaveOrderAsync" />
 
 @code {
     [Parameter] public string? TenantKey { get; set; }
@@ -355,6 +377,9 @@
     private string? ModalError;
     private string? OrderError;
     private ComponentModalModel? Modal;
+    private readonly Dictionary<string, string> FieldErrors = new(StringComparer.OrdinalIgnoreCase);
+    private bool _focusModalPending;
+    private bool _focusInvalidPending;
 
     private sealed class ComponentModalModel
     {
@@ -367,6 +392,31 @@
     }
 
     protected override Task OnInitializedAsync() => LoadAsync(null);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInvalidPending)
+        {
+            _focusInvalidPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirstInvalid", ".hr-modal[role='dialog']");
+        }
+        else if (_focusModalPending)
+        {
+            _focusModalPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirst", ".hr-modal[role='dialog']", false);
+        }
+    }
+
+    private async Task SafeInvokeFocusAsync(string fn, params object?[] args)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(fn, args);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+    }
 
     private async Task LoadAsync(string? keepGrade)
     {
@@ -505,20 +555,23 @@
     private void OpenAddModal()
     {
         ModalError = null;
+        FieldErrors.Clear();
         Modal = new ComponentModalModel
         {
             EditingRow = null,
             ComponentCode = string.Empty,
-            CalculationOn = string.Empty,
+            CalculationOn = CalcOnAmount,
             ValueMode = "Percentage",
             ValueText = string.Empty,
             VaryOnDays = true
         };
+        _focusModalPending = true;
     }
 
     private void OpenEditModal(GradeSalaryComponentDto row)
     {
         ModalError = null;
+        FieldErrors.Clear();
         var isPct = row.CalculationType != SalaryCalculationTypes.Fixed;
         var key = $"{SelectedGradeCode}:{row.ComponentCode}";
         var calcPref = _calcOnMap.TryGetValue(key, out var savedPref)
@@ -535,6 +588,7 @@
                 : row.Value.ToString("0.##", CultureInfo.InvariantCulture),
             VaryOnDays = GetVaryOnDays(row)
         };
+        _focusModalPending = true;
     }
 
     private void CloseModal()
@@ -542,18 +596,28 @@
         if (IsSaving) return;
         Modal = null;
         ModalError = null;
+        FieldErrors.Clear();
     }
 
     private void OnModalComponentChanged(ChangeEventArgs e)
     {
         if (Modal is null) return;
         Modal.ComponentCode = e.Value?.ToString() ?? string.Empty;
+        FieldErrors.Remove("component");
     }
 
     private void OnModalCalcChanged(ChangeEventArgs e)
     {
         if (Modal is null) return;
         Modal.CalculationOn = e.Value?.ToString() ?? string.Empty;
+        FieldErrors.Remove("calcOn");
+    }
+
+    private void OnModalValueInput(ChangeEventArgs e)
+    {
+        if (Modal is null) return;
+        Modal.ValueText = e.Value?.ToString() ?? string.Empty;
+        FieldErrors.Remove("value");
     }
 
     private void SetValueMode(string mode)
@@ -562,32 +626,51 @@
         Modal.ValueMode = mode;
     }
 
-    private async Task SaveModalAsync()
+    private string? FieldError(string key) => FieldErrors.TryGetValue(key, out var msg) ? msg : null;
+    private string InvalidClass(string key) => FieldErrors.ContainsKey(key) ? "hr-field-invalid" : string.Empty;
+    private string? HasErrorAttr(string key) => FieldErrors.ContainsKey(key) ? "true" : null;
+
+    private async Task SaveModalAsync(bool addAnother)
     {
-        if (Editing is null || Modal is null) return;
+        if (Editing is null || Modal is null || IsSaving) return;
         ModalError = null;
+        FieldErrors.Clear();
 
         if (string.IsNullOrWhiteSpace(Modal.ComponentCode))
         {
-            ModalError = "Please select an Allowance/Deduction.";
-            return;
+            FieldErrors["component"] = "Please select an Allowance/Deduction.";
+        }
+        else if (Editing.Components.Any(c => !ReferenceEquals(c, Modal.EditingRow)
+                                             && string.Equals(c.ComponentCode, Modal.ComponentCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            FieldErrors["component"] = "This component is already linked to the selected grade.";
         }
 
         if (string.IsNullOrWhiteSpace(Modal.CalculationOn))
         {
-            ModalError = "Please select Calculation On (% On Amount or Calculate on Salary).";
-            return;
+            FieldErrors["calcOn"] = "Please select Calculation On.";
         }
 
         var cleaned = Modal.ValueText.Replace("%", string.Empty).Replace(",", string.Empty).Trim();
         if (!decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedVal) || parsedVal < 0)
         {
-            ModalError = "Please enter a valid non-negative Percentage or Value.";
+            FieldErrors["value"] = "Enter a valid non-negative number.";
+        }
+        else if (Modal.ValueMode == "Percentage" && parsedVal > 100)
+        {
+            FieldErrors["value"] = "Percentage cannot exceed 100%.";
+        }
+
+        if (FieldErrors.Count > 0)
+        {
+            ModalError = "Please fix the highlighted fields before saving.";
+            _focusInvalidPending = true;
             return;
         }
 
         var isDeduction = DeductionOptions.Any(d => string.Equals(d.Code, Modal.ComponentCode, StringComparison.OrdinalIgnoreCase));
         var opt = AllComponentOptions.FirstOrDefault(o => string.Equals(o.Code, Modal.ComponentCode, StringComparison.OrdinalIgnoreCase));
+        var isNew = Modal.EditingRow is null;
 
         var calcType = Modal.ValueMode == "Value"
             ? SalaryCalculationTypes.Fixed
@@ -619,7 +702,11 @@
         _varyOnDaysMap[prefKey] = Modal.VaryOnDays;
         _calcOnMap[prefKey] = Modal.CalculationOn;
 
-        await PersistEditingAsync("Allowance/Deduction linked to grade.", closeModal: true);
+        var saved = await PersistEditingAsync("Allowance/Deduction linked to grade.", closeModal: !(addAnother && isNew));
+        if (saved && addAnother && isNew)
+        {
+            OpenAddModal();
+        }
     }
 
     private async Task RemoveAndSaveAsync(GradeSalaryComponentDto row)
@@ -657,15 +744,15 @@
 
     private async Task SaveOrderAsync()
     {
-        if (Editing is null) return;
+        if (Editing is null || IsSaving) return;
         OrderError = null;
         Editing.Components = OrderDraft.ToList();
         await PersistEditingAsync("Allowance/Deduction order saved.", closeModal: false, closeOrder: true);
     }
 
-    private async Task PersistEditingAsync(string successMessage, bool closeModal, bool closeOrder = false)
+    private async Task<bool> PersistEditingAsync(string successMessage, bool closeModal, bool closeOrder = false)
     {
-        if (Editing is null) return;
+        if (Editing is null) return false;
         IsSaving = true;
         SaveError = null;
         ModalError = null;
@@ -679,12 +766,14 @@
             if (closeModal) Modal = null;
             if (closeOrder) IsOrderModalOpen = false;
             Toast.Success(successMessage);
+            return true;
         }
         catch (Exception ex)
         {
-            if (closeModal) ModalError = ex.Message;
+            if (closeModal || Modal is not null) ModalError = ex.Message;
             else if (closeOrder) OrderError = ex.Message;
             else SaveError = ex.Message;
+            return false;
         }
         finally
         {
