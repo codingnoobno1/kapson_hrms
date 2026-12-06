@@ -187,10 +187,12 @@
                     Allowance/Deduction Type<span class="hr-req">*</span>
                     <select value="@modal.SubType" @onchange="e => modal.SubType = e.Value?.ToString() ?? string.Empty">
                         <option value="">Select Sub Type</option>
-                        <option value="Fixed">Fixed</option>
-                        <option value="Percentage of Basic">Percentage of Basic</option>
-                        <option value="Percentage of Gross">Percentage of Gross</option>
-                        <option value="Formula / Variable">Formula / Variable</option>
+                        <option value="EPF">EPF</option>
+                        <option value="ESI">ESI</option>
+                        <option value="NA">NA</option>
+                        <option value="LWF">LWF</option>
+                        <option value="PF">PF</option>
+                        <option value="OTW">OTW</option>
                     </select>
                 </label>
                 <label>
@@ -228,10 +230,10 @@
         </div>
 
         <div class="hr-order-modal-foot">
-            <button type="button" class="hr-order-btn-cancel" @onclick="CloseModal" disabled="@IsSaving">
+            <button type="button" class="hr-order-btn cancel" @onclick="CloseModal" disabled="@IsSaving">
                 <span aria-hidden="true">✕</span> Cancel
             </button>
-            <button type="button" class="hr-order-btn-save" @onclick="SaveModalAsync" disabled="@IsSaving">
+            <button type="button" class="hr-order-btn save" @onclick="SaveModalAsync" disabled="@IsSaving">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
@@ -256,7 +258,7 @@
             <p>Mark <strong>@target.Name</strong> as inactive? Existing payroll records remain untouched.</p>
         </div>
         <div class="hr-order-modal-foot">
-            <button type="button" class="hr-order-btn-cancel" @onclick="() => PendingDelete = null" disabled="@IsSaving">✕ Cancel</button>
+            <button type="button" class="hr-order-btn cancel" @onclick="() => PendingDelete = null" disabled="@IsSaving">✕ Cancel</button>
             <button type="button" class="hr-button small danger" @onclick="ConfirmDeleteAsync" disabled="@IsSaving">
                 @(IsSaving ? "Deleting..." : "Delete")
             </button>
