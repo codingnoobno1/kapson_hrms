@@ -107,23 +107,35 @@
                                placeholder="e.g., Casual Leave" />
                         @if (FieldError("name") is { } nameErr) { <small class="hr-field-err">@nameErr</small> }
                     </label>
-                    <label>Leave Code<span class="hr-req">*</span>
+                    <label>
+                        <span class="hr-code-label-row">
+                            <span>Leave Code<span class="hr-req">*</span></span>
+                            @if (isNew)
+                            {
+                                <span class="hr-code-controls">
+                                    <span class="hr-code-auto">
+                                        <input type="checkbox" checked="@(!_codeManuallyEdited)" @onchange="OnAutoGenerateToggle" />
+                                        <span>Auto-generate</span>
+                                    </span>
+                                    @if (_codeManuallyEdited)
+                                    {
+                                        <button type="button" class="hr-code-suggest" @onclick="SuggestCode" title="Suggest a unique code">↻ Suggest</button>
+                                    }
+                                </span>
+                            }
+                        </span>
                         <input type="text"
                                value="@Editor.Code"
                                @oninput="OnCodeInput"
                                maxlength="32"
                                autocomplete="off"
-                               disabled="@(!isNew)"
+                               disabled="@(!isNew || !_codeManuallyEdited)"
                                class="@InvalidClass("code")"
                                aria-invalid="@HasErrorAttr("code")"
-                               placeholder="e.g., CL" />
+                               placeholder="e.g., CL, SL, EL" />
                         @if (FieldError("code") is { } codeErr)
                         {
                             <small class="hr-field-err">@codeErr</small>
-                        }
-                        else if (isNew)
-                        {
-                            <small class="hr-hint">Auto-filled from name; edit to customize.</small>
                         }
                     </label>
                     <label class="hr-form-wide">Description
@@ -343,8 +355,42 @@
         if (Editor is null) return;
         var text = e.Value?.ToString() ?? string.Empty;
         Editor.Code = text.ToUpperInvariant();
-        _codeManuallyEdited = !string.IsNullOrWhiteSpace(text);
+        _codeManuallyEdited = true;
         FieldErrors.Remove("code");
+    }
+
+    private void OnAutoGenerateToggle(ChangeEventArgs e)
+    {
+        if (Editor is null) return;
+        var auto = e.Value is true;
+        _codeManuallyEdited = !auto;
+        if (auto)
+        {
+            Editor.Code = BuildSuggestedCode(Editor.Name);
+            FieldErrors.Remove("code");
+        }
+    }
+
+    private void SuggestCode()
+    {
+        if (Editor is null) return;
+        Editor.Code = BuildSuggestedCode(Editor.Name, forceRandomIfEmpty: true);
+        FieldErrors.Remove("code");
+    }
+
+    private string BuildSuggestedCode(string? name, bool forceRandomIfEmpty = false)
+    {
+        var baseCode = new string((name ?? string.Empty).Trim().ToUpperInvariant()
+            .Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
+        while (baseCode.Contains("__")) baseCode = baseCode.Replace("__", "_");
+        baseCode = baseCode.Trim('_');
+        if (baseCode.Length > 16) baseCode = baseCode[..16];
+        if (string.IsNullOrWhiteSpace(baseCode))
+        {
+            if (!forceRandomIfEmpty) return string.Empty;
+            baseCode = $"LV{Random.Shared.Next(100, 999)}";
+        }
+        return baseCode;
     }
 
     private string? FieldError(string key) => FieldErrors.TryGetValue(key, out var msg) ? msg : null;

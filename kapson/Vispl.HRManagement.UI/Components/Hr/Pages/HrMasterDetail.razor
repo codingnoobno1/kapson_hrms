@@ -233,14 +233,29 @@
                         @if (FieldError("name") is { } nameErr) { <small class="hr-field-err">@nameErr</small> }
                     </label>
                     <label>
-                        @CodeLabel(MasterKey)<span class="hr-req">*</span>
+                        <span class="hr-code-label-row">
+                            <span>@CodeLabel(MasterKey)<span class="hr-req">*</span></span>
+                            @if (editor.Id == 0)
+                            {
+                                <span class="hr-code-controls">
+                                    <span class="hr-code-auto">
+                                        <input type="checkbox" checked="@(!_codeManuallyEdited)" @onchange="OnAutoGenerateToggle" />
+                                        <span>Auto-generate</span>
+                                    </span>
+                                    @if (_codeManuallyEdited)
+                                    {
+                                        <button type="button" class="hr-code-suggest" @onclick="SuggestCode" title="Suggest a unique code">↻ Suggest</button>
+                                    }
+                                </span>
+                            }
+                        </span>
                         <input type="text"
                                value="@editor.Code"
                                @oninput="OnCodeInput"
                                maxlength="50"
                                autocomplete="off"
-                               placeholder="CAPITALS_OR_DIGITS"
-                               disabled="@(editor.Id != 0)"
+                               placeholder="@CodePlaceholder(MasterKey)"
+                               disabled="@(editor.Id != 0 || !_codeManuallyEdited)"
                                class="@InvalidClass("code")"
                                aria-invalid="@HasErrorAttr("code")" />
                         @if (FieldError("code") is { } codeErr)
@@ -249,11 +264,7 @@
                         }
                         else if (editor.Id != 0)
                         {
-                            <small class="hr-hint">A code can't change once records use it.</small>
-                        }
-                        else
-                        {
-                            <small class="hr-hint">Auto-filled from name; edit to customize.</small>
+                            <small class="hr-hint">Locked once created to protect existing records.</small>
                         }
                     </label>
                     @if (MasterCategories.ParentOf(editor.Category) is { } editorParent)
@@ -789,9 +800,76 @@
         if (Editor is null) return;
         var raw = e.Value?.ToString() ?? string.Empty;
         Editor.Code = raw.ToUpperInvariant();
-        _codeManuallyEdited = !string.IsNullOrWhiteSpace(raw);
+        _codeManuallyEdited = true;
         FieldErrors.Remove("code");
     }
+
+    private void OnAutoGenerateToggle(ChangeEventArgs e)
+    {
+        if (Editor is null) return;
+        var auto = e.Value is true;
+        _codeManuallyEdited = !auto;
+        if (auto)
+        {
+            Editor.Code = BuildSuggestedCode(Editor.Name, Editor.Category);
+            FieldErrors.Remove("code");
+        }
+    }
+
+    private void SuggestCode()
+    {
+        if (Editor is null) return;
+        Editor.Code = BuildSuggestedCode(Editor.Name, Editor.Category, forceRandomIfEmpty: true);
+        FieldErrors.Remove("code");
+    }
+
+    private string BuildSuggestedCode(string? name, string category, bool forceRandomIfEmpty = false)
+    {
+        var baseCode = new string((name ?? string.Empty).Trim().ToUpperInvariant()
+            .Select(c => char.IsLetterOrDigit(c) ? c : '_')
+            .ToArray());
+        while (baseCode.Contains("__")) baseCode = baseCode.Replace("__", "_");
+        baseCode = baseCode.Trim('_');
+        if (baseCode.Length > 20) baseCode = baseCode[..20];
+        if (string.IsNullOrWhiteSpace(baseCode))
+        {
+            if (!forceRandomIfEmpty) return string.Empty;
+            var prefix = new string(ItemLabel(category).ToUpperInvariant().Where(char.IsLetter).Take(3).ToArray());
+            if (string.IsNullOrWhiteSpace(prefix)) prefix = "MST";
+            baseCode = $"{prefix}{Random.Shared.Next(100, 999)}";
+        }
+        var existing = Values.TryGetValue(category, out var list) ? list : [];
+        var candidate = baseCode;
+        var n = 2;
+        while (existing.Any(x => string.Equals(x.Code, candidate, StringComparison.OrdinalIgnoreCase)))
+        {
+            candidate = $"{baseCode}_{n++}";
+        }
+        return candidate;
+    }
+
+    private static string CodePlaceholder(string? masterKey) => (masterKey ?? string.Empty).ToLowerInvariant() switch
+    {
+        "department-sub-department" => "e.g., IT, HR, FIN",
+        "gender" => "e.g., MALE, FEMALE",
+        "qualification" => "e.g., BTECH, MBA",
+        "skills" => "e.g., EXCEL, SALES",
+        "education-level" => "e.g., UG, PG",
+        "religion" => "e.g., HINDU, SIKH",
+        "nationality" => "e.g., IND, USA",
+        "blood-group" => "e.g., O_POS, A_POS",
+        "grade" => "e.g., G1, M1, L2",
+        "leaving-reason" => "e.g., RESIGN, RETIRE",
+        "marital-status" => "e.g., SINGLE, MARRIED",
+        "relation" => "e.g., SPOUSE, FATHER",
+        "division-office-location" => "e.g., HQ, NORTH",
+        "country" => "e.g., IN, US, UK",
+        "state" => "e.g., PB, DL, MH",
+        "city" => "e.g., CHD, DEL, MUM",
+        "document-category" => "e.g., KYC, EDU",
+        "occupation" => "e.g., PVT, GOVT",
+        _ => "e.g., SHORT_CODE"
+    };
 
     private bool ValidateEditor(MasterOptionDto editor)
     {

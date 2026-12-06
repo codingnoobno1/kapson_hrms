@@ -123,7 +123,7 @@ public static class HrMasterRegistry
         HrMasterEntry.Generic("blood-group", "Blood Group", "Manage blood groups and health info", "🩸", EmployeeMasters, MasterCategories.BloodGroup),
 
         // Payroll & Compensation
-        HrMasterEntry.Generic("allowance-deduction", "Allowance/Deduction", "Manage salary allowances & deductions", "💰", PayrollAndCompensation, MasterCategories.AllowanceType, MasterCategories.DeductionType),
+        HrMasterEntry.Dedicated("allowance-deduction", "Allowance/Deduction", "Manage salary allowances & deductions", "💰", PayrollAndCompensation),
         HrMasterEntry.Generic("grade", "Grade", "Configure employee grades", "📊", PayrollAndCompensation, MasterCategories.Grade)
             .WithColumns("Grade"),
         HrMasterEntry.Dedicated("link-allowances-deductions-with-grade", "Link Allowances / Deductions With Grade", "Allocate Allowances/Deductions with Grade", "📊", PayrollAndCompensation),

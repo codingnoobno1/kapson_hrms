@@ -1,0 +1,603 @@
+@page "/hr/settings/masters/allowance-deduction"
+@page "/hr/{TenantKey}/settings/masters/allowance-deduction"
+@attribute [Authorize(Policy = "HrPortal")]
+@using System.Text.Json
+@inject IMasterDataService MasterDataService
+@inject HrPortalCaller PortalCaller
+@inject HrToastService Toast
+
+<PageTitle>Allowance / Deduction | HR Portal</PageTitle>
+
+<HrSettingsPage TenantKey="@TenantKey" Title="Allowance / Deduction" Error="@PageError">
+    <section class="hr-panel hr-crud-card">
+        <div class="hr-crud-head">
+            <h2>Allowance / Deduction</h2>
+            <div class="hr-crud-tools">
+                <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh"
+                        @onclick="LoadAsync" disabled="@IsBusy">
+                    <HrIcon Name="refresh" />
+                </button>
+                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button"
+                        title="Search" aria-label="Search" @onclick="ToggleSearch">
+                    <HrIcon Name="search" />
+                </button>
+                <div class="hr-overflow">
+                    <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
+                            title="More options" aria-label="More options"
+                            @onclick="() => ShowOverflow = !ShowOverflow">
+                        <HrIcon Name="more-vertical" />
+                    </button>
+                    @if (ShowOverflow)
+                    {
+                        <div class="hr-overflow-menu">
+                            <label class="hr-check">
+                                <input type="checkbox" checked="@ShowInactive"
+                                       @onchange="e => { ShowInactive = e.Value is true; ShowOverflow = false; }" />
+                                <span>Show inactive</span>
+                            </label>
+                        </div>
+                    }
+                </div>
+                @if (CanManage)
+                {
+                    <button class="hr-button small" type="button" @onclick="OpenAddModal">
+                        <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add New Allowance/Deduction
+                    </button>
+                    <button class="hr-button small ghost" type="button" @onclick="OpenOrderModal"
+                            disabled="@(AllItems.Count < 2)">
+                        <HrIcon Name="move" Size="14" /> Set Order
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (ShowSearch)
+        {
+            <input class="hr-crud-search" type="search" placeholder="Search allowance or deduction..."
+                   value="@Search" @oninput="e => Search = e.Value?.ToString() ?? string.Empty" />
+        }
+
+        @if (ListError is not null)
+        {
+            <div class="hr-alert error compact" style="margin-bottom:12px;">@ListError</div>
+        }
+
+        @if (IsBusy)
+        {
+            <div class="hr-table-skeleton">
+                @for (var i = 0; i < 6; i++)
+                {
+                    <span></span>
+                }
+            </div>
+        }
+        else
+        {
+            var visible = VisibleItems();
+            <div class="hr-table-scroll">
+                <table class="hr-table hr-crud-table">
+                    <thead>
+                        <tr>
+                            <th class="hr-col-narrow">S.No.</th>
+                            <th>Allowance/Deduction Name</th>
+                            <th>Account Type</th>
+                            <th>Rounding Mode</th>
+                            <th>Apply Max Limit</th>
+                            <th>For Present Days</th>
+                            @if (CanManage)
+                            {
+                                <th class="hr-col-actions">Actions</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (visible.Count == 0)
+                        {
+                            <tr class="hr-crud-empty-row">
+                                <td colspan="@(CanManage ? 7 : 6)">
+                                    @(AllItems.Count == 0
+                                        ? "No allowance or deduction items configured yet."
+                                        : "No matching records — clear the search or show inactive items.")
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @for (var i = 0; i < visible.Count; i++)
+                            {
+                                var item = visible[i];
+                                <tr>
+                                    <td class="hr-col-narrow">@(i + 1)</td>
+                                    <td style="font-weight:700;color:#111827;">@item.Name.ToUpperInvariant()</td>
+                                    <td>@AccountTypeCode(item)</td>
+                                    <td>@MetaOrDefault(item, "roundingMode", "Normal Rounding")</td>
+                                    <td>@ApplyMaxLimitDisplay(item)</td>
+                                    <td>@MetaOrDefault(item, "forPresentDays", "No")</td>
+                                    @if (CanManage)
+                                    {
+                                        <td class="hr-col-actions">
+                                            <button class="hr-action-icon" type="button" title="Edit" aria-label="Edit @item.Name"
+                                                    @onclick="() => OpenEditModal(item)">
+                                                <HrIcon Name="edit" Size="17" />
+                                            </button>
+                                            <button class="hr-action-icon danger" type="button" title="Delete" aria-label="Delete @item.Name"
+                                                    disabled="@(!item.IsActive)" @onclick="() => AskDelete(item)">
+                                                <HrIcon Name="trash" Size="17" />
+                                            </button>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</HrSettingsPage>
+
+@if (Modal is { } modal)
+{
+    var modalTitle = modal.Id == 0 ? "Add New Allowance / Deduction" : "Edit Allowance / Deduction";
+
+    <div class="hr-modal-backdrop" @onclick="CloseModal"></div>
+
+    <div class="hr-modal hr-grade-modal" role="dialog" aria-modal="true" aria-label="@modalTitle">
+        <div class="hr-modal-head hr-order-modal-head">
+            <span class="hr-order-modal-spacer" aria-hidden="true"></span>
+            <h2>@modalTitle</h2>
+            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="CloseModal" disabled="@IsSaving">✕</button>
+        </div>
+
+        <div class="hr-modal-body">
+            @if (ModalError is not null)
+            {
+                <div class="hr-alert error compact" style="margin-bottom:12px;">@ModalError</div>
+            }
+
+            <h3 class="hr-modal-section-title">Basic Information</h3>
+            <div class="hr-form-grid">
+                <label>
+                    Allowance/Deduction Name<span class="hr-req">*</span>
+                    <input type="text" placeholder="e.g., Basic Salary, HRA, LTA"
+                           value="@modal.Name"
+                           @oninput="OnModalNameInput" />
+                </label>
+                <label>
+                    Account Type<span class="hr-req">*</span>
+                    <select value="@modal.AccountType" @onchange="e => modal.AccountType = e.Value?.ToString() ?? string.Empty">
+                        <option value="">Select Account Type</option>
+                        <option value="A">A — Allowance</option>
+                        <option value="D">D — Deduction</option>
+                    </select>
+                </label>
+            </div>
+
+            <h3 class="hr-modal-section-title">Type &amp; Mode</h3>
+            <div class="hr-form-grid">
+                <label>
+                    Allowance or Deduction<span class="hr-req">*</span>
+                    <select value="@modal.HeadKind" @onchange="OnHeadKindChanged" disabled="@(modal.Id != 0)">
+                        <option value="">Select Type</option>
+                        <option value="Allowance">Allowance</option>
+                        <option value="Deduction">Deduction</option>
+                    </select>
+                </label>
+                <label>
+                    Allowance/Deduction Type<span class="hr-req">*</span>
+                    <select value="@modal.SubType" @onchange="e => modal.SubType = e.Value?.ToString() ?? string.Empty">
+                        <option value="">Select Sub Type</option>
+                        <option value="Fixed">Fixed</option>
+                        <option value="Percentage of Basic">Percentage of Basic</option>
+                        <option value="Percentage of Gross">Percentage of Gross</option>
+                        <option value="Formula / Variable">Formula / Variable</option>
+                    </select>
+                </label>
+                <label>
+                    Rounding Mode<span class="hr-req">*</span>
+                    <select value="@modal.RoundingMode" @onchange="e => modal.RoundingMode = e.Value?.ToString() ?? string.Empty">
+                        <option value="">Select Mode</option>
+                        <option value="Normal Rounding">Normal Rounding</option>
+                        <option value="Rounding To Next Number">Rounding To Next Number</option>
+                        <option value="Round Up">Round Up</option>
+                        <option value="Round Down">Round Down</option>
+                        <option value="No Rounding">No Rounding</option>
+                    </select>
+                </label>
+            </div>
+
+            <h3 class="hr-modal-section-title">Settings</h3>
+            <div class="hr-form-grid">
+                <label>
+                    Apply Max Limit<span class="hr-req">*</span>
+                    <select value="@modal.ApplyMaxLimit" @onchange="e => modal.ApplyMaxLimit = e.Value?.ToString() ?? string.Empty">
+                        <option value="">Select</option>
+                        <option value="Yes">Yes</option>
+                        <option value="No">No</option>
+                    </select>
+                </label>
+                <label>
+                    For Present Days<span class="hr-req">*</span>
+                    <select value="@modal.ForPresentDays" @onchange="e => modal.ForPresentDays = e.Value?.ToString() ?? string.Empty">
+                        <option value="">Select</option>
+                        <option value="Yes">Yes</option>
+                        <option value="No">No</option>
+                    </select>
+                </label>
+            </div>
+        </div>
+
+        <div class="hr-order-modal-foot">
+            <button type="button" class="hr-order-btn-cancel" @onclick="CloseModal" disabled="@IsSaving">
+                <span aria-hidden="true">✕</span> Cancel
+            </button>
+            <button type="button" class="hr-order-btn-save" @onclick="SaveModalAsync" disabled="@IsSaving">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                    <polyline points="17 21 17 13 7 13 7 21" />
+                    <polyline points="7 3 7 8 15 8" />
+                </svg>
+                @(IsSaving ? "Saving..." : "Save")
+            </button>
+        </div>
+    </div>
+}
+
+@if (PendingDelete is { } target)
+{
+    <div class="hr-modal-backdrop" @onclick="() => PendingDelete = null"></div>
+    <div class="hr-modal" role="dialog" aria-modal="true" aria-label="Delete Allowance/Deduction">
+        <div class="hr-modal-head">
+            <h2>Deactivate Allowance / Deduction</h2>
+            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="() => PendingDelete = null">✕</button>
+        </div>
+        <div class="hr-modal-body">
+            <p>Mark <strong>@target.Name</strong> as inactive? Existing payroll records remain untouched.</p>
+        </div>
+        <div class="hr-order-modal-foot">
+            <button type="button" class="hr-order-btn-cancel" @onclick="() => PendingDelete = null" disabled="@IsSaving">✕ Cancel</button>
+            <button type="button" class="hr-button small danger" @onclick="ConfirmDeleteAsync" disabled="@IsSaving">
+                @(IsSaving ? "Deleting..." : "Delete")
+            </button>
+        </div>
+    </div>
+}
+
+@if (IsOrderOpen)
+{
+    <HrSetOrderModal TItem="MasterOptionDto"
+                     EntityLabel="Allowance / Deduction"
+                     Items="OrderDraft"
+                     LabelSelector="item => item.Name.ToUpperInvariant()"
+                     IsSaving="@IsSaving"
+                     OnCancel="CloseOrderModal"
+                     OnSave="SaveOrderAsync" />
+}
+
+@code {
+    [Parameter] public string? TenantKey { get; set; }
+
+    private string _tenantKey = string.Empty;
+    private bool CanManage;
+    private bool IsBusy = true;
+    private bool IsSaving;
+    private bool ShowSearch;
+    private bool ShowOverflow;
+    private bool ShowInactive;
+    private bool IsOrderOpen;
+    private string Search = string.Empty;
+    private string? PageError;
+    private string? ListError;
+    private string? ModalError;
+
+    private List<MasterOptionDto> AllItems = [];
+    private List<MasterOptionDto> OrderDraft = [];
+    private AllowanceModalModel? Modal;
+    private MasterOptionDto? PendingDelete;
+
+    private sealed class AllowanceModalModel
+    {
+        public long Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string AccountType { get; set; } = string.Empty;
+        public string HeadKind { get; set; } = string.Empty;
+        public string SubType { get; set; } = string.Empty;
+        public string RoundingMode { get; set; } = "Normal Rounding";
+        public string ApplyMaxLimit { get; set; } = "No";
+        public string ForPresentDays { get; set; } = "No";
+        public int SortOrder { get; set; }
+    }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        IsBusy = true;
+        PageError = null;
+        ListError = null;
+
+        try
+        {
+            var caller = await PortalCaller.GetAsync();
+            _tenantKey = caller.TenantKey;
+            CanManage = await PortalCaller.HasAsync("MASTERS.MANAGE");
+
+            var all = await MasterDataService.GetAllAsync(_tenantKey, CancellationToken.None);
+            AllItems = all
+                .Where(o => o.Category == MasterCategories.AllowanceType || o.Category == MasterCategories.DeductionType)
+                .OrderBy(o => o.SortOrder)
+                .ThenBy(o => o.Name)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            PageError = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private List<MasterOptionDto> VisibleItems()
+    {
+        IEnumerable<MasterOptionDto> q = AllItems;
+        if (!ShowInactive) q = q.Where(o => o.IsActive);
+        if (!string.IsNullOrWhiteSpace(Search))
+        {
+            var s = Search.Trim();
+            q = q.Where(o => o.Name.Contains(s, StringComparison.OrdinalIgnoreCase)
+                             || o.Code.Contains(s, StringComparison.OrdinalIgnoreCase));
+        }
+        return q.ToList();
+    }
+
+    private void ToggleSearch()
+    {
+        ShowSearch = !ShowSearch;
+        if (!ShowSearch) Search = string.Empty;
+    }
+
+    private static Dictionary<string, string> ReadMeta(MasterOptionDto item)
+    {
+        if (string.IsNullOrWhiteSpace(item.MetadataJson)) return [];
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(item.MetadataJson) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private static string MetaOrDefault(MasterOptionDto item, string key, string fallback)
+    {
+        var meta = ReadMeta(item);
+        return meta.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val) ? val : fallback;
+    }
+
+    private static string AccountTypeCode(MasterOptionDto item)
+    {
+        var meta = ReadMeta(item);
+        if (meta.TryGetValue("accountType", out var v) && !string.IsNullOrWhiteSpace(v))
+        {
+            if (v.Equals("A", StringComparison.OrdinalIgnoreCase) || v.StartsWith("Allowance", StringComparison.OrdinalIgnoreCase)) return "A";
+            if (v.Equals("D", StringComparison.OrdinalIgnoreCase) || v.StartsWith("Deduction", StringComparison.OrdinalIgnoreCase)) return "D";
+            return v;
+        }
+        return item.Category == MasterCategories.DeductionType ? "D" : "A";
+    }
+
+    private static string ApplyMaxLimitDisplay(MasterOptionDto item)
+    {
+        var meta = ReadMeta(item);
+        if (meta.TryGetValue("applyMaxLimit", out var v) && !string.IsNullOrWhiteSpace(v)) return v;
+        var code = item.Code.ToUpperInvariant();
+        return code is "PF" or "EPF" or "ESI" ? "Yes" : "No";
+    }
+
+    private void OpenAddModal()
+    {
+        ModalError = null;
+        Modal = new AllowanceModalModel
+        {
+            Id = 0,
+            SortOrder = AllItems.Count > 0 ? AllItems.Max(i => i.SortOrder) + 1 : 1
+        };
+    }
+
+    private void OpenEditModal(MasterOptionDto item)
+    {
+        ModalError = null;
+        var isDed = item.Category == MasterCategories.DeductionType;
+        Modal = new AllowanceModalModel
+        {
+            Id = item.Id,
+            Code = item.Code,
+            Name = item.Name,
+            AccountType = AccountTypeCode(item),
+            HeadKind = isDed ? "Deduction" : "Allowance",
+            SubType = MetaOrDefault(item, "subType", "Fixed"),
+            RoundingMode = MetaOrDefault(item, "roundingMode", "Normal Rounding"),
+            ApplyMaxLimit = ApplyMaxLimitDisplay(item),
+            ForPresentDays = MetaOrDefault(item, "forPresentDays", "No"),
+            SortOrder = item.SortOrder
+        };
+    }
+
+    private void CloseModal()
+    {
+        if (IsSaving) return;
+        Modal = null;
+        ModalError = null;
+    }
+
+    private void OnModalNameInput(ChangeEventArgs e)
+    {
+        if (Modal is null) return;
+        Modal.Name = e.Value?.ToString() ?? string.Empty;
+        if (Modal.Id == 0)
+        {
+            Modal.Code = GenerateCode(Modal.Name);
+        }
+    }
+
+    private void OnHeadKindChanged(ChangeEventArgs e)
+    {
+        if (Modal is null) return;
+        Modal.HeadKind = e.Value?.ToString() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(Modal.AccountType))
+        {
+            Modal.AccountType = Modal.HeadKind == "Deduction" ? "D" : (Modal.HeadKind == "Allowance" ? "A" : string.Empty);
+        }
+    }
+
+    private string GenerateCode(string name)
+    {
+        var clean = new string(name.ToUpperInvariant()
+            .Select(c => char.IsLetterOrDigit(c) ? c : '_')
+            .ToArray());
+        while (clean.Contains("__")) clean = clean.Replace("__", "_");
+        clean = clean.Trim('_');
+        if (clean.Length > 24) clean = clean[..24];
+        if (string.IsNullOrWhiteSpace(clean)) clean = "ITEM";
+
+        var candidate = clean;
+        var suffix = 2;
+        while (AllItems.Any(i => string.Equals(i.Code, candidate, StringComparison.OrdinalIgnoreCase)))
+        {
+            candidate = $"{clean}_{suffix++}";
+        }
+        return candidate;
+    }
+
+    private async Task SaveModalAsync()
+    {
+        if (Modal is null) return;
+        ModalError = null;
+
+        if (string.IsNullOrWhiteSpace(Modal.Name)) { ModalError = "Enter Allowance/Deduction Name."; return; }
+        if (string.IsNullOrWhiteSpace(Modal.AccountType)) { ModalError = "Select Account Type."; return; }
+        if (string.IsNullOrWhiteSpace(Modal.HeadKind)) { ModalError = "Select Allowance or Deduction."; return; }
+        if (string.IsNullOrWhiteSpace(Modal.SubType)) { ModalError = "Select Allowance/Deduction Type."; return; }
+        if (string.IsNullOrWhiteSpace(Modal.RoundingMode)) { ModalError = "Select Rounding Mode."; return; }
+        if (string.IsNullOrWhiteSpace(Modal.ApplyMaxLimit)) { ModalError = "Select Apply Max Limit."; return; }
+        if (string.IsNullOrWhiteSpace(Modal.ForPresentDays)) { ModalError = "Select For Present Days."; return; }
+
+        IsSaving = true;
+        try
+        {
+            var category = Modal.HeadKind == "Deduction"
+                ? MasterCategories.DeductionType
+                : MasterCategories.AllowanceType;
+
+            var code = Modal.Id == 0
+                ? (string.IsNullOrWhiteSpace(Modal.Code) ? GenerateCode(Modal.Name) : Modal.Code)
+                : Modal.Code;
+
+            var meta = new Dictionary<string, string>
+            {
+                ["accountType"] = Modal.AccountType,
+                ["headKind"] = Modal.HeadKind,
+                ["subType"] = Modal.SubType,
+                ["roundingMode"] = Modal.RoundingMode,
+                ["applyMaxLimit"] = Modal.ApplyMaxLimit,
+                ["forPresentDays"] = Modal.ForPresentDays
+            };
+
+            await MasterDataService.SaveAsync(new MasterOptionDto
+            {
+                Id = Modal.Id,
+                TenantKey = _tenantKey,
+                Category = category,
+                Code = code,
+                Name = Modal.Name.Trim(),
+                SortOrder = Modal.SortOrder,
+                IsActive = true,
+                MetadataJson = JsonSerializer.Serialize(meta)
+            }, CancellationToken.None);
+
+            Modal = null;
+            await LoadAsync();
+            Toast.Success("Allowance / Deduction saved.");
+        }
+        catch (Exception ex)
+        {
+            ModalError = ex.Message;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private void AskDelete(MasterOptionDto item) => PendingDelete = item;
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (PendingDelete is null) return;
+        IsSaving = true;
+        try
+        {
+            PendingDelete.TenantKey = _tenantKey;
+            PendingDelete.IsActive = false;
+            await MasterDataService.SaveAsync(PendingDelete, CancellationToken.None);
+            PendingDelete = null;
+            await LoadAsync();
+            Toast.Success("Item marked inactive.");
+        }
+        catch (Exception ex)
+        {
+            ListError = ex.Message;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private void OpenOrderModal()
+    {
+        OrderDraft = VisibleItems().ToList();
+        IsOrderOpen = true;
+    }
+
+    private void CloseOrderModal()
+    {
+        if (IsSaving) return;
+        IsOrderOpen = false;
+        OrderDraft = [];
+    }
+
+    private async Task SaveOrderAsync()
+    {
+        IsSaving = true;
+        try
+        {
+            for (var i = 0; i < OrderDraft.Count; i++)
+            {
+                var item = OrderDraft[i];
+                if (item.SortOrder != i + 1)
+                {
+                    item.TenantKey = _tenantKey;
+                    item.SortOrder = i + 1;
+                    await MasterDataService.SaveAsync(item, CancellationToken.None);
+                }
+            }
+            IsOrderOpen = false;
+            await LoadAsync();
+            Toast.Success("Allowance / Deduction order saved.");
+        }
+        catch (Exception ex)
+        {
+            ListError = ex.Message;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+}

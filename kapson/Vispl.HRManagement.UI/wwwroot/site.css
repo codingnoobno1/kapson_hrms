@@ -4063,3 +4063,54 @@ html[data-hr-dark="true"] .hr-field-err {
 html[data-hr-dark="true"] .hr-kbd-hints {
     color: #94a3b8;
 }
+
+
+/* ---- Professional Auto-generate & Suggest Code Header ----------------------------------- */
+.hr-code-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.hr-code-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.hr-code-auto {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: .74rem;
+    font-weight: 600;
+    color: #374151;
+    cursor: pointer;
+}
+
+.hr-code-auto input[type="checkbox"] {
+    width: auto !important;
+    margin: 0 !important;
+    accent-color: var(--hr-primary, #2563eb);
+    cursor: pointer;
+}
+
+.hr-code-suggest {
+    padding: 2px 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background: #f8fafc;
+    color: var(--hr-primary, #2563eb);
+    font: inherit;
+    font-size: .72rem;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1.4;
+}
+
+.hr-code-suggest:hover {
+    background: #eff6ff;
+    border-color: var(--hr-primary, #2563eb);
+}
