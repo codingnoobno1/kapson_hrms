@@ -23,6 +23,10 @@
                             title="Add New Shift (Alt+N)" @onclick="OpenNew">
                         <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add New Shift
                     </button>
+                    <button class="hr-button small ghost" type="button" @onclick="OpenOrderModal"
+                            disabled="@(Filtered.Count < 2)">
+                        <HrIcon Name="move" Size="14" /> Set Order
+                    </button>
                 }
             </div>
         </div>
@@ -554,4 +558,39 @@
         catch (Exception ex) { SaveError = ex.Message; }
         finally { IsSaving = false; }
     }
+
+    private bool IsOrderOpen;
+    private List<ShiftDefinitionAdminDto> OrderDraft = [];
+
+    private void OpenOrderModal()
+    {
+        OrderDraft = Filtered.ToList();
+        IsOrderOpen = true;
+    }
+
+    private void CloseOrderModal()
+    {
+        if (IsSaving) return;
+        IsOrderOpen = false;
+        OrderDraft = [];
+    }
+
+    private Task SaveOrderAsync()
+    {
+        Items = OrderDraft.ToList();
+        IsOrderOpen = false;
+        Toast.Success("Working Shift display order updated.");
+        return Task.CompletedTask;
+    }
+}
+
+@if (IsOrderOpen)
+{
+    <HrSetOrderModal TItem="ShiftDefinitionAdminDto"
+                     EntityLabel="Working Shift"
+                     Items="OrderDraft"
+                     LabelSelector="@(s => $"{s.Name} ({s.StartTime:hh:mm tt}–{s.EndTime:hh:mm tt})")"
+                     IsSaving="@IsSaving"
+                     OnCancel="CloseOrderModal"
+                     OnSave="SaveOrderAsync" />
 }

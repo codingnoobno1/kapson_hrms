@@ -486,10 +486,23 @@
                             <select value="@MetaVal("occCategory")" @onchange='e => SetMeta("occCategory", e.Value)'
                                     class="@InvalidClass("occCategory")" aria-invalid="@HasErrorAttr("occCategory")">
                                 <option value="">Select Category</option>
-                                <option>Government Service</option><option>Private Service</option><option>Business / Self-Employed</option><option>Professional</option><option>Agriculture</option><option>Other</option>
+                                <option>Primary (Agriculture, etc)</option>
+                                <option>Self Employed (Business)</option>
+                                <option>Public Sector (Government)</option>
+                                <option>Private Sector</option>
+                                <option>Professional (Doctor, Engineer, etc)</option>
+                                <option>Business (Shopkeeper)</option>
+                                <option>Manual Labor</option>
+                                <option>Other</option>
                             </select>
                             @if (FieldError("occCategory") is { } ocErr) { <small class="hr-field-err">@ocErr</small> }
                         </label>
+                    </div>
+                }
+                else if (string.Equals(MasterKey, "leaving-reason", StringComparison.OrdinalIgnoreCase))
+                {
+                    <div style="margin-top:12px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:10px 12px;font-size:.78rem;">
+                        <strong>Tip:</strong> Define exit reasons to track and analyze employee attrition trends. Categories help in grouping similar resignation reasons.
                     </div>
                 }
 

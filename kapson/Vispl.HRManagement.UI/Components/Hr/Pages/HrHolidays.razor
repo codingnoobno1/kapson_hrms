@@ -27,6 +27,10 @@
                             title="Add Holiday (Alt+N)" @onclick="OpenNew">
                         <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Holiday
                     </button>
+                    <button class="hr-button small ghost" type="button" @onclick="OpenOrderModal"
+                            disabled="@(Filtered.Count < 2)">
+                        <HrIcon Name="move" Size="14" /> Set Order
+                    </button>
                 }
             </div>
         </div>
@@ -414,4 +418,39 @@
         }
         finally { IsSaving = false; }
     }
+
+    private bool IsOrderOpen;
+    private List<LeaveHolidayAdminDto> OrderDraft = [];
+
+    private void OpenOrderModal()
+    {
+        OrderDraft = Filtered.ToList();
+        IsOrderOpen = true;
+    }
+
+    private void CloseOrderModal()
+    {
+        if (IsSaving) return;
+        IsOrderOpen = false;
+        OrderDraft = [];
+    }
+
+    private Task SaveOrderAsync()
+    {
+        Items = OrderDraft.ToList();
+        IsOrderOpen = false;
+        Toast.Success("Holiday display order updated.");
+        return Task.CompletedTask;
+    }
+}
+
+@if (IsOrderOpen)
+{
+    <HrSetOrderModal TItem="LeaveHolidayAdminDto"
+                     EntityLabel="Holiday"
+                     Items="OrderDraft"
+                     LabelSelector="@(h => $"{h.Name} ({h.Date:dd MMM yyyy})")"
+                     IsSaving="@IsSaving"
+                     OnCancel="CloseOrderModal"
+                     OnSave="SaveOrderAsync" />
 }

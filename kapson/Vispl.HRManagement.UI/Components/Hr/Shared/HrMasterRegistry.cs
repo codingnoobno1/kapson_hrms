@@ -133,7 +133,7 @@ public static class HrMasterRegistry
         HrMasterEntry.Dedicated("link-employee-to-shift", "Link Employee to Shift", "Assign employees to shifts", "🔗", LeaveAndAttendance),
         HrMasterEntry.Dedicated("holiday", "Holiday", "Manage holidays and festivals", "🎉", LeaveAndAttendance),
         HrMasterEntry.Dedicated("leave-type", "Leave Type", "Manage leave types and policies", "⛱️", LeaveAndAttendance),
-        HrMasterEntry.Generic("leaving-reason", "Leaving Reason", "Manage exit reasons & resignation categories", "🚪", LeaveAndAttendance, MasterCategories.LeavingReason, MasterCategories.ExitType)
+        HrMasterEntry.Generic("leaving-reason", "Leaving Reason", "Manage exit reasons & resignation categories", "🚪", LeaveAndAttendance, MasterCategories.LeavingReason)
             .WithColumns("Leaving Reason", description: true),
 
         // Personal & Demographics

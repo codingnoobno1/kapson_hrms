@@ -21,6 +21,10 @@
                             title="Add Link (Alt+N)" @onclick="OpenModal">
                         <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Link
                     </button>
+                    <button class="hr-button small ghost" type="button" @onclick="OpenOrderModal"
+                            disabled="@(LinkedRows.Count < 2)">
+                        <HrIcon Name="move" Size="14" /> Set Order
+                    </button>
                 }
             </div>
         </div>
@@ -324,4 +328,53 @@
         catch (Exception ex) { ListError = ex.Message; }
         finally { IsSaving = false; }
     }
+
+    private bool IsOrderOpen;
+    private List<MasterOptionDto> OrderDraft = [];
+
+    private void OpenOrderModal()
+    {
+        OrderDraft = LinkedRows.ToList();
+        IsOrderOpen = true;
+    }
+
+    private void CloseOrderModal()
+    {
+        if (IsSaving) return;
+        IsOrderOpen = false;
+        OrderDraft = [];
+    }
+
+    private async Task SaveOrderAsync()
+    {
+        IsSaving = true;
+        try
+        {
+            for (var i = 0; i < OrderDraft.Count; i++)
+            {
+                var c = OrderDraft[i];
+                if (c.SortOrder != i + 1)
+                {
+                    c.SortOrder = i + 1;
+                    await Masters.SaveAsync(c);
+                }
+            }
+            IsOrderOpen = false;
+            await LoadAsync();
+            Toast.Success("State-city order saved.");
+        }
+        catch (Exception ex) { ListError = ex.Message; }
+        finally { IsSaving = false; }
+    }
+}
+
+@if (IsOrderOpen)
+{
+    <HrSetOrderModal TItem="MasterOptionDto"
+                     EntityLabel="State City Link"
+                     Items="OrderDraft"
+                     LabelSelector="@(c => $"{States.FirstOrDefault(s => string.Equals(s.Code, c.ParentCode, StringComparison.OrdinalIgnoreCase))?.Name ?? c.ParentCode} — {c.Name}")"
+                     IsSaving="@IsSaving"
+                     OnCancel="CloseOrderModal"
+                     OnSave="SaveOrderAsync" />
 }
