@@ -16,6 +16,7 @@ public sealed class EmployeeReportService(
     IMasterOptionRepository masters,
     IAttendanceRepository attendance,
     IPayrollRepository payroll,
+    IPayrollService payrollService,
     IShiftScheduleService schedule,
     ILeaveRepository leave,
     Vispl.HRManagement.BM.ITF.Shared.ITenantClock clock) : IEmployeeReportService
@@ -363,6 +364,15 @@ public sealed class EmployeeReportService(
         if (run is null)
         {
             return new SalaryRegisterDto(query.Month, query.Year, MonthLabel(first), false, false, null, [], PayrollAmountsDto.Zero);
+        }
+
+        // Keep unapproved salary register rows synced with Employee Master / Grade Master.
+        if (run.ApprovedUtc is null)
+        {
+            await payrollService.GetWorkspaceAsync(
+                caller,
+                new PayrollScopeQuery { Year = query.Year, Month = query.Month, SalaryType = PayrollSalaryTypes.Monthly },
+                cancellationToken);
         }
 
         var options = await masters.GetAllAsync(caller.TenantKey, cancellationToken);

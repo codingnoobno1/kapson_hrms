@@ -597,6 +597,9 @@ public sealed class PayrollService(
         var recoveries = await loans.GetDueRecoveriesAsync(tenantKey, scope.Year, scope.Month, cancellationToken);
 
         var calculations = new List<Calculation>();
+        var driftedLines = new List<PayrollLineRecord>();
+        var syncNow = DateTimeOffset.UtcNow;
+
         foreach (var person in people)
         {
             lines.TryGetValue(person.Id, out var line);
@@ -606,8 +609,11 @@ public sealed class PayrollService(
                 continue;
             }
 
-            var divisionCode = line?.DivisionCode ?? person.DivisionCode ?? string.Empty;
-            var departmentCode = line?.DepartmentCode ?? person.DepartmentCode;
+            var isLocked = run?.ApprovedUtc is not null
+                || line?.Status is PayrollLineStatuses.Paid or PayrollLineStatuses.Transferred;
+
+            var divisionCode = (isLocked ? line?.DivisionCode : null) ?? person.DivisionCode ?? line?.DivisionCode ?? string.Empty;
+            var departmentCode = (isLocked ? line?.DepartmentCode : null) ?? person.DepartmentCode;
 
             if (!Matches(scope.DivisionCode, divisionCode) || !Matches(scope.DepartmentCode, departmentCode))
             {
@@ -625,19 +631,83 @@ public sealed class PayrollService(
                 employeeSalaries.GetValueOrDefault(person.Id),
                 recoveries.GetValueOrDefault(person.Id));
 
-            var amounts = line is not null ? AmountsOf(line) : calculation.Amounts;
+            var useLiveMaster = !isLocked && calculation.Breakdown is not null;
+            var amounts = useLiveMaster ? calculation.Amounts : (line is not null ? AmountsOf(line) : calculation.Amounts);
+            var displayName = useLiveMaster ? person.DisplayName : (line?.DisplayName ?? person.DisplayName);
+            var designation = useLiveMaster ? (person.JobTitle ?? "—") : (line?.Designation ?? person.JobTitle ?? "—");
+            var shiftCode = useLiveMaster ? (calculation.ShiftCode ?? line?.ShiftCode) : (line?.ShiftCode ?? calculation.ShiftCode);
+            var workedDays = useLiveMaster ? calculation.WorkedDays : (line?.WorkedDays ?? calculation.WorkedDays);
+            var expectedDays = useLiveMaster ? calculation.ExpectedDays : (line?.ExpectedDays ?? calculation.ExpectedDays);
+
+            if (useLiveMaster && run is not null && line is { Status: PayrollLineStatuses.Generated })
+            {
+                var synced = new PayrollLineRecord
+                {
+                    Id = line.Id,
+                    TenantKey = line.TenantKey,
+                    RunId = line.RunId,
+                    EmployeeId = line.EmployeeId,
+                    EmployeeNumber = line.EmployeeNumber,
+                    DisplayName = displayName,
+                    DivisionCode = divisionCode,
+                    DepartmentCode = departmentCode,
+                    Designation = designation,
+                    GradeCode = person.GradeCode ?? "CUSTOM",
+                    ShiftCode = shiftCode,
+                    WorkedDays = workedDays,
+                    ExpectedDays = expectedDays,
+                    PayableDays = calculation.PayableDays,
+                    DaysInMonth = calculation.DaysInMonth,
+                    Basic = amounts.Basic,
+                    Hra = amounts.Hra,
+                    Conveyance = amounts.Conveyance,
+                    OtherAllowances = amounts.OtherAllowances,
+                    Gross = amounts.Gross,
+                    Pf = amounts.Pf,
+                    Esi = amounts.Esi,
+                    Tds = amounts.Tds,
+                    OtherDeductions = amounts.OtherDeductions,
+                    Deductions = amounts.Deductions,
+                    NetPayable = amounts.NetPayable,
+                    BreakdownJson = JsonSerializer.Serialize(calculation.Breakdown, Json),
+                    Status = line.Status,
+                    PaidOn = line.PaidOn,
+                    PaymentMode = line.PaymentMode,
+                    UpdatedBy = line.UpdatedBy,
+                    UpdatedUtc = syncNow
+                };
+
+                if (line.Basic != synced.Basic ||
+                    line.Hra != synced.Hra ||
+                    line.Conveyance != synced.Conveyance ||
+                    line.OtherAllowances != synced.OtherAllowances ||
+                    line.Gross != synced.Gross ||
+                    line.Pf != synced.Pf ||
+                    line.Esi != synced.Esi ||
+                    line.Tds != synced.Tds ||
+                    line.OtherDeductions != synced.OtherDeductions ||
+                    line.NetPayable != synced.NetPayable ||
+                    line.WorkedDays != synced.WorkedDays ||
+                    line.ExpectedDays != synced.ExpectedDays ||
+                    line.PayableDays != synced.PayableDays)
+                {
+                    driftedLines.Add(synced);
+                    line = synced;
+                }
+            }
+
             var row = new EmployeePayrollRowDto(
                 person.Id.ToString(),
                 person.EmployeeNumber,
-                line?.DisplayName ?? person.DisplayName,
+                displayName,
                 divisionCode,
                 NameOr(divisionNames, divisionCode, "Unassigned"),
                 departmentCode,
                 NameOr(departmentNames, departmentCode, "Unassigned"),
-                line?.Designation ?? person.JobTitle ?? "—",
-                line?.ShiftCode ?? calculation.ShiftCode,
-                line?.WorkedDays ?? calculation.WorkedDays,
-                line?.ExpectedDays ?? calculation.ExpectedDays,
+                designation,
+                shiftCode,
+                workedDays,
+                expectedDays,
                 amounts,
                 line?.Status ?? PayrollLineStatuses.Pending,
                 line is null ? calculation.PendingReason : null,
@@ -646,6 +716,11 @@ public sealed class PayrollService(
 
             calculations.Add(new Calculation(
                 person, line, row, calculation.PendingReason, calculation.Breakdown, calculation.PayableDays, calculation.DaysInMonth));
+        }
+
+        if (driftedLines.Count > 0)
+        {
+            await payroll.UpsertLinesAsync(driftedLines, cancellationToken);
         }
 
         return new PayrollContext(run, calculations);
@@ -860,7 +935,7 @@ public sealed class PayrollService(
     /// Adds each due instalment as a deduction, never taking net pay below zero. What cannot be
     /// deducted this month stays outstanding on the loan and is due again next month.
     /// </summary>
-    private static List<GradeSalaryComponentDto> ParseEmployeeComponents(string? componentsJson, bool applyMaxLimit)
+    internal static List<GradeSalaryComponentDto> ParseEmployeeComponents(string? componentsJson, bool applyMaxLimit)
     {
         if (string.IsNullOrWhiteSpace(componentsJson))
         {

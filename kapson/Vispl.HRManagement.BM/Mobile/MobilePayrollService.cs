@@ -1,4 +1,6 @@
+using Vispl.HRManagement.BM.Admin;
 using Vispl.HRManagement.BM.ITF.Mobile;
+using Vispl.HRManagement.Contracts.Admin;
 using Vispl.HRManagement.Contracts.Mobile.Employee;
 using Vispl.HRManagement.Contracts.Mobile.Payroll;
 using Vispl.HRManagement.Contracts.Mobile.Shared;
@@ -133,15 +135,41 @@ public sealed class MobilePayrollService(
 
         await RequireSalaryVisibleAsync(caller, ct);
 
-        if (string.IsNullOrWhiteSpace(employee.GradeCode))
-        {
-            throw new MobileNotFoundException("No salary grade is recorded for this employee.");
-        }
+        // 1. Prefer Employee Master ([employee].[EmployeeSalaryConfigs]) if configured,
+        //    falling back to Grade Master ([platform].[GradeSalaryStructures]) so mobile
+        //    always quotes the exact same master structure as Payroll.
+        var employeeConfigs = await payroll.GetEmployeeSalaryConfigsAsync(caller.TenantKey, ct);
+        employeeConfigs.TryGetValue(employee.Id, out var empConfig);
 
         var structures = await gradeSalaries.GetAllAsync(caller.TenantKey, ct);
-        var structure = structures.FirstOrDefault(item =>
-            string.Equals(item.GradeCode, employee.GradeCode, StringComparison.OrdinalIgnoreCase))
-            ?? throw new MobileNotFoundException("No salary structure is published for this grade.");
+        var gradeStructure = string.IsNullOrWhiteSpace(employee.GradeCode)
+            ? null
+            : structures.FirstOrDefault(item =>
+                string.Equals(item.GradeCode, employee.GradeCode, StringComparison.OrdinalIgnoreCase));
+
+        GradeSalaryStructureDto? structure = null;
+        if (empConfig is not null && empConfig.BasicSalary > 0)
+        {
+            var customComponents = PayrollService.ParseEmployeeComponents(empConfig.ComponentsJson, empConfig.ApplyMaxLimit);
+            structure = new GradeSalaryStructureDto
+            {
+                GradeCode = string.IsNullOrWhiteSpace(employee.GradeCode) ? "CUSTOM" : employee.GradeCode,
+                GradeName = gradeStructure?.GradeName ?? "Employee Master",
+                BasicMonthly = empConfig.BasicSalary,
+                IsConfigured = true,
+                Components = customComponents.Count > 0 ? customComponents : (gradeStructure?.Components ?? []),
+                UpdatedUtc = gradeStructure?.UpdatedUtc
+            };
+        }
+        else if (gradeStructure is not null)
+        {
+            structure = gradeStructure;
+        }
+
+        if (structure is null)
+        {
+            throw new MobileNotFoundException("No salary structure is configured for this employee.");
+        }
 
         // Turning a grade into rupees is payroll's own calculation — percent-of-basic, caps and
         // gross ceilings all live in it. Reusing it is what stops the app quoting a figure the
