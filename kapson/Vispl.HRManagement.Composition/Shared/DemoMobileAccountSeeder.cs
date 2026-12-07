@@ -102,30 +102,39 @@ public static class DemoMobileAccountSeeder
                 ct: ct);
         }
 
-        // 2. Not-hired / Pre-joining onboarding candidates -> Employee App opens Onboarding Checklist Home
+        // 2. Not-hired / Pre-joining onboarding candidates -> Candidate portal (isCandidate == true)
+        //    so Employee App opens the 9-step fillable OnboardingWizardPage directly.
         var activeOnboardings = await hrDb.Onboardings
             .Where(o => o.TenantKey == TenantKey)
             .OrderBy(o => o.Id)
             .ToListAsync(ct);
 
-        var nonHiredOnboardings = new List<(long CandidateId, long ApplicationId, DateOnly? JoiningOn)>();
+        var nonHiredOnboardings = new List<(long OnboardingId, long CandidateId, long ApplicationId, DateOnly? JoiningOn)>();
         foreach (var ob in activeOnboardings)
         {
             var app = await hrDb.Applications.AsNoTracking()
                 .FirstOrDefaultAsync(a => a.TenantKey == TenantKey && a.Id == ob.ApplicationId, ct);
             if (app is not null && !string.Equals(app.Stage, "Hired", StringComparison.OrdinalIgnoreCase))
             {
-                nonHiredOnboardings.Add((ob.CandidateId, ob.ApplicationId, ob.JoiningOn));
+                if (!string.Equals(ob.Stage, "InProgress", StringComparison.OrdinalIgnoreCase))
+                {
+                    ob.Stage = "InProgress";
+                    ob.UpdatedUtc = DateTimeOffset.UtcNow;
+                    await hrDb.SaveChangesAsync(ct);
+                }
+                nonHiredOnboardings.Add((ob.Id, ob.CandidateId, ob.ApplicationId, ob.JoiningOn));
             }
             if (nonHiredOnboardings.Count >= 2) break;
         }
 
         for (var i = 0; i < nonHiredOnboardings.Count; i++)
         {
-            var (candidateId, _, joiningOn) = nonHiredOnboardings[i];
+            var (onboardingId, candidateId, _, joiningOn) = nonHiredOnboardings[i];
             var cand = await hrDb.Candidates.AsNoTracking()
                 .FirstOrDefaultAsync(c => c.TenantKey == TenantKey && c.Id == candidateId, ct);
             if (cand is null) continue;
+
+            await EnsureWizardFormTasksAsync(hrDb, onboardingId, ct);
 
             var empNumber = $"JOIN-{i + 1:000}";
             var joinerEmp = await hrDb.Employees
@@ -170,10 +179,11 @@ public static class DemoMobileAccountSeeder
                 userName: $"emp.joiner{i + 1}",
                 email: $"emp.joiner{i + 1}@kapsons.com",
                 displayName: $"{joinerEmp.LegalFirstName} {joinerEmp.LegalLastName}".Trim(),
-                portal: AccountPortal.Employee,
-                roleName: empRole.Name!,
+                portal: AccountPortal.Candidate,
+                roleName: null,
                 employee: joinerEmp,
                 linkEmployeeAccountId: true,
+                candidateId: candidateId,
                 ct: ct);
         }
 
@@ -266,6 +276,8 @@ public static class DemoMobileAccountSeeder
                         await hrDb.SaveChangesAsync(ct);
                     }
 
+                    await EnsureWizardFormTasksAsync(hrDb, ob.Id, ct);
+
                     var joinerEmp = await hrDb.Employees
                         .FirstOrDefaultAsync(e => e.TenantKey == TenantKey && (e.CandidateId == cand.Id || e.EmployeeNumber == d.EmpNo), ct);
                     if (joinerEmp is null)
@@ -299,13 +311,61 @@ public static class DemoMobileAccountSeeder
                         userName: d.User,
                         email: email,
                         displayName: $"{d.First} {d.Last}",
-                        portal: AccountPortal.Employee,
-                        roleName: empRole.Name!,
+                        portal: AccountPortal.Candidate,
+                        roleName: null,
                         employee: joinerEmp,
                         linkEmployeeAccountId: true,
+                        candidateId: cand.Id,
                         ct: ct);
                 }
             }
+        }
+    }
+
+    private static async Task EnsureWizardFormTasksAsync(
+        HrManagementDbContext hrDb,
+        long onboardingId,
+        CancellationToken ct)
+    {
+        var existingCodes = await hrDb.OnboardingTasks
+            .Where(t => t.TenantKey == TenantKey && t.OnboardingId == onboardingId)
+            .Select(t => t.Code)
+            .ToListAsync(ct);
+
+        var now = DateTimeOffset.UtcNow;
+        (string Code, string Title, string Instructions, int Sort)[] requiredFormTasks =
+        [
+            ("PERSONAL_DETAILS", "Personal, family & statutory details", "Fill your personal, employment, statutory and agreement details.", 1),
+            ("EDUCATION_HISTORY", "Education & qualifications", "Add your academic qualifications and passing details.", 2),
+            ("PREVIOUS_EMPLOYMENT", "Previous company experience", "Provide prior work experience, companies and key skills.", 3),
+            ("BANK_ACCOUNT", "Bank account & PF / ESI details", "Enter your salary bank account and IFSC details.", 4),
+            ("ADDRESS_EMERGENCY", "Address and emergency contact", "Provide your emergency contact person and address.", 5),
+        ];
+
+        var added = false;
+        foreach (var item in requiredFormTasks)
+        {
+            if (existingCodes.Contains(item.Code, StringComparer.OrdinalIgnoreCase)) continue;
+            hrDb.OnboardingTasks.Add(new OnboardingTaskEntity
+            {
+                TenantKey = TenantKey,
+                OnboardingId = onboardingId,
+                Code = item.Code,
+                Title = item.Title,
+                Instructions = item.Instructions,
+                TaskType = "Form",
+                OwnerKind = "Candidate",
+                IsRequired = true,
+                SortOrder = item.Sort,
+                Status = "Pending",
+                UpdatedUtc = now
+            });
+            added = true;
+        }
+
+        if (added)
+        {
+            await hrDb.SaveChangesAsync(ct);
         }
     }
 
@@ -370,10 +430,11 @@ public static class DemoMobileAccountSeeder
         string email,
         string displayName,
         AccountPortal portal,
-        string roleName,
+        string? roleName,
         EmployeeEntity employee,
         bool linkEmployeeAccountId,
-        CancellationToken ct)
+        long? candidateId = null,
+        CancellationToken ct = default)
     {
         var user = await userManager.FindByNameAsync(userName);
         if (user is null)
@@ -386,6 +447,7 @@ public static class DemoMobileAccountSeeder
                 TenantKey = TenantKey,
                 Portal = portal,
                 EmployeeNumber = employee.EmployeeNumber,
+                CandidateId = candidateId,
                 IsActive = true,
                 MobileAccessEnabled = true,
                 MustChangePassword = false,
@@ -406,6 +468,8 @@ public static class DemoMobileAccountSeeder
             if (!user.MobileAccessEnabled) { user.MobileAccessEnabled = true; dirty = true; }
             if (!user.IsActive) { user.IsActive = true; dirty = true; }
             if (user.MustChangePassword) { user.MustChangePassword = false; dirty = true; }
+            if (user.Portal != portal) { user.Portal = portal; dirty = true; }
+            if (user.CandidateId != candidateId) { user.CandidateId = candidateId; dirty = true; }
             if (!string.Equals(user.EmployeeNumber, employee.EmployeeNumber, StringComparison.OrdinalIgnoreCase))
             {
                 user.EmployeeNumber = employee.EmployeeNumber;
@@ -418,7 +482,7 @@ public static class DemoMobileAccountSeeder
             }
         }
 
-        if (!await userManager.IsInRoleAsync(user, roleName))
+        if (!string.IsNullOrWhiteSpace(roleName) && !await userManager.IsInRoleAsync(user, roleName))
         {
             await userManager.AddToRoleAsync(user, roleName);
         }
