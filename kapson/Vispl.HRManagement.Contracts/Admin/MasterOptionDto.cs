@@ -47,6 +47,7 @@ public static class MasterCategories
     public const string JobType = "JobType";
     public const string Experience = "Experience";
     public const string WorkMode = "WorkMode";
+    public const string EmailTemplate = "EMAIL_TEMPLATE";
 
     public static IReadOnlyList<string> All { get; } =
     [
@@ -55,7 +56,8 @@ public static class MasterCategories
         Grade, AllowanceType, DeductionType,
         LeaveType, LeavingReason, ExitType, HolidayType, EmploymentStatus,
         Division, Country, State, City, DocumentCategory,
-        Department, Location, JobType, Experience, WorkMode
+        Department, Location, JobType, Experience, WorkMode,
+        EmailTemplate
     ];
 
     public static string DisplayName(string category) => category switch

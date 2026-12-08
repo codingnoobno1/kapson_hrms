@@ -56,11 +56,20 @@ public sealed class MailServiceEmailSender(
             var email = new AcsEmail.EmailMessage(
                 settings.AzureSenderAddress!, recipients, content);
 
-            var operation = await client.SendAsync(WaitUntil.Started, email, cancellationToken);
+            var operation = await client.SendAsync(WaitUntil.Completed, email, cancellationToken);
+            var status = operation.HasValue ? operation.Value.Status : AcsEmail.EmailSendStatus.Running;
+
+            if (status == AcsEmail.EmailSendStatus.Failed || status == AcsEmail.EmailSendStatus.Canceled)
+            {
+                logger.LogError(
+                    "Azure Communication Services Email reported {Status} for {Recipient} (OperationId={OperationId}).",
+                    status, message.ToAddress, operation.Id);
+                return EmailSendResult.Failed($"Azure Email delivery {status}.");
+            }
 
             logger.LogInformation(
-                "Sent \"{Subject}\" to {Recipient} via Azure Communication Services Email (OperationId={OperationId}).",
-                message.Subject, message.ToAddress, operation.Id);
+                "Sent \"{Subject}\" to {Recipient} via Azure Communication Services Email (Status={Status}, OperationId={OperationId}).",
+                message.Subject, message.ToAddress, status, operation.Id);
 
             return EmailSendResult.Ok();
         }
