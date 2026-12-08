@@ -13,8 +13,8 @@ public sealed class OnboardingEmailTemplateConfig
 
     public string BrandName { get; set; } = "KAPSONS";
     public string Tagline { get; set; } = "DOOR TO GLOBAL FASHION";
-    public string LogoUrl { get; set; } = "https://app-kapson-hrms-dev-um4u7q.azurewebsites.net/_content/Vispl.HRManagement.UI/images/kapson-logo.png";
-    public string HeaderBgColor { get; set; } = "#111827";
+    public string LogoUrl { get; set; } = "https://kapsons.com/assets/images/logo-black_r.png";
+    public string HeaderBgColor { get; set; } = "#FFFFFF";
     public string AccentColor { get; set; } = "#FF6153";
     public string SubjectTemplate { get; set; } = "Congratulations! You're Shortlisted at {{BrandName}} — Download App & Start Onboarding";
     public string HeadlineTemplate { get; set; } = "Welcome to {{BrandName}}, {{CandidateName}}!";

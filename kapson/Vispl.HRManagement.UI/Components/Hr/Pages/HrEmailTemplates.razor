@@ -58,7 +58,7 @@
                     <div style="display:flex;gap:10px;align-items:center;margin-top:4px;">
                         @if (!string.IsNullOrWhiteSpace(Config.LogoUrl))
                         {
-                            <img src="@Config.LogoUrl" alt="Logo" width="38" height="38" style="border-radius:50%;object-fit:cover;border:1px solid #e2e8f0;" />
+                            <img src="@Config.LogoUrl" alt="Logo" style="height:28px;width:auto;max-width:140px;object-fit:contain;background:#fff;padding:3px 6px;border-radius:6px;border:1px solid #e2e8f0;" />
                         }
                         <input type="text" style="flex:1;" @bind="Config.LogoUrl" @bind:event="oninput" />
                     </div>

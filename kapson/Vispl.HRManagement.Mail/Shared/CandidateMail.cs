@@ -127,8 +127,12 @@ public static class CandidateMail
         var effectivePortalUrl = !string.IsNullOrWhiteSpace(cfg.DownloadPortalUrl)
             ? cfg.DownloadPortalUrl.Trim()
             : "https://app-kapson-dev-um4u7q.azurewebsites.net/download";
-        var headerBg = SafeColor(cfg.HeaderBgColor, "#111827");
+        var headerBg = SafeColor(cfg.HeaderBgColor, "#FFFFFF");
         var accent = SafeColor(cfg.AccentColor, "#FF6153");
+        var isLightHeader = headerBg.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase) ||
+                            headerBg.Equals("#FFF", StringComparison.OrdinalIgnoreCase) ||
+                            headerBg.Equals("#F8FAFC", StringComparison.OrdinalIgnoreCase);
+        var taglineColor = isLightHeader ? "#475569" : "#cbd5e1";
 
         string Fill(string raw) => (raw ?? string.Empty)
             .Replace("{{CandidateName}}", candidateName, StringComparison.OrdinalIgnoreCase)
@@ -173,8 +177,8 @@ public static class CandidateMail
              """;
 
         var logoMarkup = !string.IsNullOrWhiteSpace(logoUrl)
-            ? $"""<img src="{Escape(logoUrl)}" alt="{Escape(brand)}" width="58" height="58" style="display:block;border-radius:50%;border:2px solid rgba(255,255,255,0.22);margin:0 auto 12px auto;" />"""
-            : string.Empty;
+            ? $"""<img src="{Escape(logoUrl)}" alt="{Escape(brand)}" width="185" height="40" style="display:block;width:185px;height:40px;object-fit:contain;margin:0 auto 8px auto;" />"""
+            : $"""<div style="font-size:24px;font-weight:800;letter-spacing:0.16em;color:{(isLightHeader ? "#0f172a" : "#ffffff")};line-height:1.2;">{Escape(brand)}</div>""";
 
         var stepsMarkup = cfg.ShowStepsGuide
             ? $"""
@@ -199,10 +203,9 @@ public static class CandidateMail
                    <td align="center">
                      <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 6px 24px rgba(15,23,42,0.08);border:1px solid #e2e8f0;">
                        <tr>
-                         <td style="background:{headerBg};padding:28px 28px 24px 28px;text-align:center;border-bottom:4px solid {accent};">
+                         <td style="background:{headerBg};padding:26px 28px 22px 28px;text-align:center;border-bottom:4px solid {accent};">
                            {logoMarkup}
-                           <div style="font-size:24px;font-weight:800;letter-spacing:0.16em;color:#ffffff;line-height:1.2;">{Escape(brand)}</div>
-                           <div style="font-size:11px;font-weight:600;letter-spacing:0.22em;color:#cbd5e1;margin-top:4px;text-transform:uppercase;">{Escape(tagline)}</div>
+                           <div style="font-size:11px;font-weight:600;letter-spacing:0.22em;color:{taglineColor};margin-top:4px;text-transform:uppercase;">{Escape(tagline)}</div>
                          </td>
                        </tr>
                        <tr>
