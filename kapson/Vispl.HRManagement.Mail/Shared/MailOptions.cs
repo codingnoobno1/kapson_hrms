@@ -40,4 +40,16 @@ public sealed class MailOptions
     /// can see rather than an unreachable host.
     /// </summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Azure Communication Services connection string. When set along with
+    /// <see cref="AzureSenderAddress"/>, mail is dispatched directly via Azure Communication
+    /// Services Email instead of the local HTTP relay.
+    /// </summary>
+    public string? AzureCommunicationConnectionString { get; set; }
+
+    /// <summary>
+    /// Verified Azure Communication Services sender address (e.g. DoNotReply@&lt;domain&gt;.azurecomm.net).
+    /// </summary>
+    public string? AzureSenderAddress { get; set; }
 }

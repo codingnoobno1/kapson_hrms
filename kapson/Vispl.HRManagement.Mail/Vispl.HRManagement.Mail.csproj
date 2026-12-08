@@ -8,4 +8,8 @@
     <ProjectReference Include="..\Vispl.HRManagement.BM.ITF\Vispl.HRManagement.BM.ITF.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Azure.Communication.Email" Version="1.0.1" />
+  </ItemGroup>
+
 </Project>

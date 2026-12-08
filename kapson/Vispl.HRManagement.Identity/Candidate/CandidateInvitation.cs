@@ -20,7 +20,7 @@ public sealed class CandidateInvitation(
     IHostEnvironment environment,
     ILogger<CandidateInvitation> logger) : ICandidateInvitation
 {
-    private const string DefaultDownloadUrl = "https://app-kapson-dev-um4u7q.azurewebsites.net/download";
+    private const string DefaultDownloadUrl = "https://app-kapson-dev-um4u7q.azurewebsites.net/downloads/kapson-employee.apk";
 
     public async Task InviteAsync(
         string tenantKey,
@@ -82,7 +82,7 @@ public sealed class CandidateInvitation(
         var (loginId, tempPassword) = await activation.ProvisionTemporaryLoginAsync(
             tenantKey, candidateId, email, candidateName, cancellationToken);
 
-        var configuredUrl = configuration["MobileApi:UpdateUrl"]?.Trim();
+        var configuredUrl = configuration["MobileApi:AndroidApkUrl"]?.Trim();
         var downloadUrl = !string.IsNullOrWhiteSpace(configuredUrl) ? configuredUrl : DefaultDownloadUrl;
 
         EmailSendResult sent;

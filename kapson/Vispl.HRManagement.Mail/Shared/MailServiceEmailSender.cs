@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using Azure;
+using AcsEmail = Azure.Communication.Email;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Vispl.HRManagement.BM.ITF.Shared;
@@ -6,11 +8,8 @@ using Vispl.HRManagement.BM.ITF.Shared;
 namespace Vispl.HRManagement.Mail.Shared;
 
 /// <summary>
-/// Hands a rendered message to the mail sender service over HTTP.
-///
-/// The HR system deliberately does not speak SMTP. Relays, credentials, TLS and whatever a
-/// client's provider demands all live in one small service that knows nothing about HR, which
-/// is what lets that service be replaced or lifted out without touching anything here.
+/// Dispatches rendered messages via Azure Communication Services Email when configured,
+/// falling back to the local HTTP mail relay service.
 /// </summary>
 public sealed class MailServiceEmailSender(
     HttpClient http,
@@ -19,17 +18,63 @@ public sealed class MailServiceEmailSender(
 {
     private readonly MailOptions settings = options.Value;
 
-    public bool IsConfigured => settings.Enabled && !string.IsNullOrWhiteSpace(settings.SenderBaseUrl);
+    private bool HasAzureEmail =>
+        !string.IsNullOrWhiteSpace(settings.AzureCommunicationConnectionString) &&
+        !string.IsNullOrWhiteSpace(settings.AzureSenderAddress);
+
+    public bool IsConfigured =>
+        settings.Enabled && (HasAzureEmail || !string.IsNullOrWhiteSpace(settings.SenderBaseUrl));
 
     public async Task<EmailSendResult> SendAsync(
         EmailMessage message, CancellationToken cancellationToken = default)
     {
         if (!IsConfigured)
         {
-            // Not an error. Somebody switched mail off or has not set it up, and the caller is
-            // entitled to know which rather than watching a request time out.
             return EmailSendResult.Failed("Mail is not configured.");
         }
+
+        if (HasAzureEmail)
+        {
+            return await SendViaAzureAsync(message, cancellationToken);
+        }
+
+        return await SendViaRelayAsync(message, cancellationToken);
+    }
+
+    private async Task<EmailSendResult> SendViaAzureAsync(
+        EmailMessage message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var client = new AcsEmail.EmailClient(settings.AzureCommunicationConnectionString!);
+            var content = new AcsEmail.EmailContent(message.Subject)
+            {
+                PlainText = message.PlainTextBody,
+                Html = message.HtmlBody
+            };
+            var recipients = new AcsEmail.EmailRecipients([new AcsEmail.EmailAddress(message.ToAddress, message.ToName)]);
+            var email = new AcsEmail.EmailMessage(
+                settings.AzureSenderAddress!, recipients, content);
+
+            var operation = await client.SendAsync(WaitUntil.Started, email, cancellationToken);
+
+            logger.LogInformation(
+                "Sent \"{Subject}\" to {Recipient} via Azure Communication Services Email (OperationId={OperationId}).",
+                message.Subject, message.ToAddress, operation.Id);
+
+            return EmailSendResult.Ok();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogError(exception,
+                "Azure Communication Services Email failed for {Recipient}.", message.ToAddress);
+            return EmailSendResult.Failed(exception.Message);
+        }
+    }
+
+    private async Task<EmailSendResult> SendViaRelayAsync(
+        EmailMessage message, CancellationToken cancellationToken)
+    {
 
         try
         {

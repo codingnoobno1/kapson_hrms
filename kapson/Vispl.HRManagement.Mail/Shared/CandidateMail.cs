@@ -119,7 +119,8 @@ public static class CandidateMail
         string temporaryPassword)
     {
         var brand = string.IsNullOrWhiteSpace(companyName) ? "KAPSONS" : companyName.ToUpperInvariant();
-        var subject = $"You're shortlisted at {brand} — Complete your onboarding in the app";
+        var subject = $"You're shortlisted at {brand} — Download Android App & Complete Onboarding";
+        var portalUrl = "https://app-kapson-dev-um4u7q.azurewebsites.net/download";
 
         var text =
             $"""
@@ -127,9 +128,11 @@ public static class CandidateMail
 
              Congratulations! Your application for {jobTitle} at {brand} has been shortlisted.
 
-             Please download the {brand} app and sign in with your temporary credentials to complete your Employee Onboarding:
+             Download the {brand} Android App and sign in with your temporary credentials to complete your 9-step Employee Onboarding:
 
-             App Download Link: {downloadUrl}
+             Direct Android APK Download: {downloadUrl}
+             All Apps Download Page: {portalUrl}
+
              Temporary Login ID: {loginId} (or your email: {toAddress})
              Temporary Password: {temporaryPassword}
 
@@ -140,20 +143,26 @@ public static class CandidateMail
 
         var html =
             $"""
-             <p>Hello {Escape(candidateName)},</p>
-             <p>Congratulations! Your application for <strong>{Escape(jobTitle)}</strong> at <strong>{Escape(brand)}</strong> has been shortlisted.</p>
-             <p>Please download the {Escape(brand)} app and sign in with your temporary credentials below to complete your Employee Onboarding:</p>
-             <p><a href="{Escape(downloadUrl)}"
-                   style="display:inline-block;padding:12px 22px;border-radius:8px;
-                          background:#FF6153;color:#ffffff;font-weight:700;
-                          text-decoration:none">Download {Escape(brand)} App</a></p>
-             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin:14px 0;font-family:monospace;">
-               <div><strong>Login ID:</strong> {Escape(loginId)} (or {Escape(toAddress)})</div>
-               <div><strong>Temporary Password:</strong> {Escape(temporaryPassword)}</div>
-               <div><strong>Download URL:</strong> {Escape(downloadUrl)}</div>
+             <div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;color:#1e293b;">
+               <h2 style="color:#0f172a;margin-bottom:6px;">Congratulations, {Escape(candidateName)}!</h2>
+               <p>Your application for <strong>{Escape(jobTitle)}</strong> at <strong>{Escape(brand)}</strong> has been <strong>shortlisted</strong>.</p>
+               <p>Download the <strong>{Escape(brand)} Android App</strong> and sign in with your temporary credentials below to complete your 9-step Employee Onboarding:</p>
+               <p style="margin:20px 0;">
+                 <a href="{Escape(downloadUrl)}"
+                    style="display:inline-block;padding:13px 24px;border-radius:8px;
+                           background:#FF6153;color:#ffffff;font-weight:700;
+                           text-decoration:none">Download Android App (.apk)</a>
+               </p>
+               <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px 18px;margin:16px 0;font-family:Consolas,monospace;line-height:1.7;">
+                 <div><strong>Login ID:</strong> {Escape(loginId)}</div>
+                 <div><strong>Or Email:</strong> {Escape(toAddress)}</div>
+                 <div><strong>Temporary Password:</strong> {Escape(temporaryPassword)}</div>
+                 <div><strong>Android APK Link:</strong> <a href="{Escape(downloadUrl)}">{Escape(downloadUrl)}</a></div>
+                 <div><strong>Download Portal:</strong> <a href="{Escape(portalUrl)}">{Escape(portalUrl)}</a></div>
+               </div>
+               <p style="color:#64748b;font-size:13px;">Once signed in, the app opens directly on your 9-step Employee Onboarding wizard.</p>
+               <p style="margin-top:20px;"><strong>{Escape(brand)} HR Team</strong></p>
              </div>
-             <p style="color:#64748b;font-size:13px">Once signed in, the app opens directly on your Employee Onboarding wizard.</p>
-             <p>{Escape(brand)} HR Team</p>
              """;
 
         return new EmailMessage(toAddress, candidateName, subject, text, html);
