@@ -8,6 +8,7 @@
 @using Vispl.HRManagement.UI.Components.Hr.Shared
 @inject IMasterDataService Masters
 @inject IEmailSender EmailSender
+@inject ISmsSender SmsSender
 @inject HrPortalCaller PortalCaller
 @inject HrToastService Toast
 
@@ -137,6 +138,30 @@
                     </button>
                 </div>
             </div>
+
+            <hr style="margin:18px 0;border:none;border-top:1px solid #e2e8f0;" />
+
+            <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <h4 style="margin:0;font-size:14px;">Managed SMS Notification</h4>
+                    <span class="hr-tag @(SmsSender.IsConfigured ? "tone-success" : "tone-warning")">
+                        @(SmsSender.IsConfigured ? $"{SmsSender.ProviderName} Live" : $"{SmsSender.ProviderName} Pending Sender #")
+                    </span>
+                </div>
+                <label style="display:block;margin-bottom:10px;">
+                    SMS Message Template
+                    <textarea rows="3" style="width:100%;" @bind="Config.SmsTemplate" @bind:event="oninput"></textarea>
+                </label>
+                <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12px;color:#334155;">
+                    <strong>Preview SMS:</strong> @PreviewSmsText
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <input type="tel" placeholder="+91 9876543210" style="flex:1;" @bind="TestPhone" />
+                    <button type="button" class="hr-button" disabled="@SendingTestSms" @onclick="SendTestSmsAsync">
+                        @(SendingTestSms ? "Sending..." : "Send Test SMS")
+                    </button>
+                </div>
+            </div>
         </section>
 
         <!-- Right: Live Branded Email Preview -->
@@ -161,9 +186,20 @@
     private long ExistingOptionId;
     private string ResolvedTenant = "kapson";
     private string TestRecipient = string.Empty;
+    private string TestPhone = string.Empty;
     private string? LoadError;
     private bool Saving;
     private bool SendingTest;
+    private bool SendingTestSms;
+
+    private string PreviewSmsText => CandidateMail.ShortlistedSmsBody(
+        candidateName: "Tushar Yadav",
+        companyName: Config.BrandName,
+        jobTitle: "Cashier",
+        downloadUrl: Config.AndroidApkUrl,
+        loginId: "KAP-ONB-0018",
+        temporaryPassword: "Kapsons#9988",
+        template: Config);
 
     private EmailMessage PreviewMessage => CandidateMail.ShortlistedOnboarding(
         toAddress: string.IsNullOrWhiteSpace(TestRecipient) ? "tusharherono1@gmail.com" : TestRecipient.Trim(),
@@ -259,6 +295,37 @@
         finally
         {
             SendingTest = false;
+        }
+    }
+
+    private async Task SendTestSmsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(TestPhone))
+        {
+            Toast.Error("Enter a 10-digit or E.164 phone number.");
+            return;
+        }
+
+        SendingTestSms = true;
+        try
+        {
+            var result = await SmsSender.SendAsync(new SmsMessage(TestPhone.Trim(), PreviewSmsText));
+            if (result.Sent)
+            {
+                Toast.Success($"Test SMS sent to {TestPhone.Trim()} via {SmsSender.ProviderName}.");
+            }
+            else
+            {
+                Toast.Error($"SMS not sent: {result.Failure}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"SMS error: {ex.Message}");
+        }
+        finally
+        {
+            SendingTestSms = false;
         }
     }
 }

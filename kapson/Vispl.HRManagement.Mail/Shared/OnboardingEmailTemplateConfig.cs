@@ -24,6 +24,7 @@ public sealed class OnboardingEmailTemplateConfig
     public string DownloadPortalUrl { get; set; } = "https://app-kapson-dev-um4u7q.azurewebsites.net/download";
     public string FooterNote { get; set; } = "Need assistance? Contact Kapsons HR People Operations. Kapsons never requests any payment or fee at any stage of hiring.";
     public bool ShowStepsGuide { get; set; } = true;
+    public string SmsTemplate { get; set; } = "Congrats {{CandidateName}}! Shortlisted for {{JobTitle}} at {{BrandName}}. Download Android App: {{DownloadUrl}} | Login ID: {{LoginId}} | Temp Password: {{TemporaryPassword}}";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

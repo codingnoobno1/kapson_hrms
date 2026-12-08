@@ -12,8 +12,15 @@ public static class HrMailExtensions
         IConfiguration configuration)
     {
         services.Configure<MailOptions>(configuration.GetSection(MailOptions.SectionName));
+        services.Configure<SmsOptions>(configuration.GetSection(SmsOptions.SectionName));
 
         services.AddHttpClient<IEmailSender, MailServiceEmailSender>((provider, client) =>
+        {
+            var settings = provider.GetRequiredService<IOptions<MailOptions>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds);
+        });
+
+        services.AddHttpClient<ISmsSender, ManagedSmsSender>((provider, client) =>
         {
             var settings = provider.GetRequiredService<IOptions<MailOptions>>().Value;
             client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds);

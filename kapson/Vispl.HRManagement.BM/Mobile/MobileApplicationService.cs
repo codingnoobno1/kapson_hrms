@@ -199,21 +199,35 @@ public sealed class MobileApplicationService(
                 candidate.Email,
                 candidate.FullName,
                 opening?.Title ?? "Kapsons Role",
-                ct);
+                ct,
+                phone: candidate.Phone);
 
             details["loginId"] = creds.LoginId;
             details["email"] = creds.Email;
+            if (!string.IsNullOrWhiteSpace(creds.Phone))
+            {
+                details["phone"] = creds.Phone;
+            }
             details["temporaryPassword"] = creds.TemporaryPassword;
             details["downloadUrl"] = creds.DownloadUrl;
             details["emailSent"] = creds.EmailSent ? "true" : "false";
+            details["smsSent"] = creds.SmsSent ? "true" : "false";
             if (!string.IsNullOrWhiteSpace(creds.EmailFailure))
             {
                 details["emailFailure"] = creds.EmailFailure;
             }
+            if (!string.IsNullOrWhiteSpace(creds.SmsFailure))
+            {
+                details["smsFailure"] = creds.SmsFailure;
+            }
 
-            message = creds.EmailSent
-                ? $"{candidate.FullName} shortlisted. Onboarding invite & temporary credentials emailed to {creds.Email}."
-                : $"{candidate.FullName} shortlisted. Temporary login ready (share credentials directly; email transport is off).";
+            message = (creds.EmailSent, creds.SmsSent) switch
+            {
+                (true, true) => $"{candidate.FullName} shortlisted. Onboarding invite emailed to {creds.Email} and texted to {creds.Phone}.",
+                (true, false) => $"{candidate.FullName} shortlisted. Onboarding invite & temporary credentials emailed to {creds.Email}.",
+                (false, true) => $"{candidate.FullName} shortlisted. Onboarding invite & temporary credentials texted to {creds.Phone}.",
+                _ => $"{candidate.FullName} shortlisted. Temporary login ready (share credentials directly)."
+            };
         }
 
         return new MutationResultDto(applicationId, targetStage, null, now, message, details);

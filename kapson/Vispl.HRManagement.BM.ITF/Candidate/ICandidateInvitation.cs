@@ -17,7 +17,10 @@ public sealed record CandidateOnboardingCredentials(
     string TemporaryPassword,
     string DownloadUrl,
     bool EmailSent,
-    string? EmailFailure = null);
+    string? EmailFailure = null,
+    string? Phone = null,
+    bool SmsSent = false,
+    string? SmsFailure = null);
 
 public interface ICandidateInvitation
 {
@@ -34,7 +37,7 @@ public interface ICandidateInvitation
 
     /// <summary>
     /// Provisions or refreshes temporary mobile login credentials for a shortlisted candidate
-    /// and emails them the app download link along with their temporary ID and password.
+    /// and dispatches them via Email and Managed SMS along with the Android app download link.
     /// </summary>
     Task<CandidateOnboardingCredentials> IssueTemporaryOnboardingAccessAsync(
         string tenantKey,
@@ -42,5 +45,6 @@ public interface ICandidateInvitation
         string email,
         string candidateName,
         string jobTitle,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? phone = null);
 }

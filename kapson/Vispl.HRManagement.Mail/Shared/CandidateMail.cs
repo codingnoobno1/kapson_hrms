@@ -264,6 +264,33 @@ public static class CandidateMail
         return new EmailMessage(toAddress, candidateName, subject, text, html);
     }
 
+    public static string ShortlistedSmsBody(
+        string candidateName,
+        string companyName,
+        string jobTitle,
+        string downloadUrl,
+        string loginId,
+        string temporaryPassword,
+        OnboardingEmailTemplateConfig? template = null)
+    {
+        var cfg = template ?? OnboardingEmailTemplateConfig.Default();
+        var brand = !string.IsNullOrWhiteSpace(cfg.BrandName)
+            ? cfg.BrandName.Trim()
+            : (string.IsNullOrWhiteSpace(companyName) ? "KAPSONS" : companyName.ToUpperInvariant());
+        var effectiveUrl = !string.IsNullOrWhiteSpace(cfg.AndroidApkUrl) ? cfg.AndroidApkUrl.Trim() : downloadUrl;
+        var raw = string.IsNullOrWhiteSpace(cfg.SmsTemplate)
+            ? OnboardingEmailTemplateConfig.Default().SmsTemplate
+            : cfg.SmsTemplate;
+
+        return raw
+            .Replace("{{CandidateName}}", candidateName, StringComparison.OrdinalIgnoreCase)
+            .Replace("{{JobTitle}}", jobTitle, StringComparison.OrdinalIgnoreCase)
+            .Replace("{{BrandName}}", brand, StringComparison.OrdinalIgnoreCase)
+            .Replace("{{LoginId}}", loginId, StringComparison.OrdinalIgnoreCase)
+            .Replace("{{TemporaryPassword}}", temporaryPassword, StringComparison.OrdinalIgnoreCase)
+            .Replace("{{DownloadUrl}}", effectiveUrl, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string SafeColor(string? hex, string fallback) =>
         !string.IsNullOrWhiteSpace(hex) && hex.Trim().StartsWith('#') && hex.Trim().Length is 4 or 7
             ? hex.Trim()

@@ -80,7 +80,8 @@ public sealed class CandidateInvitation(
         string email,
         string candidateName,
         string jobTitle,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? phone = null)
     {
         var (loginId, tempPassword) = await activation.ProvisionTemporaryLoginAsync(
             tenantKey, candidateId, email, candidateName, cancellationToken);
@@ -112,13 +113,41 @@ public sealed class CandidateInvitation(
                 email, sent.Failure);
         }
 
+        SmsSendResult smsSent = SmsSendResult.Failed("No phone number on application.");
+        var normalizedPhone = ManagedSmsSender.NormalizePhone(phone);
+        if (!string.IsNullOrWhiteSpace(normalizedPhone))
+        {
+            var smsSender = serviceProvider.GetService<ISmsSender>();
+            if (smsSender is not null)
+            {
+                try
+                {
+                    var smsBody = CandidateMail.ShortlistedSmsBody(
+                        candidateName, tenantKey, jobTitle, downloadUrl, loginId, tempPassword, template);
+                    smsSent = await smsSender.SendAsync(new SmsMessage(normalizedPhone, smsBody), cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Could not send onboarding SMS to {Phone}.", normalizedPhone);
+                    smsSent = SmsSendResult.Failed(ex.Message);
+                }
+            }
+            else
+            {
+                smsSent = SmsSendResult.Failed("SMS service is not registered.");
+            }
+        }
+
         return new CandidateOnboardingCredentials(
             loginId,
             email.Trim().ToLowerInvariant(),
             tempPassword,
             downloadUrl,
             sent.Sent,
-            sent.Failure);
+            sent.Failure,
+            normalizedPhone ?? phone?.Trim(),
+            smsSent.Sent,
+            smsSent.Failure);
     }
 
     private async Task<OnboardingEmailTemplateConfig> LoadEmailTemplateAsync(
