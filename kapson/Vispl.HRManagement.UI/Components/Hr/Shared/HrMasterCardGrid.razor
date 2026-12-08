@@ -33,6 +33,18 @@
                                     </span>
                                 </a>
                             }
+                            @if (groupName == HrMasterRegistry.OtherConfigurations)
+                            {
+                                <a class="hr-master-card"
+                                   href="@EmailTemplatesLink()"
+                                   @onclick="HandleSelectAsync">
+                                    <span class="hr-master-card-icon" aria-hidden="true">✉️</span>
+                                    <span class="hr-master-card-body">
+                                        <strong>Email Templates &amp; Branding</strong>
+                                        <small>Customize branded onboarding email &amp; APK link</small>
+                                    </span>
+                                </a>
+                            }
                         </div>
                     </div>
                 }
@@ -51,4 +63,9 @@
         string.IsNullOrWhiteSpace(TenantKey)
             ? $"/hr/settings/masters/{key}"
             : $"/hr/{TenantKey}/settings/masters/{key}";
+
+    private string EmailTemplatesLink() =>
+        string.IsNullOrWhiteSpace(TenantKey)
+            ? "/hr/settings/email-templates"
+            : $"/hr/{TenantKey}/settings/email-templates";
 }

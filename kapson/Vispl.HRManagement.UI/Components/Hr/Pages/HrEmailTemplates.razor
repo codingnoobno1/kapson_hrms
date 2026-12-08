@@ -1,0 +1,264 @@
+@page "/hr/settings/email-templates"
+@page "/hr/{TenantKey}/settings/email-templates"
+@attribute [Authorize(Policy = "HrPortal")]
+@using Vispl.HRManagement.BM.ITF.Admin
+@using Vispl.HRManagement.BM.ITF.Shared
+@using Vispl.HRManagement.Contracts.Admin
+@using Vispl.HRManagement.Mail.Shared
+@using Vispl.HRManagement.UI.Components.Hr.Shared
+@inject IMasterDataService Masters
+@inject IEmailSender EmailSender
+@inject HrPortalCaller PortalCaller
+@inject HrToastService Toast
+
+<PageTitle>Email Templates &amp; Branding | HR Portal</PageTitle>
+
+<HrSettingsPage TenantKey="@TenantKey" Title="Email Templates &amp; Branding" Error="@LoadError">
+    <div style="display:grid;grid-template-columns:minmax(360px,1fr) minmax(420px,1.15fr);gap:18px;align-items:start;">
+        <!-- Left: Configuration Editor -->
+        <section class="hr-panel" style="padding:18px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <div>
+                    <h3 style="margin:0;font-size:16px;">Shortlist Onboarding Email</h3>
+                    <small style="color:#64748b;">Sent automatically when HR shortlists a candidate for onboarding.</small>
+                </div>
+                <span class="hr-tag @(EmailSender.IsConfigured ? "tone-success" : "tone-warning")">
+                    @(EmailSender.IsConfigured ? "ACS Email Live" : "Mail Offline")
+                </span>
+            </div>
+
+            <div class="hr-form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;">
+                <label>
+                    Brand Name
+                    <input type="text" @bind="Config.BrandName" @bind:event="oninput" />
+                </label>
+                <label>
+                    Tagline
+                    <input type="text" @bind="Config.Tagline" @bind:event="oninput" />
+                </label>
+                <label>
+                    Header Background
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <input type="color" style="width:42px;height:36px;padding:2px;" @bind="Config.HeaderBgColor" @bind:event="oninput" />
+                        <input type="text" @bind="Config.HeaderBgColor" @bind:event="oninput" />
+                    </div>
+                </label>
+                <label>
+                    Brand Accent Color
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <input type="color" style="width:42px;height:36px;padding:2px;" @bind="Config.AccentColor" @bind:event="oninput" />
+                        <input type="text" @bind="Config.AccentColor" @bind:event="oninput" />
+                    </div>
+                </label>
+            </div>
+
+            <div style="margin-top:12px;">
+                <label style="display:block;margin-bottom:10px;">
+                    Official Logo URL
+                    <div style="display:flex;gap:10px;align-items:center;margin-top:4px;">
+                        @if (!string.IsNullOrWhiteSpace(Config.LogoUrl))
+                        {
+                            <img src="@Config.LogoUrl" alt="Logo" width="38" height="38" style="border-radius:50%;object-fit:cover;border:1px solid #e2e8f0;" />
+                        }
+                        <input type="text" style="flex:1;" @bind="Config.LogoUrl" @bind:event="oninput" />
+                    </div>
+                </label>
+
+                <label style="display:block;margin-bottom:10px;">
+                    Email Subject
+                    <input type="text" style="width:100%;" @bind="Config.SubjectTemplate" @bind:event="oninput" />
+                </label>
+
+                <label style="display:block;margin-bottom:10px;">
+                    Email Headline
+                    <input type="text" style="width:100%;" @bind="Config.HeadlineTemplate" @bind:event="oninput" />
+                </label>
+
+                <label style="display:block;margin-bottom:10px;">
+                    Intro Message
+                    <textarea rows="3" style="width:100%;" @bind="Config.IntroTemplate" @bind:event="oninput"></textarea>
+                </label>
+
+                <div class="hr-form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:10px;">
+                    <label>
+                        CTA Button Label
+                        <input type="text" @bind="Config.CtaButtonText" @bind:event="oninput" />
+                    </label>
+                    <label>
+                        Android APK Download URL
+                        <input type="text" @bind="Config.AndroidApkUrl" @bind:event="oninput" />
+                    </label>
+                </div>
+
+                <label style="display:block;margin-bottom:10px;">
+                    Download Portal URL
+                    <input type="text" style="width:100%;" @bind="Config.DownloadPortalUrl" @bind:event="oninput" />
+                </label>
+
+                <label style="display:block;margin-bottom:10px;">
+                    Footer &amp; Anti-Fraud Note
+                    <textarea rows="2" style="width:100%;" @bind="Config.FooterNote" @bind:event="oninput"></textarea>
+                </label>
+
+                <label style="display:flex;align-items:center;gap:8px;margin:10px 0 14px 0;cursor:pointer;">
+                    <input type="checkbox" @bind="Config.ShowStepsGuide" />
+                    <span>Include 3-step Android Onboarding Quick Start Guide</span>
+                </label>
+
+                <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:12px;color:#475569;">
+                    <strong>Available Placeholders:</strong>
+                    <code>&#123;&#123;CandidateName&#125;&#125;</code>,
+                    <code>&#123;&#123;JobTitle&#125;&#125;</code>,
+                    <code>&#123;&#123;BrandName&#125;&#125;</code>,
+                    <code>&#123;&#123;LoginId&#125;&#125;</code>,
+                    <code>&#123;&#123;Email&#125;&#125;</code>,
+                    <code>&#123;&#123;TemporaryPassword&#125;&#125;</code>,
+                    <code>&#123;&#123;DownloadUrl&#125;&#125;</code>
+                </div>
+
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <button type="button" class="hr-button" disabled="@Saving" @onclick="SaveAsync">
+                        @(Saving ? "Saving..." : "Save Template")
+                    </button>
+                    <button type="button" class="hr-button ghost" disabled="@Saving" @onclick="ResetDefaults">
+                        Reset Branded Default
+                    </button>
+                </div>
+            </div>
+
+            <hr style="margin:18px 0;border:none;border-top:1px solid #e2e8f0;" />
+
+            <div>
+                <h4 style="margin:0 0 8px 0;font-size:14px;">Send Live Test Email</h4>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <input type="email" placeholder="recipient@example.com" style="flex:1;" @bind="TestRecipient" />
+                    <button type="button" class="hr-button" disabled="@SendingTest" @onclick="SendTestAsync">
+                        @(SendingTest ? "Sending..." : "Send Test")
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right: Live Branded Email Preview -->
+        <section class="hr-panel" style="padding:18px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <div>
+                    <h3 style="margin:0;font-size:16px;">Live Branded Preview</h3>
+                    <small style="color:#64748b;">Subject: <strong>@PreviewMessage.Subject</strong></small>
+                </div>
+            </div>
+            <div style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#f1f5f9;">
+                @((MarkupString)PreviewMessage.HtmlBody)
+            </div>
+        </section>
+    </div>
+</HrSettingsPage>
+
+@code {
+    [Parameter] public string? TenantKey { get; set; }
+
+    private OnboardingEmailTemplateConfig Config = OnboardingEmailTemplateConfig.Default();
+    private long ExistingOptionId;
+    private string ResolvedTenant = "kapson";
+    private string TestRecipient = string.Empty;
+    private string? LoadError;
+    private bool Saving;
+    private bool SendingTest;
+
+    private EmailMessage PreviewMessage => CandidateMail.ShortlistedOnboarding(
+        toAddress: string.IsNullOrWhiteSpace(TestRecipient) ? "tusharherono1@gmail.com" : TestRecipient.Trim(),
+        candidateName: "Tushar Yadav",
+        companyName: Config.BrandName,
+        jobTitle: "Cashier",
+        downloadUrl: Config.AndroidApkUrl,
+        loginId: "KAP-ONB-0018",
+        temporaryPassword: "Kapsons#9988",
+        template: Config);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var caller = await PortalCaller.GetAsync();
+            ResolvedTenant = string.IsNullOrWhiteSpace(caller.TenantKey) ? "kapson" : caller.TenantKey;
+            var items = await Masters.GetActiveAsync(ResolvedTenant, OnboardingEmailTemplateConfig.MasterCategory);
+            var existing = items.FirstOrDefault(x =>
+                string.Equals(x.Code, OnboardingEmailTemplateConfig.MasterCode, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                ExistingOptionId = existing.Id;
+                Config = OnboardingEmailTemplateConfig.ParseOrDefault(existing.MetadataJson);
+            }
+        }
+        catch (Exception ex)
+        {
+            LoadError = ex.Message;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        Saving = true;
+        try
+        {
+            ExistingOptionId = await Masters.SaveAsync(new MasterOptionDto
+            {
+                Id = ExistingOptionId,
+                TenantKey = ResolvedTenant,
+                Category = OnboardingEmailTemplateConfig.MasterCategory,
+                Code = OnboardingEmailTemplateConfig.MasterCode,
+                Name = "Shortlisted Candidate Onboarding Email",
+                SortOrder = 1,
+                Description = "Branded onboarding email template with official logo and Android APK link.",
+                MetadataJson = Config.ToJson(),
+                IsActive = true
+            });
+            Toast.Success("Branded email template saved.");
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Save failed: {ex.Message}");
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    private void ResetDefaults()
+    {
+        Config = OnboardingEmailTemplateConfig.Default();
+        Toast.Success("Reset to Kapson branded defaults (click Save Template to persist).");
+    }
+
+    private async Task SendTestAsync()
+    {
+        if (string.IsNullOrWhiteSpace(TestRecipient) || !TestRecipient.Contains('@'))
+        {
+            Toast.Error("Enter a valid test recipient email address.");
+            return;
+        }
+
+        SendingTest = true;
+        try
+        {
+            var result = await EmailSender.SendAsync(PreviewMessage);
+            if (result.Sent)
+            {
+                Toast.Success($"Branded test email sent to {TestRecipient.Trim()}.");
+            }
+            else
+            {
+                Toast.Error($"Email failed: {result.Failure}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Email error: {ex.Message}");
+        }
+        finally
+        {
+            SendingTest = false;
+        }
+    }
+}

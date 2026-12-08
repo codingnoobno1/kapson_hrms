@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Vispl.HRManagement.BM.ITF.Admin;
 using Vispl.HRManagement.BM.ITF.Candidate;
 using Vispl.HRManagement.BM.ITF.Shared;
 using Vispl.HRManagement.Mail.Shared;
@@ -18,6 +20,7 @@ public sealed class CandidateInvitation(
     IOptions<MailOptions> mail,
     IConfiguration configuration,
     IHostEnvironment environment,
+    IServiceProvider serviceProvider,
     ILogger<CandidateInvitation> logger) : ICandidateInvitation
 {
     private const string DefaultDownloadUrl = "https://app-kapson-dev-um4u7q.azurewebsites.net/downloads/kapson-employee.apk";
@@ -82,15 +85,18 @@ public sealed class CandidateInvitation(
         var (loginId, tempPassword) = await activation.ProvisionTemporaryLoginAsync(
             tenantKey, candidateId, email, candidateName, cancellationToken);
 
+        var template = await LoadEmailTemplateAsync(tenantKey, cancellationToken);
         var configuredUrl = configuration["MobileApi:AndroidApkUrl"]?.Trim();
-        var downloadUrl = !string.IsNullOrWhiteSpace(configuredUrl) ? configuredUrl : DefaultDownloadUrl;
+        var downloadUrl = !string.IsNullOrWhiteSpace(template.AndroidApkUrl)
+            ? template.AndroidApkUrl.Trim()
+            : (!string.IsNullOrWhiteSpace(configuredUrl) ? configuredUrl : DefaultDownloadUrl);
 
         EmailSendResult sent;
         try
         {
             sent = await mailer.SendAsync(
                 CandidateMail.ShortlistedOnboarding(
-                    email, candidateName, tenantKey, jobTitle, downloadUrl, loginId, tempPassword),
+                    email, candidateName, tenantKey, jobTitle, downloadUrl, loginId, tempPassword, template),
                 cancellationToken);
         }
         catch (Exception ex)
@@ -113,5 +119,28 @@ public sealed class CandidateInvitation(
             downloadUrl,
             sent.Sent,
             sent.Failure);
+    }
+
+    private async Task<OnboardingEmailTemplateConfig> LoadEmailTemplateAsync(
+        string tenantKey, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var masters = serviceProvider.GetService<IMasterDataService>();
+            if (masters is null)
+            {
+                return OnboardingEmailTemplateConfig.Default();
+            }
+
+            var items = await masters.GetActiveAsync(
+                tenantKey, OnboardingEmailTemplateConfig.MasterCategory, cancellationToken);
+            var match = items.FirstOrDefault(x =>
+                string.Equals(x.Code, OnboardingEmailTemplateConfig.MasterCode, StringComparison.OrdinalIgnoreCase));
+            return OnboardingEmailTemplateConfig.ParseOrDefault(match?.MetadataJson);
+        }
+        catch
+        {
+            return OnboardingEmailTemplateConfig.Default();
+        }
     }
 }

@@ -17,6 +17,7 @@
     <ProjectReference Include="..\Vispl.HRManagement.Contracts\Vispl.HRManagement.Contracts.csproj" />
     <ProjectReference Include="..\Vispl.HRManagement.VO\Vispl.HRManagement.VO.csproj" />
     <ProjectReference Include="..\Vispl.HRManagement.Resx\Vispl.HRManagement.Resx.csproj" />
+    <ProjectReference Include="..\Vispl.HRManagement.Mail\Vispl.HRManagement.Mail.csproj" />
   </ItemGroup>
 
 </Project>
