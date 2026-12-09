@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Vispl.HRManagement.BM.ITF.Candidate;
 using Vispl.HRManagement.BM.ITF.Mobile;
 using Vispl.HRManagement.Contracts.Mobile.Recruitment;
 using Vispl.HRManagement.Contracts.Mobile.Shared;
@@ -11,7 +13,8 @@ namespace Vispl.HRManagement.BM.Mobile;
 public sealed class InterviewService(
     IInterviewRepository interviews,
     IApplicationRepository applications,
-    ITF.Shared.INotificationPublisher notifications) : IInterviewService
+    ITF.Shared.INotificationPublisher notifications,
+    IServiceProvider? serviceProvider = null) : IInterviewService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -225,6 +228,21 @@ public sealed class InterviewService(
 
         var candidate = await applications.GetCandidateByIdAsync(caller.TenantKey, application.CandidateId, ct);
         var local = TimeZoneInfo.ConvertTime(request.StartUtc, ResolveTimeZone(request.TimeZoneId));
+        var roundLabel = BuildRoundLabel(request.RoundCode);
+
+        // Move application stage to Interviewing so HR pipeline reflects scheduled interview.
+        if (application.Stage is ApplicationStages.Applied or ApplicationStages.Screening or ApplicationStages.Shortlisted)
+        {
+            await applications.UpsertApplicationAsync(
+                application with
+                {
+                    Stage = ApplicationStages.Interviewing,
+                    StageChangedUtc = now,
+                    StageChangedBy = caller.UserId,
+                    UpdatedUtc = now
+                },
+                ct);
+        }
 
         // The panel is told, because they are the people who have to turn up.
         await notifications.PublishAsync(
@@ -232,7 +250,7 @@ public sealed class InterviewService(
                 caller.TenantKey,
                 "Interview",
                 "Interview scheduled",
-                $"{candidate?.FullName ?? "A candidate"} — {BuildRoundLabel(request.RoundCode)} on " +
+                $"{candidate?.FullName ?? "A candidate"} — {roundLabel} on " +
                 $"{local:d MMM} at {local:HH:mm}.",
                 "/interviews",
                 "Normal",
@@ -241,7 +259,51 @@ public sealed class InterviewService(
             request.PanelMemberIds,
             ct);
 
-        return new MutationResultDto(id.ToString(), "Scheduled", null, now);
+        var details = new Dictionary<string, string>
+        {
+            ["interviewId"] = id.ToString(),
+            ["candidateName"] = candidate?.FullName ?? "Candidate",
+            ["email"] = candidate?.Email ?? string.Empty
+        };
+        if (!string.IsNullOrWhiteSpace(request.LocationOrLink))
+        {
+            details["meetingLink"] = request.LocationOrLink.Trim();
+        }
+
+        var message = $"Interview scheduled for {candidate?.FullName ?? "candidate"} on {local:dd MMM yyyy} at {local:hh:mm tt}.";
+
+        var invitation = serviceProvider?.GetService<ICandidateInvitation>();
+        if (invitation is not null && candidate is not null && !string.IsNullOrWhiteSpace(candidate.Email))
+        {
+            var openingRepo = serviceProvider?.GetService<IJobOpeningRepository>();
+            var opening = openingRepo is null ? null : await openingRepo.GetByIdAsync(application.JobOpeningId, ct);
+            var dispatch = await invitation.SendInterviewInviteAsync(
+                caller.TenantKey,
+                candidate.Email,
+                candidate.FullName,
+                opening?.Title ?? "Kapsons Role",
+                roundLabel,
+                local.ToString("dd MMM yyyy"),
+                local.ToString("hh:mm tt"),
+                request.DurationMinutes,
+                request.Mode,
+                request.LocationOrLink,
+                request.Instructions,
+                candidate.Phone,
+                ct);
+
+            details["emailSent"] = dispatch.EmailSent ? "true" : "false";
+            details["smsSent"] = dispatch.SmsSent ? "true" : "false";
+            if (!string.IsNullOrWhiteSpace(dispatch.Phone)) details["phone"] = dispatch.Phone;
+            if (!string.IsNullOrWhiteSpace(dispatch.EmailFailure)) details["emailFailure"] = dispatch.EmailFailure;
+
+            if (dispatch.EmailSent)
+            {
+                message = $"Interview scheduled & invite link emailed to {dispatch.Email}.";
+            }
+        }
+
+        return new MutationResultDto(id.ToString(), "Scheduled", null, now, message, details);
     }
 
     public async Task<MutationResultDto> RescheduleAsync(

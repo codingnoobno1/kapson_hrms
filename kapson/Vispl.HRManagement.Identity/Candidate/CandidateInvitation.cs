@@ -74,6 +74,69 @@ public sealed class CandidateInvitation(
         }
     }
 
+    public async Task<InterviewInviteDispatchResult> SendInterviewInviteAsync(
+        string tenantKey,
+        string email,
+        string candidateName,
+        string jobTitle,
+        string roundLabel,
+        string formattedDate,
+        string formattedTime,
+        int durationMinutes,
+        string mode,
+        string? locationOrLink,
+        string? instructions,
+        string? phone = null,
+        CancellationToken cancellationToken = default)
+    {
+        var template = await LoadEmailTemplateAsync(tenantKey, cancellationToken);
+        EmailSendResult sent;
+        try
+        {
+            sent = await mailer.SendAsync(
+                CandidateMail.InterviewInvite(
+                    email, candidateName, tenantKey, jobTitle, roundLabel,
+                    formattedDate, formattedTime, durationMinutes, mode,
+                    locationOrLink, instructions, template),
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not mail interview invite to {Email}.", email);
+            sent = EmailSendResult.Failed(ex.Message);
+        }
+
+        SmsSendResult smsSent = SmsSendResult.Failed("No phone number on application.");
+        var normalizedPhone = ManagedSmsSender.NormalizePhone(phone);
+        if (!string.IsNullOrWhiteSpace(normalizedPhone))
+        {
+            var smsSender = serviceProvider.GetService<ISmsSender>();
+            if (smsSender is not null)
+            {
+                try
+                {
+                    var brand = string.IsNullOrWhiteSpace(template.BrandName) ? "KAPSONS" : template.BrandName.Trim();
+                    var smsBody = $"Interview Invite ({brand} - {jobTitle}): {roundLabel} on {formattedDate} at {formattedTime} ({mode})." +
+                                  (string.IsNullOrWhiteSpace(locationOrLink) ? "" : $" Link/Venue: {locationOrLink.Trim()}");
+                    smsSent = await smsSender.SendAsync(new SmsMessage(normalizedPhone, smsBody), cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Could not send interview invite SMS to {Phone}.", normalizedPhone);
+                    smsSent = SmsSendResult.Failed(ex.Message);
+                }
+            }
+        }
+
+        return new InterviewInviteDispatchResult(
+            email.Trim().ToLowerInvariant(),
+            sent.Sent,
+            sent.Failure,
+            normalizedPhone ?? phone?.Trim(),
+            smsSent.Sent,
+            smsSent.Failure);
+    }
+
     public async Task<CandidateOnboardingCredentials> IssueTemporaryOnboardingAccessAsync(
         string tenantKey,
         long candidateId,

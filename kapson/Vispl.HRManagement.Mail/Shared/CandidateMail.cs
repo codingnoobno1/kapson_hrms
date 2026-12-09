@@ -264,6 +264,148 @@ public static class CandidateMail
         return new EmailMessage(toAddress, candidateName, subject, text, html);
     }
 
+    public static EmailMessage InterviewInvite(
+        string toAddress,
+        string candidateName,
+        string companyName,
+        string jobTitle,
+        string roundLabel,
+        string formattedDate,
+        string formattedTime,
+        int durationMinutes,
+        string mode,
+        string? locationOrLink,
+        string? instructions,
+        OnboardingEmailTemplateConfig? template = null)
+    {
+        var cfg = template ?? OnboardingEmailTemplateConfig.Default();
+        var brand = !string.IsNullOrWhiteSpace(cfg.BrandName)
+            ? cfg.BrandName.Trim()
+            : (string.IsNullOrWhiteSpace(companyName) ? "KAPSONS" : companyName.ToUpperInvariant());
+        var headerBg = SafeColor(cfg.HeaderBgColor, "#FFFFFF");
+        var accent = SafeColor(cfg.AccentColor, "#FF6153");
+        var isLightHeader = headerBg.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase) ||
+                            headerBg.Equals("#FFF", StringComparison.OrdinalIgnoreCase) ||
+                            headerBg.Equals("#F8FAFC", StringComparison.OrdinalIgnoreCase);
+        var taglineColor = isLightHeader ? "#475569" : "#cbd5e1";
+        var tagline = cfg.Tagline?.Trim() ?? "DOOR TO GLOBAL FASHION";
+        var logoUrl = cfg.LogoUrl?.Trim() ?? "https://kapsons.com/assets/images/logo-black_r.png";
+        var footerNote = cfg.FooterNote?.Trim() ?? "Kapsons never requests any payment or fee at any stage of hiring.";
+
+        var isUrl = !string.IsNullOrWhiteSpace(locationOrLink) &&
+                    (locationOrLink.Trim().StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                     locationOrLink.Trim().StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+        var subject = $"Interview Invitation — {jobTitle} ({roundLabel}) at {brand}";
+
+        var text =
+            $"""
+             {brand} — {tagline}
+
+             Hello {candidateName},
+
+             You are invited for an interview for the position of {jobTitle} at {brand}.
+
+             INTERVIEW DETAILS
+             - Round: {roundLabel}
+             - Date: {formattedDate}
+             - Time: {formattedTime} ({durationMinutes} mins)
+             - Mode: {mode}
+             {(string.IsNullOrWhiteSpace(locationOrLink) ? "" : $"- {(isUrl ? "Meeting Link" : "Location")}: {locationOrLink.Trim()}\n")}{(string.IsNullOrWhiteSpace(instructions) ? "" : $"- Notes: {instructions.Trim()}\n")}
+             Please join 5 minutes before the scheduled time.
+
+             {footerNote}
+             {brand} HR Team
+             """;
+
+        var logoMarkup = !string.IsNullOrWhiteSpace(logoUrl)
+            ? $"""<img src="{Escape(logoUrl)}" alt="{Escape(brand)}" width="185" height="40" style="display:block;width:185px;height:40px;object-fit:contain;margin:0 auto 8px auto;" />"""
+            : $"""<div style="font-size:24px;font-weight:800;letter-spacing:0.16em;color:{(isLightHeader ? "#0f172a" : "#ffffff")};line-height:1.2;">{Escape(brand)}</div>""";
+
+        var ctaMarkup = isUrl
+            ? $"""
+               <div style="text-align:center;margin:24px 0;">
+                 <a href="{Escape(locationOrLink!.Trim())}"
+                    style="display:inline-block;padding:14px 28px;border-radius:10px;background:{accent};color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">
+                   Join Interview Meeting
+                 </a>
+               </div>
+               """
+            : string.Empty;
+
+        var placeRow = string.IsNullOrWhiteSpace(locationOrLink)
+            ? string.Empty
+            : $"""
+               <tr>
+                 <td style="color:#94a3b8;width:140px;">{(isUrl ? "Meeting Link:" : "Venue / Location:")}</td>
+                 <td style="color:#ffffff;word-break:break-all;">{(isUrl ? $"""<a href="{Escape(locationOrLink.Trim())}" style="color:{accent};">{Escape(locationOrLink.Trim())}</a>""" : Escape(locationOrLink.Trim()))}</td>
+               </tr>
+               """;
+
+        var notesBlock = string.IsNullOrWhiteSpace(instructions)
+            ? string.Empty
+            : $"""
+               <div style="margin:16px 0;padding:14px 16px;background:#f8fafc;border-radius:10px;border:1px solid #e2e8f0;font-size:13px;color:#334155;">
+                 <strong>Instructions from HR:</strong><br />{Escape(instructions.Trim())}
+               </div>
+               """;
+
+        var html =
+            $"""
+             <!DOCTYPE html>
+             <html>
+             <body style="margin:0;padding:0;background-color:#f1f5f9;font-family:'Segoe UI',Arial,Helvetica,sans-serif;">
+               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f1f5f9;padding:28px 14px;">
+                 <tr>
+                   <td align="center">
+                     <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 6px 24px rgba(15,23,42,0.08);border:1px solid #e2e8f0;">
+                       <tr>
+                         <td style="background:{headerBg};padding:26px 28px 22px 28px;text-align:center;border-bottom:4px solid {accent};">
+                           {logoMarkup}
+                           <div style="font-size:11px;font-weight:600;letter-spacing:0.22em;color:{taglineColor};margin-top:4px;text-transform:uppercase;">{Escape(tagline)}</div>
+                         </td>
+                       </tr>
+                       <tr>
+                         <td style="padding:28px 30px 24px 30px;color:#1e293b;">
+                           <div style="display:inline-block;padding:5px 12px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;margin-bottom:14px;">Interview Invitation · {Escape(jobTitle)}</div>
+                           <h1 style="margin:0 0 12px 0;font-size:22px;line-height:1.3;color:#0f172a;">Hello {Escape(candidateName)},</h1>
+                           <p style="margin:0 0 20px 0;font-size:15px;line-height:1.65;color:#334155;">
+                             We are pleased to invite you for the <strong>{Escape(roundLabel)}</strong> interview for <strong>{Escape(jobTitle)}</strong> at <strong>{Escape(brand)}</strong>.
+                           </p>
+
+                           <div style="background:#0f172a;border-radius:12px;padding:18px 20px;margin:18px 0;color:#f8fafc;">
+                             <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#94a3b8;margin-bottom:10px;">Interview Schedule</div>
+                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;line-height:1.8;">
+                               <tr><td style="color:#94a3b8;width:140px;">Round:</td><td style="font-weight:700;color:#ffffff;">{Escape(roundLabel)}</td></tr>
+                               <tr><td style="color:#94a3b8;">Date &amp; Time:</td><td style="font-weight:700;color:{accent};">{Escape(formattedDate)} · {Escape(formattedTime)} ({durationMinutes} mins)</td></tr>
+                               <tr><td style="color:#94a3b8;">Mode:</td><td style="color:#e2e8f0;">{Escape(mode)}</td></tr>
+                               {placeRow}
+                             </table>
+                           </div>
+
+                           {ctaMarkup}
+                           {notesBlock}
+
+                           <p style="margin:16px 0 0 0;font-size:13px;color:#64748b;">Please join 5 minutes before the scheduled time. After your interview and final acceptance, you will receive your official {Escape(brand)} Android App onboarding credentials.</p>
+                         </td>
+                       </tr>
+                       <tr>
+                         <td style="background:#f8fafc;padding:18px 30px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;line-height:1.55;">
+                           <p style="margin:0 0 6px 0;">{Escape(footerNote)}</p>
+                           <p style="margin:0;font-weight:700;color:#334155;">{Escape(brand)} HR Team</p>
+                         </td>
+                       </tr>
+                     </table>
+                   </td>
+                 </tr>
+               </table>
+             </body>
+             </html>
+             """;
+
+        return new EmailMessage(toAddress, candidateName, subject, text, html);
+    }
+
     public static string ShortlistedSmsBody(
         string candidateName,
         string companyName,

@@ -138,10 +138,11 @@ public sealed class MobileApplicationService(
 
         var targetStage = decision switch
         {
-            "shortlist" or "approve" => ApplicationStages.Shortlisted,
+            "shortlist" => ApplicationStages.Shortlisted,
+            "approve" or "accept" => ApplicationStages.Offered,
             "reject" => ApplicationStages.Rejected,
             "return" => ApplicationStages.Screening,
-            _ => throw new MobileValidationException("DECISION_INVALID", "Decision must be shortlist, approve, reject or return.")
+            _ => throw new MobileValidationException("DECISION_INVALID", "Decision must be shortlist, approve, accept, reject or return.")
         };
 
         var now = DateTimeOffset.UtcNow;
@@ -170,17 +171,20 @@ public sealed class MobileApplicationService(
                 now),
             ct);
 
-        if (targetStage != ApplicationStages.Shortlisted)
+        // Step 1 (Shortlist): moves candidate to Shortlisted so HR can schedule & send the Interview link first.
+        // Step 3 (Accept / Approve): after interview, accepting the candidate initializes onboarding and sends the Android App download & credentials email.
+        if (targetStage != ApplicationStages.Offered)
         {
-            return new MutationResultDto(
-                applicationId,
-                targetStage,
-                null,
-                now,
-                targetStage == ApplicationStages.Rejected ? "Applicant rejected." : $"Moved to {targetStage}.");
+            var stageMsg = targetStage switch
+            {
+                ApplicationStages.Shortlisted => $"{candidate.FullName} shortlisted. Next: tap Send Interview to email the interview link.",
+                ApplicationStages.Rejected => "Applicant rejected.",
+                _ => $"Moved to {targetStage}."
+            };
+            return new MutationResultDto(applicationId, targetStage, null, now, stageMsg);
         }
 
-        // Phase 1B: Shortlisting starts onboarding and provisions temporary mobile app credentials.
+        // Accepted / Approved for Onboarding: start onboarding & send branded Android App download + temp login email.
         var onboardingId = await onboarding.EnsureStartedForShortlistAsync(caller.TenantKey, id, candidate.Id, ct);
         var details = new Dictionary<string, string>
         {
@@ -189,7 +193,7 @@ public sealed class MobileApplicationService(
             ["email"] = candidate.Email
         };
 
-        var message = $"{candidate.FullName} shortlisted and onboarding initialized.";
+        var message = $"{candidate.FullName} accepted and onboarding initialized.";
         var invitation = serviceProvider.GetService<ICandidateInvitation>();
         if (invitation is not null)
         {

@@ -22,6 +22,14 @@ public sealed record CandidateOnboardingCredentials(
     bool SmsSent = false,
     string? SmsFailure = null);
 
+public sealed record InterviewInviteDispatchResult(
+    string Email,
+    bool EmailSent,
+    string? EmailFailure = null,
+    string? Phone = null,
+    bool SmsSent = false,
+    string? SmsFailure = null);
+
 public interface ICandidateInvitation
 {
     /// <summary>
@@ -36,7 +44,26 @@ public interface ICandidateInvitation
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Provisions or refreshes temporary mobile login credentials for a shortlisted candidate
+    /// Sends the branded Interview Invitation email (with meeting link / venue, date, time, mode)
+    /// and optional SMS when HR schedules an interview for a shortlisted candidate.
+    /// </summary>
+    Task<InterviewInviteDispatchResult> SendInterviewInviteAsync(
+        string tenantKey,
+        string email,
+        string candidateName,
+        string jobTitle,
+        string roundLabel,
+        string formattedDate,
+        string formattedTime,
+        int durationMinutes,
+        string mode,
+        string? locationOrLink,
+        string? instructions,
+        string? phone = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Provisions or refreshes temporary mobile login credentials for an accepted candidate
     /// and dispatches them via Email and Managed SMS along with the Android app download link.
     /// </summary>
     Task<CandidateOnboardingCredentials> IssueTemporaryOnboardingAccessAsync(
