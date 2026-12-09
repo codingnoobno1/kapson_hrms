@@ -958,8 +958,9 @@ public sealed partial class HrManagementDbContext(DbContextOptions<HrManagementD
             entity.Property(item => item.Comment).HasMaxLength(2000);
         });
 
-        // HrManagementDbContext.Integrity.cs
+        // HrManagementDbContext.Integrity.cs & HrManagementDbContext.FigmaDomain.cs
         ConfigureEmployeeMaster(modelBuilder);
+        ConfigureFigmaDomain(modelBuilder);
         ConfigureIntegrity(modelBuilder);
     }
 }
