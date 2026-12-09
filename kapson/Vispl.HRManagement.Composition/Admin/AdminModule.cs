@@ -4,6 +4,10 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Vispl.HRManagement.BM.ITF.Admin;
+using Vispl.HRManagement.BM.ITF.Mobile;
+using Vispl.HRManagement.BM.Mobile;
+using Vispl.HRManagement.DL.Admin;
+using Vispl.HRManagement.DL.ITF.Admin;
 using Vispl.HRManagement.Identity.Admin;
 
 namespace Vispl.HRManagement.Composition.Admin;
@@ -15,6 +19,8 @@ public static class AdminModule
         IConfiguration configuration)
     {
         services.AddAdminIdentity(configuration);
+        services.AddScoped<IPhase3DomainRepository, Phase3DomainRepository>();
+        services.AddScoped<IPhase3DomainService, Phase3DomainService>();
         return services;
     }
 
