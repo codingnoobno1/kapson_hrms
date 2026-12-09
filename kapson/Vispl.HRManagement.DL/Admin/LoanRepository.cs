@@ -182,4 +182,103 @@ public sealed class LoanRepository(HrManagementDbContext dbContext) : ILoanRepos
         RecordedBy = entity.RecordedBy,
         CreatedUtc = entity.CreatedUtc
     };
+
+    // ---- Loan Sureties, Approvals & Clearances ----------------------------
+
+    public async Task<IReadOnlyList<LoanSuretyRecord>> GetSuretiesAsync(
+        string tenantKey, long loanId, CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.LoanSureties.AsNoTracking()
+            .Where(x => x.TenantKey == tenantKey && x.LoanId == loanId)
+            .OrderByDescending(x => x.IsPrimary).ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(x => new LoanSuretyRecord(
+            x.Id, x.TenantKey, x.LoanId, x.SuretyName, x.Relation,
+            x.PhoneNumber, x.Address, x.IsPrimary, x.CreatedUtc)).ToList();
+    }
+
+    public async Task<long> AddSuretyAsync(
+        LoanSuretyRecord record, CancellationToken cancellationToken = default)
+    {
+        var entity = new LoanSuretyEntity
+        {
+            TenantKey = record.TenantKey,
+            LoanId = record.LoanId,
+            SuretyName = record.SuretyName,
+            Relation = record.Relation,
+            PhoneNumber = record.PhoneNumber,
+            Address = record.Address,
+            IsPrimary = record.IsPrimary,
+            CreatedUtc = record.CreatedUtc
+        };
+        dbContext.LoanSureties.Add(entity);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return entity.Id;
+    }
+
+    public async Task<IReadOnlyList<LoanApprovalActionRecord>> GetApprovalActionsAsync(
+        string tenantKey, long loanId, CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.LoanApprovalActions.AsNoTracking()
+            .Where(x => x.TenantKey == tenantKey && x.LoanId == loanId)
+            .OrderBy(x => x.StepOrder).ThenBy(x => x.ActedUtc)
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(x => new LoanApprovalActionRecord(
+            x.Id, x.TenantKey, x.LoanId, x.StepOrder, x.ApproverUserId,
+            x.ApproverName, x.Action, x.Remarks, x.ActedUtc)).ToList();
+    }
+
+    public async Task<long> AddApprovalActionAsync(
+        LoanApprovalActionRecord record, CancellationToken cancellationToken = default)
+    {
+        var entity = new LoanApprovalActionEntity
+        {
+            TenantKey = record.TenantKey,
+            LoanId = record.LoanId,
+            StepOrder = record.StepOrder,
+            ApproverUserId = record.ApproverUserId,
+            ApproverName = record.ApproverName,
+            Action = record.Action,
+            Remarks = record.Remarks,
+            ActedUtc = record.ActedUtc
+        };
+        dbContext.LoanApprovalActions.Add(entity);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return entity.Id;
+    }
+
+    public async Task<IReadOnlyList<LoanClearanceRecord>> GetClearancesAsync(
+        string tenantKey, long loanId, CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.LoanClearanceRecords.AsNoTracking()
+            .Where(x => x.TenantKey == tenantKey && x.LoanId == loanId)
+            .OrderByDescending(x => x.PaymentDate).ThenByDescending(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(x => new LoanClearanceRecord(
+            x.Id, x.TenantKey, x.LoanId, x.AmountPaid, x.PaymentDate, x.PaymentMethod,
+            x.ReferenceChequeNo, x.Remarks, x.RecordedBy, x.RecordedUtc)).ToList();
+    }
+
+    public async Task<long> AddClearanceAsync(
+        LoanClearanceRecord record, CancellationToken cancellationToken = default)
+    {
+        var entity = new LoanClearanceRecordEntity
+        {
+            TenantKey = record.TenantKey,
+            LoanId = record.LoanId,
+            AmountPaid = record.AmountPaid,
+            PaymentDate = record.PaymentDate,
+            PaymentMethod = record.PaymentMethod,
+            ReferenceChequeNo = record.ReferenceChequeNo,
+            Remarks = record.Remarks,
+            RecordedBy = record.RecordedBy,
+            RecordedUtc = record.RecordedUtc
+        };
+        dbContext.LoanClearanceRecords.Add(entity);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return entity.Id;
+    }
 }

@@ -19,8 +19,11 @@ public static class AdminModule
         IConfiguration configuration)
     {
         services.AddAdminIdentity(configuration);
-        services.AddScoped<IPhase3DomainRepository, Phase3DomainRepository>();
-        services.AddScoped<IPhase3DomainService, Phase3DomainService>();
+        services.AddScoped<IHrAuditRepository, HrAuditRepository>();
+        services.AddScoped<IHrAuditService, HrAuditService>();
+        services.AddScoped<ISupportTicketRepository, SupportTicketRepository>();
+        services.AddScoped<IHrSupportTicketService, HrSupportTicketService>();
+        services.AddScoped<ILoanLifecycleService, LoanLifecycleService>();
         return services;
     }
 

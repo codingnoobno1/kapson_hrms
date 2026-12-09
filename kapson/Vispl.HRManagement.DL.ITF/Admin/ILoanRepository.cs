@@ -21,4 +21,16 @@ public interface ILoanRepository
     /// returns false instead of recording the money twice.
     /// </summary>
     Task<bool> AddRepaymentAsync(LoanRepaymentRecord repayment, CancellationToken cancellationToken = default);
+
+    // Loan Sureties (payroll.LoanSureties)
+    Task<IReadOnlyList<LoanSuretyRecord>> GetSuretiesAsync(string tenantKey, long loanId, CancellationToken cancellationToken = default);
+    Task<long> AddSuretyAsync(LoanSuretyRecord record, CancellationToken cancellationToken = default);
+
+    // Loan Multi-Step Approval Actions (payroll.LoanApprovalActions)
+    Task<IReadOnlyList<LoanApprovalActionRecord>> GetApprovalActionsAsync(string tenantKey, long loanId, CancellationToken cancellationToken = default);
+    Task<long> AddApprovalActionAsync(LoanApprovalActionRecord record, CancellationToken cancellationToken = default);
+
+    // Loan Settlement / Clearance Records (payroll.LoanClearanceRecords)
+    Task<IReadOnlyList<LoanClearanceRecord>> GetClearancesAsync(string tenantKey, long loanId, CancellationToken cancellationToken = default);
+    Task<long> AddClearanceAsync(LoanClearanceRecord record, CancellationToken cancellationToken = default);
 }

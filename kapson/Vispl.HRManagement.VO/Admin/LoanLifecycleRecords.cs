@@ -33,32 +33,3 @@ public sealed record LoanClearanceRecord(
     string? Remarks,
     string? RecordedBy,
     DateTimeOffset RecordedUtc);
-
-public sealed record SupportTicketRecord(
-    long Id,
-    string TenantKey,
-    string TicketNumber,
-    long EmployeeId,
-    string Category,
-    string Subject,
-    string Description,
-    string Priority,
-    string Status,
-    string? AssignedToUserId,
-    string? ResolutionNotes,
-    DateTimeOffset CreatedUtc,
-    DateTimeOffset? ResolvedUtc);
-
-public sealed record HrAuditLogRecord(
-    long Id,
-    string TenantKey,
-    string SchemaName,
-    string EntityName,
-    string EntityId,
-    string Action,
-    string? ActorUserId,
-    string? ActorName,
-    string? OldValuesJson,
-    string? NewValuesJson,
-    string? IpAddress,
-    DateTimeOffset OccurredUtc);
