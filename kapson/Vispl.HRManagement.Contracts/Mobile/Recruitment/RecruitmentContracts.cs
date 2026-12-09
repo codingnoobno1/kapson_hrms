@@ -86,12 +86,48 @@ public sealed record ApplicationListItemDto(
     DateTimeOffset AppliedUtc,
     IReadOnlyList<ActionAvailabilityDto> Actions);
 
+public sealed record ApplicationFeedbackDto(
+    string Id,
+    string ActionType,
+    int? Rating,
+    string? Reason,
+    string? DetailedFeedback,
+    string? KeyStrengths,
+    string? AreasToAssess,
+    string? SuggestionForImprovement,
+    string? NextRoundType,
+    DateTimeOffset? ExpectedInterviewUtc,
+    string? InterviewMode,
+    string? NotificationMethod,
+    long? AssignedHrEmployeeId,
+    string? PriorityLevel,
+    bool ConsiderForFuture,
+    bool AddToTalentPool,
+    string? InternalRemarks,
+    string? CreatedBy,
+    DateTimeOffset CreatedUtc);
+
+public sealed record OnboardingOfferDto(
+    string Id,
+    DateOnly? JoiningDate,
+    string? DepartmentCode,
+    long? ReportingManagerEmployeeId,
+    string? LocationCode,
+    decimal AnnualCtc,
+    string? Notes,
+    string OfferStatus,
+    long? LinkedEmployeeId,
+    DateTimeOffset CreatedUtc,
+    DateTimeOffset UpdatedUtc);
+
 public sealed record ApplicationDetailDto(
     ApplicationListItemDto Summary,
     string Source,
     IReadOnlyList<AttachmentMetadataDto> Documents,
     IReadOnlyList<AuditEntryDto> Activity,
-    string? RowVersion);
+    string? RowVersion,
+    IReadOnlyList<ApplicationFeedbackDto>? Feedback = null,
+    OnboardingOfferDto? Offer = null);
 
 public sealed record CandidateProfileDto(
     string Id,
@@ -144,8 +180,32 @@ public sealed class ChangeApplicationStageRequest
 
 public sealed class ApplicationDecisionRequest
 {
-    [Required, RegularExpression("^(shortlist|approve|reject|return)$")] public string Decision { get; set; } = string.Empty;
+    [Required, RegularExpression("^(shortlist|approve|accept|reject|return)$")] public string Decision { get; set; } = string.Empty;
     [StringLength(1000)] public string? Reason { get; set; }
     public bool NotifyCandidate { get; set; } = true;
     [StringLength(200)] public string? RowVersion { get; set; }
+
+    // Structured Feedback fields (recruitment.ApplicationFeedbackRecords)
+    public int? Rating { get; set; }
+    [StringLength(2000)] public string? DetailedFeedback { get; set; }
+    [StringLength(1000)] public string? KeyStrengths { get; set; }
+    [StringLength(1000)] public string? AreasToAssess { get; set; }
+    [StringLength(1000)] public string? SuggestionForImprovement { get; set; }
+    [StringLength(80)] public string? NextRoundType { get; set; }
+    public DateTimeOffset? ExpectedInterviewUtc { get; set; }
+    [StringLength(40)] public string? InterviewMode { get; set; }
+    [StringLength(40)] public string? NotificationMethod { get; set; }
+    public long? AssignedHrEmployeeId { get; set; }
+    [StringLength(20)] public string? PriorityLevel { get; set; }
+    public bool ConsiderForFuture { get; set; }
+    public bool AddToTalentPool { get; set; }
+    [StringLength(2000)] public string? InternalRemarks { get; set; }
+
+    // Structured Offer fields (recruitment.OnboardingOffers) on approve/accept
+    public DateOnly? JoiningDate { get; set; }
+    [StringLength(80)] public string? DepartmentCode { get; set; }
+    public long? ReportingManagerEmployeeId { get; set; }
+    [StringLength(80)] public string? LocationCode { get; set; }
+    public decimal? AnnualCtc { get; set; }
+    [StringLength(2000)] public string? OfferNotes { get; set; }
 }

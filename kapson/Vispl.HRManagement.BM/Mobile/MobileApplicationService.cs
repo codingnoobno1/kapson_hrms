@@ -79,6 +79,8 @@ public sealed class MobileApplicationService(
         var opening = await openings.GetByIdAsync(app.JobOpeningId, ct);
         var docs = await applications.GetDocumentsAsync(caller.TenantKey, id, ct);
         var events = await applications.GetEventsAsync(caller.TenantKey, id, ct);
+        var feedback = await applications.GetFeedbackAsync(caller.TenantKey, id, ct);
+        var offer = await applications.GetOfferAsync(caller.TenantKey, id, ct);
 
         var summary = MapListItem(new ApplicationSummaryRecord(app, candidate, opening?.Title ?? "Job Opening", opening?.Department ?? string.Empty));
         return new MobileApplicationDetailDto(
@@ -86,7 +88,39 @@ public sealed class MobileApplicationService(
             app.Source,
             docs.Select(d => new AttachmentMetadataDto(d.Id.ToString(CultureInfo.InvariantCulture), d.OriginalFileName, d.ContentType, d.SizeBytes, d.ScanState)).ToList(),
             events.Select(e => new AuditEntryDto(e.Id.ToString(CultureInfo.InvariantCulture), e.ToStage, new PersonReferenceDto(e.ActorId ?? "system", e.ActorKind), e.OccurredUtc, e.Reason ?? $"Moved to {e.ToStage}")).ToList(),
-            null);
+            null,
+            feedback.Select(f => new ApplicationFeedbackDto(
+                f.Id.ToString(CultureInfo.InvariantCulture),
+                f.ActionType,
+                f.Rating,
+                f.Reason,
+                f.DetailedFeedback,
+                f.KeyStrengths,
+                f.AreasToAssess,
+                f.SuggestionForImprovement,
+                f.NextRoundType,
+                f.ExpectedInterviewUtc,
+                f.InterviewMode,
+                f.NotificationMethod,
+                f.AssignedHrEmployeeId,
+                f.PriorityLevel,
+                f.ConsiderForFuture,
+                f.AddToTalentPool,
+                f.InternalRemarks,
+                f.CreatedBy,
+                f.CreatedUtc)).ToList(),
+            offer is null ? null : new OnboardingOfferDto(
+                offer.Id.ToString(CultureInfo.InvariantCulture),
+                offer.JoiningDate,
+                offer.DepartmentCode,
+                offer.ReportingManagerEmployeeId,
+                offer.LocationCode,
+                offer.AnnualCtc,
+                offer.Notes,
+                offer.OfferStatus,
+                offer.LinkedEmployeeId,
+                offer.CreatedUtc,
+                offer.UpdatedUtc));
     }
 
     public async Task<MutationResultDto> ChangeStageAsync(
@@ -171,23 +205,81 @@ public sealed class MobileApplicationService(
                 now),
             ct);
 
+        // Persist structured feedback into recruitment.ApplicationFeedbackRecords
+        var actionType = decision switch
+        {
+            "shortlist" => "Shortlist",
+            "reject" => "Reject",
+            "return" => "Stall",
+            _ => "Approve"
+        };
+        var feedbackId = await applications.AddFeedbackAsync(
+            new ApplicationFeedbackRecord(
+                0,
+                caller.TenantKey,
+                id,
+                actionType,
+                request.Rating,
+                reason,
+                request.DetailedFeedback?.Trim(),
+                request.KeyStrengths?.Trim(),
+                request.AreasToAssess?.Trim(),
+                request.SuggestionForImprovement?.Trim(),
+                request.NextRoundType?.Trim(),
+                request.ExpectedInterviewUtc,
+                request.InterviewMode?.Trim(),
+                request.NotificationMethod?.Trim(),
+                request.AssignedHrEmployeeId,
+                request.PriorityLevel?.Trim(),
+                request.ConsiderForFuture,
+                request.AddToTalentPool,
+                request.InternalRemarks?.Trim(),
+                caller.UserId,
+                now),
+            ct);
+
         // Step 1 (Shortlist): moves candidate to Shortlisted so HR can schedule & send the Interview link first.
-        // Step 3 (Accept / Approve): after interview, accepting the candidate initializes onboarding and sends the Android App download & credentials email.
+        // Step 3 (Accept / Approve): after interview, accepting the candidate creates a formal OnboardingOffer, initializes onboarding, and sends the Android App download & credentials email.
         if (targetStage != ApplicationStages.Offered)
         {
             var stageMsg = targetStage switch
             {
-                ApplicationStages.Shortlisted => $"{candidate.FullName} shortlisted. Next: tap Send Interview to email the interview link.",
+                ApplicationStages.Shortlisted => $"{candidate.FullName} shortlisted. Next: tap Invite Interview to email the interview link.",
                 ApplicationStages.Rejected => "Applicant rejected.",
                 _ => $"Moved to {targetStage}."
             };
-            return new MutationResultDto(applicationId, targetStage, null, now, stageMsg);
+            var nonOfferDetails = new Dictionary<string, string>
+            {
+                ["feedbackId"] = feedbackId.ToString(CultureInfo.InvariantCulture)
+            };
+            return new MutationResultDto(applicationId, targetStage, null, now, stageMsg, nonOfferDetails);
         }
 
-        // Accepted / Approved for Onboarding: start onboarding & send branded Android App download + temp login email.
+        // Accepted / Approved for Onboarding: upsert formal Offer in recruitment.OnboardingOffers, start onboarding & send branded Android App download + temp login email.
+        var offerId = await applications.UpsertOfferAsync(
+            new OnboardingOfferRecord(
+                0,
+                caller.TenantKey,
+                id,
+                candidate.Id,
+                request.JoiningDate,
+                request.DepartmentCode?.Trim() ?? opening?.Department,
+                request.ReportingManagerEmployeeId,
+                request.LocationCode?.Trim() ?? opening?.Location,
+                request.AnnualCtc ?? app.ExpectedCtc ?? 0m,
+                request.OfferNotes?.Trim() ?? reason,
+                "Issued",
+                null,
+                caller.UserId,
+                now,
+                now),
+            ct);
+
         var onboardingId = await onboarding.EnsureStartedForShortlistAsync(caller.TenantKey, id, candidate.Id, ct);
         var details = new Dictionary<string, string>
         {
+            ["feedbackId"] = feedbackId.ToString(CultureInfo.InvariantCulture),
+            ["offerId"] = offerId.ToString(CultureInfo.InvariantCulture),
             ["onboardingId"] = onboardingId.ToString(CultureInfo.InvariantCulture),
             ["candidateName"] = candidate.FullName,
             ["email"] = candidate.Email

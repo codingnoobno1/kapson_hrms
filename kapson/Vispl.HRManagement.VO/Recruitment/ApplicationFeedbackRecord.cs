@@ -1,0 +1,41 @@
+namespace Vispl.HRManagement.VO.Recruitment;
+
+public sealed record ApplicationFeedbackRecord(
+    long Id,
+    string TenantKey,
+    long ApplicationId,
+    string ActionType,
+    int? Rating,
+    string? Reason,
+    string? DetailedFeedback,
+    string? KeyStrengths,
+    string? AreasToAssess,
+    string? SuggestionForImprovement,
+    string? NextRoundType,
+    DateTimeOffset? ExpectedInterviewUtc,
+    string? InterviewMode,
+    string? NotificationMethod,
+    long? AssignedHrEmployeeId,
+    string? PriorityLevel,
+    bool ConsiderForFuture,
+    bool AddToTalentPool,
+    string? InternalRemarks,
+    string? CreatedBy,
+    DateTimeOffset CreatedUtc);
+
+public sealed record OnboardingOfferRecord(
+    long Id,
+    string TenantKey,
+    long ApplicationId,
+    long CandidateId,
+    DateOnly? JoiningDate,
+    string? DepartmentCode,
+    long? ReportingManagerEmployeeId,
+    string? LocationCode,
+    decimal AnnualCtc,
+    string? Notes,
+    string OfferStatus,
+    long? LinkedEmployeeId,
+    string? CreatedBy,
+    DateTimeOffset CreatedUtc,
+    DateTimeOffset UpdatedUtc);

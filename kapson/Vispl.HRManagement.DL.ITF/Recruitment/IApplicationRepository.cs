@@ -42,4 +42,10 @@ public interface IApplicationRepository
     Task<OnboardingTaskRecord?> GetOnboardingTaskAsync(string tenantKey, long taskId, CancellationToken cancellationToken = default);
     Task AddOnboardingTasksAsync(IReadOnlyList<OnboardingTaskRecord> tasks, CancellationToken cancellationToken = default);
     Task UpdateOnboardingTaskAsync(OnboardingTaskRecord task, CancellationToken cancellationToken = default);
+
+    // Structured Feedback (Shortlist / Stall / Reject) & Offers
+    Task<long> AddFeedbackAsync(ApplicationFeedbackRecord record, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ApplicationFeedbackRecord>> GetFeedbackAsync(string tenantKey, long applicationId, CancellationToken cancellationToken = default);
+    Task<long> UpsertOfferAsync(OnboardingOfferRecord offer, CancellationToken cancellationToken = default);
+    Task<OnboardingOfferRecord?> GetOfferAsync(string tenantKey, long applicationId, CancellationToken cancellationToken = default);
 }

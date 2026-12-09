@@ -441,6 +441,92 @@ public sealed class ApplicationRepository(HrManagementDbContext dbContext) : IAp
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    // ---- Structured Feedback & Offers -------------------------------------
+
+    public async Task<long> AddFeedbackAsync(
+        ApplicationFeedbackRecord record, CancellationToken cancellationToken = default)
+    {
+        var entity = new ApplicationFeedbackRecordEntity
+        {
+            TenantKey = record.TenantKey,
+            ApplicationId = record.ApplicationId,
+            ActionType = record.ActionType,
+            Rating = record.Rating,
+            Reason = record.Reason,
+            DetailedFeedback = record.DetailedFeedback,
+            KeyStrengths = record.KeyStrengths,
+            AreasToAssess = record.AreasToAssess,
+            SuggestionForImprovement = record.SuggestionForImprovement,
+            NextRoundType = record.NextRoundType,
+            ExpectedInterviewUtc = record.ExpectedInterviewUtc,
+            InterviewMode = record.InterviewMode,
+            NotificationMethod = record.NotificationMethod,
+            AssignedHrEmployeeId = record.AssignedHrEmployeeId,
+            PriorityLevel = record.PriorityLevel,
+            ConsiderForFuture = record.ConsiderForFuture,
+            AddToTalentPool = record.AddToTalentPool,
+            InternalRemarks = record.InternalRemarks,
+            CreatedBy = record.CreatedBy,
+            CreatedUtc = record.CreatedUtc
+        };
+        dbContext.ApplicationFeedbackRecords.Add(entity);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return entity.Id;
+    }
+
+    public async Task<IReadOnlyList<ApplicationFeedbackRecord>> GetFeedbackAsync(
+        string tenantKey, long applicationId, CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.ApplicationFeedbackRecords
+            .AsNoTracking()
+            .Where(x => x.TenantKey == tenantKey && x.ApplicationId == applicationId)
+            .OrderByDescending(x => x.CreatedUtc)
+            .ToListAsync(cancellationToken);
+        return rows.Select(MapFeedback).ToList();
+    }
+
+    public async Task<long> UpsertOfferAsync(
+        OnboardingOfferRecord offer, CancellationToken cancellationToken = default)
+    {
+        var entity = await dbContext.OnboardingOffers
+            .FirstOrDefaultAsync(x => x.TenantKey == offer.TenantKey && x.ApplicationId == offer.ApplicationId, cancellationToken);
+
+        if (entity is null)
+        {
+            entity = new OnboardingOfferEntity
+            {
+                TenantKey = offer.TenantKey,
+                ApplicationId = offer.ApplicationId,
+                CandidateId = offer.CandidateId,
+                CreatedBy = offer.CreatedBy,
+                CreatedUtc = offer.CreatedUtc
+            };
+            dbContext.OnboardingOffers.Add(entity);
+        }
+
+        entity.JoiningDate = offer.JoiningDate;
+        entity.DepartmentCode = offer.DepartmentCode;
+        entity.ReportingManagerEmployeeId = offer.ReportingManagerEmployeeId;
+        entity.LocationCode = offer.LocationCode;
+        entity.AnnualCtc = offer.AnnualCtc;
+        entity.Notes = offer.Notes;
+        entity.OfferStatus = offer.OfferStatus;
+        entity.LinkedEmployeeId = offer.LinkedEmployeeId;
+        entity.UpdatedUtc = offer.UpdatedUtc;
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return entity.Id;
+    }
+
+    public async Task<OnboardingOfferRecord?> GetOfferAsync(
+        string tenantKey, long applicationId, CancellationToken cancellationToken = default)
+    {
+        var entity = await dbContext.OnboardingOffers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.TenantKey == tenantKey && x.ApplicationId == applicationId, cancellationToken);
+        return entity is null ? null : MapOffer(entity);
+    }
+
     // ---- Mapping ----------------------------------------------------------
 
     private static CandidateRecord MapCandidate(CandidateEntity item) => new(
@@ -467,4 +553,16 @@ public sealed class ApplicationRepository(HrManagementDbContext dbContext) : IAp
         item.TaskType, item.OwnerKind, item.IsRequired, item.SortOrder, item.Status,
         item.DocumentId, item.FormValuesJson, item.DecisionReason, item.DecidedBy,
         item.DecidedUtc, item.UpdatedUtc);
+
+    private static ApplicationFeedbackRecord MapFeedback(ApplicationFeedbackRecordEntity item) => new(
+        item.Id, item.TenantKey, item.ApplicationId, item.ActionType, item.Rating, item.Reason,
+        item.DetailedFeedback, item.KeyStrengths, item.AreasToAssess, item.SuggestionForImprovement,
+        item.NextRoundType, item.ExpectedInterviewUtc, item.InterviewMode, item.NotificationMethod,
+        item.AssignedHrEmployeeId, item.PriorityLevel, item.ConsiderForFuture, item.AddToTalentPool,
+        item.InternalRemarks, item.CreatedBy, item.CreatedUtc);
+
+    private static OnboardingOfferRecord MapOffer(OnboardingOfferEntity item) => new(
+        item.Id, item.TenantKey, item.ApplicationId, item.CandidateId, item.JoiningDate,
+        item.DepartmentCode, item.ReportingManagerEmployeeId, item.LocationCode, item.AnnualCtc,
+        item.Notes, item.OfferStatus, item.LinkedEmployeeId, item.CreatedBy, item.CreatedUtc, item.UpdatedUtc);
 }
