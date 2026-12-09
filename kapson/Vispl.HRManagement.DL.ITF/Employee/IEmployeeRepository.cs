@@ -81,4 +81,8 @@ public interface IEmployeeRepository
     Task UpdateChangeRequestStatusAsync(
         string tenantKey, long changeRequestId, string status, string? decisionReason, string? decidedBy,
         DateTimeOffset decidedUtc, CancellationToken cancellationToken = default);
+
+    // Skills (employee.EmployeeSkills)
+    Task<IReadOnlyList<EmployeeSkillRecord>> GetSkillsAsync(string tenantKey, long employeeId, CancellationToken cancellationToken = default);
+    Task ReplaceSkillsAsync(string tenantKey, long employeeId, IReadOnlyList<EmployeeSkillRecord> skills, CancellationToken cancellationToken = default);
 }

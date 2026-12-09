@@ -89,6 +89,42 @@ public sealed class CandidateOnboardingController(IOnboardingService onboarding)
         return OkEnvelope(await onboarding.GetCandidateProgressAsync(TenantKey, candidateId, cancellationToken));
     }
 
+    /// <summary>Loads the candidate's saved 9-step onboarding wizard draft for cross-device resume.</summary>
+    [HttpGet("onboarding/draft")]
+    public async Task<ActionResult<ApiEnvelope<OnboardingWizardDraftDto?>>> GetDraftAsync(
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(TenantKey))
+        {
+            return TenantClaimRequired<OnboardingWizardDraftDto?>();
+        }
+        if (CandidateId is not { } candidateId)
+        {
+            return Forbid();
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        return OkEnvelope(await onboarding.GetWizardDraftAsync(TenantKey, candidateId, cancellationToken));
+    }
+
+    /// <summary>Saves or updates the candidate's 9-step onboarding wizard draft.</summary>
+    [HttpPut("onboarding/draft")]
+    public async Task<ActionResult<ApiEnvelope<OnboardingWizardDraftDto>>> SaveDraftAsync(
+        [FromBody] SaveOnboardingWizardDraftRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(TenantKey))
+        {
+            return TenantClaimRequired<OnboardingWizardDraftDto>();
+        }
+        if (CandidateId is not { } candidateId)
+        {
+            return Forbid();
+        }
+
+        return OkEnvelope(await onboarding.SaveWizardDraftAsync(TenantKey, candidateId, request, cancellationToken));
+    }
+
     [HttpGet("onboarding/{id:long}")]
     public async Task<ActionResult<ApiEnvelope<OnboardingDto>>> GetAsync(long id, CancellationToken cancellationToken)
     {

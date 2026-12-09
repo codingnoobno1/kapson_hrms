@@ -58,6 +58,17 @@ public interface IMobileEmployeeService
         string employeeId,
         CancellationToken ct);
 
+    Task<IReadOnlyList<EmployeeSkillDto>> ListSkillsAsync(
+        MobileCallerContext caller,
+        string employeeId,
+        CancellationToken ct);
+
+    Task<MutationResultDto> ReplaceSkillsAsync(
+        MobileCallerContext caller,
+        string employeeId,
+        ReplaceEmployeeSkillsRequest request,
+        CancellationToken ct);
+
     Task<MutationResultDto> SaveContactAsync(
         MobileCallerContext caller,
         string employeeId,

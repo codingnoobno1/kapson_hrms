@@ -657,4 +657,34 @@ public sealed class OnboardingService(
             return null;
         }
     }
+
+    public async Task<OnboardingWizardDraftDto?> GetWizardDraftAsync(
+        string tenantKey, long candidateId, CancellationToken cancellationToken = default)
+    {
+        var draft = await applications.GetWizardDraftAsync(tenantKey, candidateId, cancellationToken);
+        return draft is null
+            ? null
+            : new OnboardingWizardDraftDto(
+                draft.Id, draft.ApplicationId, draft.CandidateId, draft.EmployeeId,
+                draft.CurrentStep, draft.StepDataJson, draft.LastSavedUtc,
+                draft.IsSubmitted, draft.SubmittedUtc);
+    }
+
+    public async Task<OnboardingWizardDraftDto> SaveWizardDraftAsync(
+        string tenantKey, long candidateId, SaveOnboardingWizardDraftRequest request, CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var step = Math.Clamp(request.CurrentStep, 1, 9);
+        var json = string.IsNullOrWhiteSpace(request.StepDataJson) ? "{}" : request.StepDataJson;
+
+        var id = await applications.UpsertWizardDraftAsync(
+            new OnboardingWizardDraftRecord(
+                0, tenantKey, request.ApplicationId, candidateId, null,
+                step, json, now, request.IsSubmitted, request.IsSubmitted ? now : null),
+            cancellationToken);
+
+        return new OnboardingWizardDraftDto(
+            id, request.ApplicationId, candidateId, null,
+            step, json, now, request.IsSubmitted, request.IsSubmitted ? now : null);
+    }
 }

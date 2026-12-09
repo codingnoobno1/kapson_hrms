@@ -56,4 +56,10 @@ public interface IOnboardingService
     /// <summary>HR approves or rejects a submitted task. Completing the last required task finishes onboarding.</summary>
     Task DecideTaskAsync(
         string tenantKey, long taskId, OnboardingTaskDecisionRequest request, string? actorId, CancellationToken cancellationToken = default);
+
+    Task<OnboardingWizardDraftDto?> GetWizardDraftAsync(
+        string tenantKey, long candidateId, CancellationToken cancellationToken = default);
+
+    Task<OnboardingWizardDraftDto> SaveWizardDraftAsync(
+        string tenantKey, long candidateId, SaveOnboardingWizardDraftRequest request, CancellationToken cancellationToken = default);
 }

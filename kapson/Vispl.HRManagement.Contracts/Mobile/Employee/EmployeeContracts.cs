@@ -16,6 +16,27 @@ public sealed record EmployeeListItemDto(
     string? Email = null,
     string? Phone = null);
 
+public sealed record EmployeeSkillDto(
+    string Id,
+    string SkillCode,
+    string SkillName,
+    string ProficiencyLevel,
+    decimal? YearsExperience,
+    DateTimeOffset CreatedUtc);
+
+public sealed class EmployeeSkillInput
+{
+    public string? SkillCode { get; set; }
+    public string SkillName { get; set; } = string.Empty;
+    public string ProficiencyLevel { get; set; } = "Intermediate";
+    public decimal? YearsExperience { get; set; }
+}
+
+public sealed class ReplaceEmployeeSkillsRequest
+{
+    public IReadOnlyList<EmployeeSkillInput> Skills { get; set; } = [];
+}
+
 public sealed record EmployeeOverviewDto(
     EmployeeListItemDto Summary,
     PersonReferenceDto? Manager,

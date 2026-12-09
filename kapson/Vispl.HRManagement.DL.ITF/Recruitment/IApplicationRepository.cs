@@ -48,4 +48,8 @@ public interface IApplicationRepository
     Task<IReadOnlyList<ApplicationFeedbackRecord>> GetFeedbackAsync(string tenantKey, long applicationId, CancellationToken cancellationToken = default);
     Task<long> UpsertOfferAsync(OnboardingOfferRecord offer, CancellationToken cancellationToken = default);
     Task<OnboardingOfferRecord?> GetOfferAsync(string tenantKey, long applicationId, CancellationToken cancellationToken = default);
+
+    // 9-step Onboarding Wizard Drafts
+    Task<OnboardingWizardDraftRecord?> GetWizardDraftAsync(string tenantKey, long candidateId, CancellationToken cancellationToken = default);
+    Task<long> UpsertWizardDraftAsync(OnboardingWizardDraftRecord draft, CancellationToken cancellationToken = default);
 }

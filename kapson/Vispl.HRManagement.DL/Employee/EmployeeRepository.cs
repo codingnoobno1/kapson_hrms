@@ -552,6 +552,55 @@ public sealed class EmployeeRepository(HrManagementDbContext dbContext) : IEmplo
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    // ---- Skills (employee.EmployeeSkills) ---------------------------------
+
+    public async Task<IReadOnlyList<EmployeeSkillRecord>> GetSkillsAsync(
+        string tenantKey, long employeeId, CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.EmployeeSkills
+            .AsNoTracking()
+            .Where(x => x.TenantKey == tenantKey && x.EmployeeId == employeeId)
+            .OrderBy(x => x.SkillName)
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(x => new EmployeeSkillRecord(
+            x.Id, x.TenantKey, x.EmployeeId, x.SkillCode, x.SkillName,
+            x.ProficiencyLevel, x.YearsExperience, x.CreatedUtc)).ToList();
+    }
+
+    public async Task ReplaceSkillsAsync(
+        string tenantKey, long employeeId, IReadOnlyList<EmployeeSkillRecord> skills, CancellationToken cancellationToken = default)
+    {
+        var existing = await dbContext.EmployeeSkills
+            .Where(x => x.TenantKey == tenantKey && x.EmployeeId == employeeId)
+            .ToListAsync(cancellationToken);
+
+        if (existing.Count > 0)
+        {
+            dbContext.EmployeeSkills.RemoveRange(existing);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        foreach (var item in skills
+                     .Where(s => !string.IsNullOrWhiteSpace(s.SkillName))
+                     .GroupBy(s => s.SkillCode.Trim().ToUpperInvariant())
+                     .Select(g => g.First()))
+        {
+            dbContext.EmployeeSkills.Add(new EmployeeSkillEntity
+            {
+                TenantKey = tenantKey,
+                EmployeeId = employeeId,
+                SkillCode = item.SkillCode.Trim().ToUpperInvariant(),
+                SkillName = item.SkillName.Trim(),
+                ProficiencyLevel = string.IsNullOrWhiteSpace(item.ProficiencyLevel) ? "Intermediate" : item.ProficiencyLevel.Trim(),
+                YearsExperience = item.YearsExperience,
+                CreatedUtc = item.CreatedUtc == default ? now : item.CreatedUtc
+            });
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     // ---- Mapping ----------------------------------------------------------
 
     private static EmployeeRecord Map(EmployeeEntity item) => new(

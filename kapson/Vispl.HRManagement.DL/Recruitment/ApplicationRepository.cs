@@ -527,6 +527,49 @@ public sealed class ApplicationRepository(HrManagementDbContext dbContext) : IAp
         return entity is null ? null : MapOffer(entity);
     }
 
+    // ---- 9-Step Onboarding Wizard Drafts ----------------------------------
+
+    public async Task<OnboardingWizardDraftRecord?> GetWizardDraftAsync(
+        string tenantKey, long candidateId, CancellationToken cancellationToken = default)
+    {
+        var entity = await dbContext.OnboardingWizardDrafts
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.TenantKey == tenantKey && x.CandidateId == candidateId, cancellationToken);
+        return entity is null
+            ? null
+            : new OnboardingWizardDraftRecord(
+                entity.Id, entity.TenantKey, entity.ApplicationId, entity.CandidateId, entity.EmployeeId,
+                entity.CurrentStep, entity.StepDataJson, entity.LastSavedUtc, entity.IsSubmitted, entity.SubmittedUtc);
+    }
+
+    public async Task<long> UpsertWizardDraftAsync(
+        OnboardingWizardDraftRecord draft, CancellationToken cancellationToken = default)
+    {
+        var entity = await dbContext.OnboardingWizardDrafts
+            .FirstOrDefaultAsync(x => x.TenantKey == draft.TenantKey && x.CandidateId == draft.CandidateId, cancellationToken);
+
+        if (entity is null)
+        {
+            entity = new OnboardingWizardDraftEntity
+            {
+                TenantKey = draft.TenantKey,
+                CandidateId = draft.CandidateId
+            };
+            dbContext.OnboardingWizardDrafts.Add(entity);
+        }
+
+        entity.ApplicationId = draft.ApplicationId ?? entity.ApplicationId;
+        entity.EmployeeId = draft.EmployeeId ?? entity.EmployeeId;
+        entity.CurrentStep = Math.Clamp(draft.CurrentStep, 1, 9);
+        entity.StepDataJson = string.IsNullOrWhiteSpace(draft.StepDataJson) ? "{}" : draft.StepDataJson;
+        entity.LastSavedUtc = draft.LastSavedUtc;
+        entity.IsSubmitted = draft.IsSubmitted;
+        entity.SubmittedUtc = draft.IsSubmitted ? (draft.SubmittedUtc ?? draft.LastSavedUtc) : entity.SubmittedUtc;
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return entity.Id;
+    }
+
     // ---- Mapping ----------------------------------------------------------
 
     private static CandidateRecord MapCandidate(CandidateEntity item) => new(

@@ -65,6 +65,19 @@ public sealed class EmployeesController(IMobileEmployeeService employees) : Mobi
         CancellationToken ct) =>
         MutationEnvelope(await employees.UpdateEmploymentAsync(Caller, employeeId, request, ct));
 
+    [HttpGet("{employeeId}/skills")]
+    public async Task<ActionResult<ApiEnvelope<IReadOnlyList<EmployeeSkillDto>>>> Skills(
+        string employeeId,
+        CancellationToken ct) =>
+        OkEnvelope(await employees.ListSkillsAsync(Caller, employeeId, ct));
+
+    [HttpPut("{employeeId}/skills")]
+    public async Task<ActionResult<ApiEnvelope<MutationResultDto>>> ReplaceSkills(
+        string employeeId,
+        [FromBody] ReplaceEmployeeSkillsRequest request,
+        CancellationToken ct) =>
+        MutationEnvelope(await employees.ReplaceSkillsAsync(Caller, employeeId, request, ct));
+
     [HttpGet("{employeeId}/organisation")]
     public async Task<ActionResult<ApiEnvelope<EmployeeOrganisationDto>>> Organisation(
         string employeeId,

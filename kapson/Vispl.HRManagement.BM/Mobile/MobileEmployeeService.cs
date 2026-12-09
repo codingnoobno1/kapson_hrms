@@ -875,6 +875,46 @@ public sealed class MobileEmployeeService(
                 caller.UserId, null, now),
             ct);
 
+    public async Task<IReadOnlyList<EmployeeSkillDto>> ListSkillsAsync(
+        MobileCallerContext caller, string employeeId, CancellationToken ct)
+    {
+        var employee = await LoadReadableAsync(caller, employeeId, ct);
+        var rows = await employees.GetSkillsAsync(caller.TenantKey, employee.Id, ct);
+        return rows.Select(s => new EmployeeSkillDto(
+            s.Id.ToString(), s.SkillCode, s.SkillName, s.ProficiencyLevel, s.YearsExperience, s.CreatedUtc)).ToList();
+    }
+
+    public async Task<MutationResultDto> ReplaceSkillsAsync(
+        MobileCallerContext caller, string employeeId, ReplaceEmployeeSkillsRequest request, CancellationToken ct)
+    {
+        var employee = await LoadReadableAsync(caller, employeeId, ct);
+        var now = DateTimeOffset.UtcNow;
+        var records = request.Skills
+            .Where(s => !string.IsNullOrWhiteSpace(s.SkillName))
+            .Select(s =>
+            {
+                var name = s.SkillName.Trim();
+                var code = string.IsNullOrWhiteSpace(s.SkillCode)
+                    ? new string(name.ToUpperInvariant().Where(c => char.IsLetterOrDigit(c) || c == '_').ToArray())
+                    : s.SkillCode.Trim().ToUpperInvariant();
+                if (string.IsNullOrWhiteSpace(code)) code = "SKILL";
+                if (code.Length > 60) code = code[..60];
+                return new EmployeeSkillRecord(
+                    0, caller.TenantKey, employee.Id, code, name,
+                    string.IsNullOrWhiteSpace(s.ProficiencyLevel) ? "Intermediate" : s.ProficiencyLevel.Trim(),
+                    s.YearsExperience, now);
+            })
+            .ToList();
+
+        await employees.ReplaceSkillsAsync(caller.TenantKey, employee.Id, records, ct);
+        return new MutationResultDto(
+            employee.Id.ToString(),
+            "Saved",
+            null,
+            now,
+            $"Saved {records.Count} skill(s) for {employee.DisplayName}.");
+    }
+
     private static EmployeeListItemDto MapListItem(EmployeeRecord employee) => new(
         employee.Id.ToString(),
         employee.EmployeeNumber,
