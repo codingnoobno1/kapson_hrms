@@ -887,7 +887,9 @@ public sealed class MobileEmployeeService(
             employee.EmploymentStatusCode,
             employee.EmploymentStatusCode,
             employee.IsActive ? "success" : "neutral"),
-        null);
+        null,
+        employee.Email,
+        employee.Phone);
 
     private static string Describe(EmployeeContactRecord contact)
     {

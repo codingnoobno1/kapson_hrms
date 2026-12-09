@@ -5,7 +5,9 @@ using Vispl.HRManagement.BM.ITF.Mobile;
 using Vispl.HRManagement.Contracts.Mobile.Recruitment;
 using Vispl.HRManagement.Contracts.Mobile.Shared;
 using Vispl.HRManagement.Contracts.Recruitment;
+using Vispl.HRManagement.DL.ITF.Employee;
 using Vispl.HRManagement.DL.ITF.Recruitment;
+using Vispl.HRManagement.VO.Employee;
 using Vispl.HRManagement.VO.Recruitment;
 
 namespace Vispl.HRManagement.BM.Mobile;
@@ -224,7 +226,33 @@ public sealed class InterviewService(
                 request.Instructions, "Scheduled", null, null, caller.UserId, now, now),
             ct);
 
-        await interviews.ReplacePanelAsync(caller.TenantKey, id, BuildPanel(caller, request.PanelMemberIds, now), ct);
+        // Resolve selected interviewing panel members from Employee Master (employee.Employees).
+        var panelEmployees = new List<EmployeeRecord>();
+        var panelRecords = new List<InterviewPanelistRecord>();
+        var empRepo = serviceProvider?.GetService<IEmployeeRepository>();
+        var distinctMemberIds = request.PanelMemberIds
+            .Where(m => !string.IsNullOrWhiteSpace(m))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        for (var idx = 0; idx < distinctMemberIds.Count; idx++)
+        {
+            var rawId = distinctMemberIds[idx].Trim();
+            EmployeeRecord? emp = null;
+            if (empRepo is not null && long.TryParse(rawId, out var empId))
+            {
+                emp = await empRepo.GetAsync(caller.TenantKey, empId, ct);
+            }
+            if (emp is not null)
+            {
+                panelEmployees.Add(emp);
+            }
+            var displayName = emp is not null
+                ? $"{emp.DisplayName} ({emp.EmployeeNumber})"
+                : rawId;
+            panelRecords.Add(new InterviewPanelistRecord(0, caller.TenantKey, 0, rawId, displayName, idx == 0, now));
+        }
+
+        await interviews.ReplacePanelAsync(caller.TenantKey, id, panelRecords, ct);
 
         var candidate = await applications.GetCandidateByIdAsync(caller.TenantKey, application.CandidateId, ct);
         var local = TimeZoneInfo.ConvertTime(request.StartUtc, ResolveTimeZone(request.TimeZoneId));
@@ -269,6 +297,10 @@ public sealed class InterviewService(
         {
             details["meetingLink"] = request.LocationOrLink.Trim();
         }
+        if (panelEmployees.Count > 0)
+        {
+            details["panelNames"] = string.Join(", ", panelEmployees.Select(e => e.DisplayName));
+        }
 
         var message = $"Interview scheduled for {candidate?.FullName ?? "candidate"} on {local:dd MMM yyyy} at {local:hh:mm tt}.";
 
@@ -277,29 +309,65 @@ public sealed class InterviewService(
         {
             var openingRepo = serviceProvider?.GetService<IJobOpeningRepository>();
             var opening = openingRepo is null ? null : await openingRepo.GetByIdAsync(application.JobOpeningId, ct);
-            var dispatch = await invitation.SendInterviewInviteAsync(
-                caller.TenantKey,
-                candidate.Email,
-                candidate.FullName,
-                opening?.Title ?? "Kapsons Role",
-                roundLabel,
-                local.ToString("dd MMM yyyy"),
-                local.ToString("hh:mm tt"),
-                request.DurationMinutes,
-                request.Mode,
-                request.LocationOrLink,
-                request.Instructions,
-                candidate.Phone,
-                ct);
+            var jobTitle = opening?.Title ?? "Kapsons Role";
+            var dateText = local.ToString("dd MMM yyyy");
+            var timeText = local.ToString("hh:mm tt");
 
-            details["emailSent"] = dispatch.EmailSent ? "true" : "false";
-            details["smsSent"] = dispatch.SmsSent ? "true" : "false";
-            if (!string.IsNullOrWhiteSpace(dispatch.Phone)) details["phone"] = dispatch.Phone;
-            if (!string.IsNullOrWhiteSpace(dispatch.EmailFailure)) details["emailFailure"] = dispatch.EmailFailure;
-
-            if (dispatch.EmailSent)
+            if (request.NotifyCandidate)
             {
-                message = $"Interview scheduled & invite link emailed to {dispatch.Email}.";
+                var dispatch = await invitation.SendInterviewInviteAsync(
+                    caller.TenantKey,
+                    candidate.Email,
+                    candidate.FullName,
+                    jobTitle,
+                    roundLabel,
+                    dateText,
+                    timeText,
+                    request.DurationMinutes,
+                    request.Mode,
+                    request.LocationOrLink,
+                    request.Instructions,
+                    candidate.Phone,
+                    ct);
+
+                details["emailSent"] = dispatch.EmailSent ? "true" : "false";
+                details["smsSent"] = dispatch.SmsSent ? "true" : "false";
+                if (!string.IsNullOrWhiteSpace(dispatch.Phone)) details["phone"] = dispatch.Phone;
+                if (!string.IsNullOrWhiteSpace(dispatch.EmailFailure)) details["emailFailure"] = dispatch.EmailFailure;
+
+                if (dispatch.EmailSent)
+                {
+                    message = $"Interview scheduled & invite link emailed to {dispatch.Email}.";
+                }
+            }
+
+            // CC selected Employee Master interviewing panelist(s) if requested.
+            if (request.CcInterviewers && panelEmployees.Count > 0)
+            {
+                var ccSent = 0;
+                foreach (var panelEmp in panelEmployees.Where(e => !string.IsNullOrWhiteSpace(e.Email)))
+                {
+                    if (string.Equals(panelEmp.Email, candidate.Email, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    var ccDispatch = await invitation.SendInterviewInviteAsync(
+                        caller.TenantKey,
+                        panelEmp.Email!,
+                        $"{panelEmp.DisplayName} (Panelist — Candidate: {candidate.FullName})",
+                        jobTitle,
+                        roundLabel,
+                        dateText,
+                        timeText,
+                        request.DurationMinutes,
+                        request.Mode,
+                        request.LocationOrLink,
+                        request.Instructions,
+                        null,
+                        ct);
+                    if (ccDispatch.EmailSent) ccSent++;
+                }
+                details["ccSentCount"] = ccSent.ToString();
             }
         }
 
@@ -470,14 +538,6 @@ public sealed class InterviewService(
         MobileCallerContext caller, string interviewId, CancellationToken ct) =>
         await interviews.GetAsync(caller.TenantKey, ParseRequiredId(interviewId), ct)
         ?? throw new MobileNotFoundException("That interview no longer exists.");
-
-    private static List<InterviewPanelistRecord> BuildPanel(
-        MobileCallerContext caller, IReadOnlyList<string> memberIds, DateTimeOffset now) =>
-        memberIds
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select((memberId, index) => new InterviewPanelistRecord(
-                0, caller.TenantKey, 0, memberId, memberId, index == 0, now))
-            .ToList();
 
     private static bool IsOnline(InterviewRecord interview) =>
         string.Equals(interview.Mode, "Online", StringComparison.OrdinalIgnoreCase);

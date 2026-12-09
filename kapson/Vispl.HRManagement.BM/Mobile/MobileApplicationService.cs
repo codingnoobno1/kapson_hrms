@@ -227,10 +227,10 @@ public sealed class MobileApplicationService(
 
             message = (creds.EmailSent, creds.SmsSent) switch
             {
-                (true, true) => $"{candidate.FullName} shortlisted. Onboarding invite emailed to {creds.Email} and texted to {creds.Phone}.",
-                (true, false) => $"{candidate.FullName} shortlisted. Onboarding invite & temporary credentials emailed to {creds.Email}.",
-                (false, true) => $"{candidate.FullName} shortlisted. Onboarding invite & temporary credentials texted to {creds.Phone}.",
-                _ => $"{candidate.FullName} shortlisted. Temporary login ready (share credentials directly)."
+                (true, true) => $"{candidate.FullName} accepted. Onboarding app invite emailed to {creds.Email} and texted to {creds.Phone}.",
+                (true, false) => $"{candidate.FullName} accepted. Onboarding app invite & temporary credentials emailed to {creds.Email}.",
+                (false, true) => $"{candidate.FullName} accepted. Onboarding app invite & temporary credentials texted to {creds.Phone}.",
+                _ => $"{candidate.FullName} accepted. Temporary login ready (share credentials directly)."
             };
         }
 

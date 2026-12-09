@@ -239,6 +239,7 @@ public sealed class ScheduleInterviewRequest
     [StringLength(400)] public string? LocationOrLink { get; set; }
     public IReadOnlyList<string> PanelMemberIds { get; set; } = [];
     public bool NotifyCandidate { get; set; } = true;
+    public bool CcInterviewers { get; set; } = true;
     [StringLength(2000)] public string? Instructions { get; set; }
 }
 

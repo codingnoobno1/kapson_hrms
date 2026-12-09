@@ -12,7 +12,9 @@ public sealed record EmployeeListItemDto(
     string Department,
     string Location,
     StatusDto Status,
-    string? Presence);
+    string? Presence,
+    string? Email = null,
+    string? Phone = null);
 
 public sealed record EmployeeOverviewDto(
     EmployeeListItemDto Summary,
