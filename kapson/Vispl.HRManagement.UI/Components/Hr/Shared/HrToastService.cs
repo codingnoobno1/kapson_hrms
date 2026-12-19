@@ -7,7 +7,7 @@ namespace Vispl.HRManagement.UI.Components.Hr.Shared;
 /// </summary>
 public sealed class HrToastService
 {
-    public sealed record Toast(long Id, string Message, bool IsError, DateTimeOffset ShownUtc);
+    public sealed record Toast(long Id, string Message, bool IsError, DateTimeOffset ShownUtc, string Tone = "success");
 
     private long _next;
 
@@ -15,9 +15,11 @@ public sealed class HrToastService
 
     public event Action? Changed;
 
-    public void Success(string message) => Show(message, isError: false);
+    public void Success(string message) => Show(message, isError: false, tone: "success");
 
-    public void Error(string message) => Show(message, isError: true);
+    public void Warning(string message) => Show(message, isError: false, tone: "warning");
+
+    public void Error(string message) => Show(message, isError: true, tone: "error");
 
     public void Dismiss(long id)
     {
@@ -28,9 +30,9 @@ public sealed class HrToastService
         }
     }
 
-    private void Show(string message, bool isError)
+    private void Show(string message, bool isError, string tone)
     {
-        Current = new Toast(Interlocked.Increment(ref _next), message, isError, DateTimeOffset.UtcNow);
+        Current = new Toast(Interlocked.Increment(ref _next), message, isError, DateTimeOffset.UtcNow, tone);
         Changed?.Invoke();
     }
 }

@@ -380,6 +380,7 @@ public static class HrIdentityExtensions
             user.LastLoginUtc = DateTimeOffset.UtcNow;
             user.UpdatedUtc = DateTimeOffset.UtcNow;
             await userManager.UpdateAsync(user);
+            await signInManager.RefreshSignInAsync(user);
 
             if (user.MustChangePassword)
             {
@@ -562,6 +563,7 @@ public static class HrIdentityExtensions
             user.LastLoginUtc = DateTimeOffset.UtcNow;
             user.UpdatedUtc = DateTimeOffset.UtcNow;
             await userManager.UpdateAsync(user);
+            await signInManager.RefreshSignInAsync(user);
 
             // From here the client comes from the account, not from the address: a signed-in
             // user belongs to exactly one client and that is the portal they land in.

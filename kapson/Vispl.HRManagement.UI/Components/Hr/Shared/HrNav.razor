@@ -17,7 +17,7 @@
 @inject IUserThemePreferenceService UserThemes
 @inject IJSRuntime JS
 @inject HrToastService Toast
-@implements IDisposable
+@implements IAsyncDisposable
 
 @*
     The locked HR chrome (phase D, D-3): the blue left sidebar and the blue top bar from the
@@ -40,6 +40,8 @@
 
     private bool _menuOpen;
     private bool _userMenuOpen;
+    private bool _notifOpen;
+    private bool _notifLoading;
     private bool _collapsed;
     private string _activeTab = TabAppConfiguration;
 
@@ -47,8 +49,13 @@
     private string _roleLabel = "HR Portal";
     private string _today = DateTime.Today.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
     private string _lastLogin = "—";
+    private TimeZoneInfo _tenantZone = TimeZoneInfo.Utc;
     private long _unread;
+    private IReadOnlyList<NotificationListItemDto> _notifications = [];
+    private string? _notifError;
     private string? _kapsonErpReturnUrl;
+    private DotNetObjectReference<HrNav>? _dotNetRef;
+    private bool _escBound;
 
     private string _themeTenantKey = string.Empty;
     private string _themeUserId = string.Empty;
@@ -140,14 +147,18 @@
                 _kapsonErpReturnUrl = $"{SsoOptions.Value.Authority.TrimEnd('/')}/kapmanage";
             }
 
-            if (DateTimeOffset.TryParse(user.FindFirst("previous_login_utc")?.Value, CultureInfo.InvariantCulture,
-                    DateTimeStyles.RoundtripKind, out var previous))
-            {
-                _lastLogin = previous.ToLocalTime().ToString("MMM d, h:mm tt", CultureInfo.InvariantCulture);
-            }
-
             var caller = await PortalCaller.GetAsync();
+            _tenantZone = await Clock.ResolveZoneAsync(caller.TenantKey);
             _today = (await Clock.TodayAsync(caller.TenantKey)).ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+
+            var loginClaim = user.FindFirst("previous_login_utc")?.Value
+                             ?? user.FindFirst("last_login_utc")?.Value;
+            if (DateTimeOffset.TryParse(loginClaim, CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind, out var loginUtc))
+            {
+                _lastLogin = TimeZoneInfo.ConvertTime(loginUtc, _tenantZone)
+                    .ToString("MMM d, yyyy, h:mm tt", CultureInfo.InvariantCulture);
+            }
 
             var unread = await Notifications.ListAsync(
                 caller, new NotificationListQuery { UnreadOnly = true, PageSize = 1 }, CancellationToken.None);
@@ -192,27 +203,175 @@
     private static string Initials(string name) =>
         string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
 
-    private void ToggleMenu() => _menuOpen = !_menuOpen;
+    private void ToggleMenu()
+    {
+        _menuOpen = !_menuOpen;
+        if (_menuOpen)
+        {
+            _userMenuOpen = false;
+            _notifOpen = false;
+        }
+    }
+
+    private void ToggleUserMenu()
+    {
+        _userMenuOpen = !_userMenuOpen;
+        if (_userMenuOpen)
+        {
+            _menuOpen = false;
+            _notifOpen = false;
+        }
+    }
+
+    private async Task ToggleNotificationsAsync()
+    {
+        _notifOpen = !_notifOpen;
+        if (!_notifOpen)
+        {
+            return;
+        }
+
+        _menuOpen = false;
+        _userMenuOpen = false;
+        await LoadNotificationsAsync();
+    }
+
+    private async Task LoadNotificationsAsync()
+    {
+        _notifLoading = true;
+        _notifError = null;
+        try
+        {
+            var caller = await PortalCaller.GetAsync();
+            var page = await Notifications.ListAsync(
+                caller, new NotificationListQuery { PageSize = 15 }, CancellationToken.None);
+            _notifications = page.Items;
+            _unread = _notifications.Count(n => !n.IsRead);
+
+            var unreadPage = await Notifications.ListAsync(
+                caller, new NotificationListQuery { UnreadOnly = true, PageSize = 1 }, CancellationToken.None);
+            _unread = unreadPage.ApproximateTotal ?? unreadPage.Items.Count;
+        }
+        catch (Exception ex)
+        {
+            _notifError = ex.Message;
+        }
+        finally
+        {
+            _notifLoading = false;
+        }
+    }
+
+    private async Task OpenNotificationAsync(NotificationListItemDto item)
+    {
+        try
+        {
+            if (!item.IsRead)
+            {
+                var caller = await PortalCaller.GetAsync();
+                await Notifications.MarkReadAsync(
+                    caller,
+                    new MarkNotificationsReadRequest { NotificationIds = [item.Id] },
+                    CancellationToken.None);
+                _unread = Math.Max(0, _unread - 1);
+                _notifications = _notifications
+                    .Select(n => n.Id == item.Id ? n with { IsRead = true } : n)
+                    .ToList();
+            }
+        }
+        catch (Exception)
+        {
+            // Non-blocking: still allow navigating or closing.
+        }
+
+        _notifOpen = false;
+        var target = ResolveNotificationRoute(item.ActionRoute);
+        if (!string.IsNullOrWhiteSpace(target))
+        {
+            Navigation.NavigateTo(target);
+        }
+    }
+
+    private async Task MarkAllNotificationsReadAsync()
+    {
+        try
+        {
+            var caller = await PortalCaller.GetAsync();
+            await Notifications.MarkReadAsync(
+                caller, new MarkNotificationsReadRequest { All = true }, CancellationToken.None);
+            _unread = 0;
+            _notifications = _notifications.Select(n => n with { IsRead = true }).ToList();
+        }
+        catch (Exception ex)
+        {
+            _notifError = ex.Message;
+        }
+    }
+
+    private string? ResolveNotificationRoute(string? route)
+    {
+        if (string.IsNullOrWhiteSpace(route)) return null;
+        if (route.StartsWith("/hr/", StringComparison.OrdinalIgnoreCase)) return route;
+        if (route.StartsWith("/leave", StringComparison.OrdinalIgnoreCase)) return Path("leave");
+        if (route.StartsWith("/gate-pass", StringComparison.OrdinalIgnoreCase)) return Path("attendance#gate-pass");
+        if (route.StartsWith("/movement", StringComparison.OrdinalIgnoreCase)) return Path("attendance#movement");
+        if (route.StartsWith("/attendance", StringComparison.OrdinalIgnoreCase)) return Path("attendance");
+        if (route.StartsWith("/recruitment", StringComparison.OrdinalIgnoreCase) ||
+            route.StartsWith("/jobs", StringComparison.OrdinalIgnoreCase) ||
+            route.StartsWith("/applicants", StringComparison.OrdinalIgnoreCase)) return Path("recruitment");
+        return null;
+    }
+
+    private string FormatNotificationTime(DateTimeOffset utc) =>
+        TimeZoneInfo.ConvertTime(utc, _tenantZone).ToString("dd MMM, h:mm tt", CultureInfo.InvariantCulture);
+
     private void CloseMenu()
     {
         _menuOpen = false;
         _userMenuOpen = false;
+        _notifOpen = false;
     }
-    private void SelectTab(string tab) => _activeTab = tab;
 
-    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    [JSInvokable]
+    public void HandleEscapeKey()
     {
-        if (_menuOpen || _userMenuOpen)
+        if (_menuOpen || _userMenuOpen || _notifOpen)
         {
             _menuOpen = false;
             _userMenuOpen = false;
+            _notifOpen = false;
             _ = InvokeAsync(StateHasChanged);
         }
     }
 
-    public void Dispose()
+    private void SelectTab(string tab) => _activeTab = tab;
+
+    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (_menuOpen || _userMenuOpen || _notifOpen)
+        {
+            _menuOpen = false;
+            _userMenuOpen = false;
+            _notifOpen = false;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
     {
         Navigation.LocationChanged -= HandleLocationChanged;
+        if (_escBound)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("hrNav.unbindEscape");
+            }
+            catch (Exception)
+            {
+                // Ignore disconnected circuit on disposal.
+            }
+        }
+        _dotNetRef?.Dispose();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -221,6 +380,20 @@
         {
             _themeAppliedToDom = true;
             await ApplyThemeToDomAsync(_activeThemeKey, _activeCustomHex, persistCache: true);
+        }
+
+        if (!_escBound)
+        {
+            try
+            {
+                _dotNetRef ??= DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("hrNav.bindEscape", _dotNetRef);
+                _escBound = true;
+            }
+            catch (Exception)
+            {
+                // Ignore prerender JS interop calls.
+            }
         }
     }
 
@@ -330,31 +503,91 @@
         <span><HrIcon Name="clock" Size="15" /> LAST LOGIN: <strong>@_lastLogin</strong></span>
     </div>
 
-    <a class="hr-topbar-bell" href="@Path("dashboard")" aria-label="@($"{_unread} unread notifications")">
-        <HrIcon Name="bell" Size="21" />
-        @if (_unread > 0)
+    <div class="hr-topbar-notif-wrap">
+        <button type="button" class="hr-topbar-bell @(_notifOpen ? "open" : null)"
+                aria-label="@($"{_unread} unread notifications")"
+                aria-expanded="@_notifOpen.ToString().ToLowerInvariant()"
+                aria-haspopup="true"
+                @onclick="ToggleNotificationsAsync">
+            <HrIcon Name="bell" Size="21" />
+            @if (_unread > 0)
+            {
+                <b>@(_unread > 99 ? "99+" : _unread.ToString(CultureInfo.InvariantCulture))</b>
+            }
+        </button>
+
+        @if (_notifOpen)
         {
-            <b>@(_unread > 99 ? "99+" : _unread.ToString(CultureInfo.InvariantCulture))</b>
+            <div class="hr-topbar-notif-panel" role="dialog" aria-label="Notifications">
+                <div class="hr-topbar-notif-head">
+                    <strong>Notifications</strong>
+                    <div class="hr-topbar-notif-head-actions">
+                        @if (_unread > 0)
+                        {
+                            <button type="button" class="hr-topbar-notif-link" @onclick="MarkAllNotificationsReadAsync">Mark all read</button>
+                        }
+                        <button type="button" class="hr-topbar-notif-close" aria-label="Close notifications" @onclick="CloseMenu">✕</button>
+                    </div>
+                </div>
+                <div class="hr-topbar-notif-body">
+                    @if (_notifLoading)
+                    {
+                        <p class="hr-topbar-notif-empty">Loading notifications…</p>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(_notifError))
+                    {
+                        <p class="hr-topbar-notif-empty">@_notifError</p>
+                    }
+                    else if (_notifications.Count == 0)
+                    {
+                        <p class="hr-topbar-notif-empty">No new notifications.</p>
+                    }
+                    else
+                    {
+                        @foreach (var item in _notifications)
+                        {
+                            <button type="button"
+                                    class="hr-topbar-notif-item @(item.IsRead ? "read" : "unread")"
+                                    @onclick="() => OpenNotificationAsync(item)">
+                                <span class="hr-topbar-notif-title">
+                                    @if (!item.IsRead)
+                                    {
+                                        <i class="hr-topbar-notif-dot" aria-hidden="true"></i>
+                                    }
+                                    <strong>@item.Title</strong>
+                                </span>
+                                <span class="hr-topbar-notif-preview">@item.Preview</span>
+                                <small class="hr-topbar-notif-meta">@item.Category · @FormatNotificationTime(item.OccurredUtc)</small>
+                            </button>
+                        }
+                    }
+                </div>
+            </div>
         }
-    </a>
+    </div>
 
     <div class="hr-topbar-user">
-        <span class="hr-topbar-avatar" aria-hidden="true">@Initials(_displayName)</span>
-        <span class="hr-topbar-who">
-            <strong>@_displayName</strong>
-            <small>@_roleLabel</small>
-        </span>
-        <button type="button" class="hr-topbar-chevron" aria-label="Account menu"
-                aria-expanded="@_userMenuOpen.ToString().ToLowerInvariant()" @onclick="() => _userMenuOpen = !_userMenuOpen">
-            <HrIcon Name="chevron-down" Size="14" StrokeWidth="2.8" />
+        <button type="button" class="hr-topbar-user-trigger"
+                aria-label="Account menu"
+                aria-expanded="@_userMenuOpen.ToString().ToLowerInvariant()"
+                aria-haspopup="menu"
+                @onclick="ToggleUserMenu">
+            <span class="hr-topbar-avatar" aria-hidden="true">@Initials(_displayName)</span>
+            <span class="hr-topbar-who">
+                <strong>@_displayName</strong>
+                <small>@_roleLabel</small>
+            </span>
+            <span class="hr-topbar-chevron @(_userMenuOpen ? "open" : null)" aria-hidden="true">
+                <HrIcon Name="chevron-down" Size="14" StrokeWidth="2.8" />
+            </span>
         </button>
         @if (_userMenuOpen)
         {
-            <div class="hr-topbar-dropdown">
-                <a href="@Path("change-password")">Change password</a>
+            <div class="hr-topbar-dropdown" role="menu">
+                <a href="@Path("change-password")" role="menuitem" @onclick="CloseMenu">Change password</a>
                 <form method="post" action="/identity/hr/logout">
                     <AntiforgeryToken />
-                    <button type="submit">Sign out</button>
+                    <button type="submit" role="menuitem">Sign out</button>
                 </form>
             </div>
         }
@@ -369,6 +602,11 @@
         <HrIcon Name="menu" Size="26" StrokeWidth="2.2" />
     </button>
 </header>
+
+@if (_userMenuOpen || _notifOpen)
+{
+    <div class="hr-popover-backdrop" @onclick="CloseMenu" aria-hidden="true"></div>
+}
 
 @if (_menuOpen)
 {

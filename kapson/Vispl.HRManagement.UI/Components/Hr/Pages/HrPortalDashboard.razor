@@ -1,7 +1,9 @@
 @page "/hr/dashboard"
 @page "/hr/{TenantKey}/dashboard"
 @attribute [Authorize(Policy = "HrPortal")]
+@using System.Globalization
 @using Vispl.HRManagement.BM.ITF.Mobile
+@using Vispl.HRManagement.BM.ITF.Shared
 @using Vispl.HRManagement.Contracts.Mobile.Dashboard
 @using Vispl.HRManagement.Contracts.Mobile.Workforce
 @using Vispl.HRManagement.Contracts.Mobile.Employee
@@ -13,6 +15,8 @@
 @inject IGatePassService GatePassService
 @inject IEmployeeMobileAccessService MobileAccessService
 @inject IPolicyService Policies
+@inject ITenantClock Clock
+@inject HrToastService Toast
 @inject HrPortalCaller PortalCaller
 
 <PageTitle>Dashboard | HR Portal</PageTitle>
@@ -58,7 +62,9 @@
 
                 <label>
                     As of
-                    <input type="date" value="@AsOf?.ToString("yyyy-MM-dd")" @onchange="ChangeAsOf" />
+                    <input type="date" value="@AsOf?.ToString("yyyy-MM-dd")"
+                           max="@TenantToday?.ToString("yyyy-MM-dd")"
+                           @onchange="ChangeAsOf" />
                 </label>
 
                 <button class="hr-button small" type="button" @onclick="ApplyAsync" disabled="@IsBusy">
@@ -215,14 +221,17 @@
                         <div class="hr-modal-foot">
                             @if (detail.Summary.IsAcknowledged)
                             {
-                                <span class="hr-modal-foot-note">
-                                    Marked as read @(detail.Summary.AcknowledgedUtc?.ToLocalTime().ToString("dd MMM yyyy") ?? string.Empty).
+                                <span class="hr-modal-foot-note hr-modal-foot-read">
+                                    ✓ You have read this policy@(detail.Summary.AcknowledgedUtc is { } ack ? $" ({ack.ToLocalTime():dd MMM yyyy})" : string.Empty)
                                 </span>
-                                <button class="hr-button small ghost" type="button" @onclick="ClosePolicy">Close</button>
+                                <div class="hr-modal-actions">
+                                    <button class="hr-button small ghost" type="button" @onclick="ClosePolicy">Cancel</button>
+                                    <button class="hr-button small hr-policy-already-read" type="button" disabled>✓ Already Read</button>
+                                </div>
                             }
                             else
                             {
-                                <span class="hr-modal-foot-note">Mark this policy as read</span>
+                                <span class="hr-modal-foot-note hr-modal-foot-hint">You have not read this policy yet.</span>
                                 <div class="hr-modal-actions">
                                     <button class="hr-button small ghost" type="button" @onclick="ClosePolicy">Cancel</button>
                                     <button class="hr-button small" type="button"
@@ -265,7 +274,7 @@
                                 <div class="hr-moment-row">
                                     <div>
                                         <strong>@moment.DisplayName</strong>
-                                        <small>@MomentLine(moment) · Turning @moment.Years</small>
+                                        <small>@MomentSubtitle(moment, anniversary: false)</small>
                                     </div>
                                     <span class="hr-chip">@moment.Window.ToUpperInvariant()</span>
                                 </div>
@@ -298,7 +307,7 @@
                                 <div class="hr-moment-row">
                                     <div>
                                         <strong>@moment.DisplayName</strong>
-                                        <small>@MomentLine(moment) · @moment.Years @(moment.Years == 1 ? "year" : "years")</small>
+                                        <small>@MomentSubtitle(moment, anniversary: true)</small>
                                     </div>
                                     <span class="hr-chip">@moment.Window.ToUpperInvariant()</span>
                                 </div>
@@ -342,7 +351,7 @@
 
             <div class="hr-reference-table hr-events-widget">
                 <HrDataTable TRow="CompanyEventDto"
-                             Title="📅 Upcoming Events &amp; Holidays"
+                             Title="📅 Upcoming Events & Holidays"
                              Error="@TableError"
                              IsLoading="IsBusy"
                              EmptyMessage="No upcoming events or holidays in this period."
@@ -362,14 +371,9 @@
                 </HrDataTable>
             </div>
 
-            @if (LeaveActionMessage is not null)
-            {
-                <div class="hr-alert success">@LeaveActionMessage</div>
-            }
-
             <div class="hr-reference-table hr-leave-approval-widget">
                 <HrDataTable TRow="LeaveApprovalRowDto"
-                             Title="⏳ Leaves Pending for Verification &amp; Approval"
+                             Title="⏳ Leaves Pending for Verification & Approval"
                              Error="@LeaveApprovalError"
                              IsLoading="TablesLoading"
                              EmptyMessage="Nothing is waiting for verification or approval."
@@ -404,13 +408,19 @@
                             else if (CanApproveLeave)
                             {
                                 <span class="hr-reference-actions">
-                                    <button class="approve" type="button" title="Approve" aria-label="Approve leave request"
+                                    <button class="approve" type="button" title="Approve leave request" aria-label="Approve leave request"
                                             disabled="@(DecidingLeaveId == request.RequestId)"
-                                            @onclick="() => DecideLeaveAsync(request, true)">✓</button>
-                                    <button class="reject" type="button" title="Reject" aria-label="Reject leave request"
+                                            @onclick="() => DecideLeaveAsync(request, true)">
+                                        <HrIcon Name="check" Size="14" StrokeWidth="2.5" />
+                                    </button>
+                                    <button class="reject" type="button" title="Reject leave request" aria-label="Reject leave request"
                                             disabled="@(DecidingLeaveId == request.RequestId)"
-                                            @onclick="() => DecideLeaveAsync(request, false)">×</button>
-                                    <a class="view" title="View" aria-label="View leave request" href="@Path("leave")">⊙</a>
+                                            @onclick="() => DecideLeaveAsync(request, false)">
+                                        <HrIcon Name="x" Size="14" StrokeWidth="2.5" />
+                                    </button>
+                                    <a class="view" title="View leave details" aria-label="View leave details" href="@Path("leave")">
+                                        <HrIcon Name="eye" Size="14" StrokeWidth="2.1" />
+                                    </a>
                                 </span>
                             }
                             else
@@ -642,13 +652,13 @@
                          Rows="Movement?.Personal">
                 <Header>
                     <th>Employee</th><th>Department</th><th>Out</th><th>Expected back</th>
-                    <th>Reason</th><th class="numeric">Away</th><th></th>
+                    <th>Reason</th><th class="numeric">Away</th><th>Status</th>
                 </Header>
                 <Row Context="row">
                     <td>@row.DisplayName</td>
                     <td>@row.DepartmentCode</td>
-                    <td>@row.GoingOutUtc.ToString("HH\\:mm")</td>
-                    <td>@row.ExpectedReturnUtc.ToString("HH\\:mm")</td>
+                    <td>@FormatTenantTime(row.GoingOutUtc)</td>
+                    <td>@FormatTenantTime(row.ExpectedReturnUtc)</td>
                     <td>@row.Detail</td>
                     <td class="numeric">@Duration(row.MinutesOut)</td>
                     <td>
@@ -662,7 +672,7 @@
                         }
                         else
                         {
-                            <span class="hr-tag">Out</span>
+                            <span class="hr-tag tone-info">Out</span>
                         }
                     </td>
                 </Row>
@@ -678,19 +688,27 @@
                          Rows="Movement?.Official">
                 <Header>
                     <th>Employee</th><th>Department</th><th>Out</th><th>Expected back</th>
-                    <th>Purpose</th><th class="numeric">Away</th><th></th>
+                    <th>Purpose</th><th class="numeric">Away</th><th>Status</th>
                 </Header>
                 <Row Context="row">
                     <td>@row.DisplayName</td>
                     <td>@row.DepartmentCode</td>
-                    <td>@row.GoingOutUtc.ToString("HH\\:mm")</td>
-                    <td>@row.ExpectedReturnUtc.ToString("HH\\:mm")</td>
+                    <td>@FormatTenantTime(row.GoingOutUtc)</td>
+                    <td>@FormatTenantTime(row.ExpectedReturnUtc)</td>
                     <td>@row.Detail</td>
                     <td class="numeric">@Duration(row.MinutesOut)</td>
                     <td>
                         @if (row.IsOverdue)
                         {
                             <span class="hr-tag tone-warning">Overdue</span>
+                        }
+                        else if (row.ActualReturnUtc is not null)
+                        {
+                            <span class="hr-tag tone-success">Back</span>
+                        }
+                        else
+                        {
+                            <span class="hr-tag tone-info">Out</span>
                         }
                     </td>
                 </Row>
@@ -736,7 +754,7 @@
                     <th>Position</th><th>Department</th><th>Location</th>
                     <th class="numeric">Applied</th><th class="numeric">New</th>
                     <th class="numeric">In progress</th><th class="numeric">Hired</th>
-                    <th>Latest</th>
+                    <th class="numeric">Rejected</th><th>Latest</th>
                 </Header>
                 <Row Context="row">
                     <td>
@@ -761,6 +779,7 @@
                     </td>
                     <td class="numeric">@row.InProgress</td>
                     <td class="numeric">@row.Hired</td>
+                    <td class="numeric">@row.Rejected</td>
                     <td>
                         @if (row.LatestApplicationUtc is { } latest)
                         {
@@ -875,12 +894,13 @@
     private string? TableError;
     private string? MobileAccessError;
     private string? LeaveApprovalError;
-    private string? LeaveActionMessage;
     private bool TablesLoading = true;
     private bool IsBusy;
     private bool CanApproveLeave;
     private string? DecidingLeaveId;
     private string? SelectedLeaveMonth;
+    private DateOnly? TenantToday;
+    private TimeZoneInfo TenantZone = TimeZoneInfo.Utc;
 
     private string CompanyCode = string.Empty;
     private string UnitCode = string.Empty;
@@ -897,6 +917,24 @@
     /// dropping a missing piece rather than printing "· ·" for whoever has no designation on file.</summary>
     private static string MomentLine(PersonMomentDto moment) =>
         string.Join(" • ", new[] { moment.DepartmentCode, moment.Designation }.Where(part => !string.IsNullOrWhiteSpace(part)));
+
+    /// <summary>
+    /// Strictly follows Figma W01:
+    /// - Birthdays: Department • Designation • Turning N (no birth year / DOB shown)
+    /// - Anniversaries: Department • Designation • N Years • MMM dd, yyyy
+    /// </summary>
+    private static string MomentSubtitle(PersonMomentDto moment, bool anniversary)
+    {
+        var prefix = MomentLine(moment);
+        var detail = anniversary
+            ? $"{moment.Years} {(moment.Years == 1 ? "Year" : "Years")} • {moment.Date.ToString("MMM dd, yyyy", CultureInfo.InvariantCulture)}"
+            : $"Turning {moment.Years}";
+
+        return string.IsNullOrWhiteSpace(prefix) ? detail : $"{prefix} • {detail}";
+    }
+
+    private string FormatTenantTime(DateTimeOffset utc) =>
+        TimeZoneInfo.ConvertTime(utc, TenantZone).ToString("hh:mm tt", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Null until the first load answers. The client's today is the service's to decide — a
@@ -1065,6 +1103,13 @@
     {
         if (DateOnly.TryParse(args.Value?.ToString(), out var parsed))
         {
+            if (TenantToday is { } today && parsed > today)
+            {
+                AsOf = today;
+                Toast.Warning($"Future dates are not supported for attendance metrics. Showing {today:dd MMM yyyy}.");
+                return;
+            }
+
             AsOf = parsed;
         }
     }
@@ -1283,6 +1328,8 @@
         try
         {
             var caller = await PortalCaller.GetAsync();
+            TenantZone = await Clock.ResolveZoneAsync(caller.TenantKey);
+            TenantToday = await Clock.TodayAsync(caller.TenantKey);
             ScopeOptions = await Reports.GetScopeOptionsAsync(caller, CancellationToken.None);
         }
         catch (Exception)
@@ -1305,6 +1352,11 @@
         try
         {
             var caller = await PortalCaller.GetAsync();
+            if (TenantToday is { } today && AsOf is { } requested && requested > today)
+            {
+                AsOf = today;
+                Toast.Warning($"Future dates are not supported for attendance metrics. Showing {today:dd MMM yyyy}.");
+            }
             var query = BuildQuery();
 
             Model = await Dashboard.GetDashboardAsync(caller, query, CancellationToken.None);
@@ -1312,7 +1364,7 @@
 
             // Adopt the date the service resolved, so the picker shows the client's today and
             // every panel below is asked for the same day the tiles were built from.
-            AsOf ??= Scope.AsOf;
+            AsOf = Scope.AsOf;
             query.AsOf = AsOf;
 
             // The tables load after the summary and report their own failure. One panel that
@@ -1415,7 +1467,6 @@
     {
         DecidingLeaveId = request.RequestId;
         LeaveApprovalError = null;
-        LeaveActionMessage = null;
 
         try
         {
@@ -1426,19 +1477,26 @@
                 Comment = approve ? null : "Rejected from the HR dashboard."
             }, CancellationToken.None);
 
-            LeaveActionMessage = approve
-                ? $"{request.DisplayName}'s leave request was approved."
-                : $"{request.DisplayName}'s leave request was rejected.";
+            if (approve)
+            {
+                Toast.Success($"{request.DisplayName}'s leave request was approved.");
+            }
+            else
+            {
+                Toast.Warning($"{request.DisplayName}'s leave request was rejected.");
+            }
 
             LeaveApprovals = await Reports.GetLeaveApprovalQueueAsync(caller, BuildQuery(), CancellationToken.None);
         }
         catch (MobileAccessDeniedException denied)
         {
             LeaveApprovalError = $"Deciding a request needs {denied.Permission}.";
+            Toast.Error(LeaveApprovalError);
         }
         catch (Exception ex)
         {
             LeaveApprovalError = ex.Message;
+            Toast.Error(ex.Message);
         }
         finally
         {

@@ -126,16 +126,21 @@ public sealed class HrDashboardService(
             scope.TenantKey, "Pending", scope.EmployeeIds, ct);
 
         var headcountLabel = $"of {total} employees";
+        var isHistorical = scope.Dto.IsHistorical;
         var expectedLabel = isNonWorkingDay
-            ? (isHoliday ? "a public holiday — nobody was expected" : "nobody was rostered today")
-            : $"of {expected} rostered today";
+            ? (isHoliday
+                ? "a public holiday — nobody was expected"
+                : isHistorical ? "nobody was rostered on this date" : "nobody was rostered today")
+            : isHistorical
+                ? $"of {expected} rostered"
+                : $"of {expected} rostered today";
 
         var kpis = new List<HeadcountKpiDto>
         {
             new(DashboardKpiKeys.TotalEmployees, "Total Employees", total, null, null,
                 headcountLabel, "info", "/employees", scope.Caption),
 
-            new(DashboardKpiKeys.PresentToday, "Present Today", present,
+            new(DashboardKpiKeys.PresentToday, isHistorical ? "Present" : "Present Today", present,
                 Percent(present, expected), expected, expectedLabel, "success", "/attendance", null),
 
             new(DashboardKpiKeys.OnLeave, "On Leave", onLeave,
@@ -704,9 +709,10 @@ public sealed class HrDashboardService(
 
         // The client's today, not the server's. At half past midnight in Chandigarh a UTC clock
         // still says yesterday, so the dashboard would open on the wrong date and then judge a
-        // finished day as if it were still running.
+        // finished day as if it were still running. Future dates are clamped to today so live
+        // attendance tiles never report misleading "not due in yet" figures for upcoming days.
         var today = await clock.TodayAsync(caller.TenantKey, ct);
-        var asOf = query.AsOf ?? today;
+        var asOf = query.AsOf is { } requested && requested <= today ? requested : today;
 
         var filter = new EmployeeQueryFilter(
             null, null, null, null, null,

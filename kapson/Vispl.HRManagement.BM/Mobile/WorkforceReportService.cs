@@ -468,6 +468,26 @@ public sealed class WorkforceReportService(
         var vacancies = await openings.GetAllAsync(scope.TenantKey, ct);
         var counts = await applications.CountByOpeningAndStageAsync(scope.TenantKey, ct);
 
+        // Standardise opening department values to uppercase master department codes (e.g. RETAIL,
+        // FINOPS, DIGITAL, BRAND, HR) so every Dashboard table uses one consistent department format.
+        var departmentMasters = (await masters.GetAllAsync(scope.TenantKey, ct))
+            .Where(item => string.Equals(item.Category, "Department", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var departmentCodeByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dept in departmentMasters)
+        {
+            var code = dept.Code.Trim().ToUpperInvariant();
+            if (!string.IsNullOrWhiteSpace(code))
+            {
+                departmentCodeByName[code] = code;
+                if (!string.IsNullOrWhiteSpace(dept.Name))
+                {
+                    departmentCodeByName[dept.Name.Trim()] = code;
+                }
+            }
+        }
+
         var byOpening = counts
             .GroupBy(item => item.JobOpeningId)
             .ToDictionary(group => group.Key, group => group.ToList());
@@ -477,11 +497,15 @@ public sealed class WorkforceReportService(
         foreach (var vacancy in vacancies)
         {
             var stages = byOpening.GetValueOrDefault(vacancy.Id) ?? [];
+            var departmentDisplay = !string.IsNullOrWhiteSpace(vacancy.Department) &&
+                                    departmentCodeByName.TryGetValue(vacancy.Department.Trim(), out var mappedCode)
+                ? mappedCode
+                : vacancy.Department;
 
             rows.Add(new OpeningPipelineRowDto(
                 vacancy.Id.ToString(CultureInfo.InvariantCulture),
                 vacancy.Title,
-                vacancy.Department,
+                departmentDisplay,
                 vacancy.Location,
                 vacancy.IsPublished,
                 stages.Sum(item => item.Count),
@@ -624,7 +648,7 @@ public sealed class WorkforceReportService(
         // The client's today, not the server's — the same rule the dashboard follows, so the
         // drill-downs cannot land on a different date than the tile they were opened from.
         var today = await clock.TodayAsync(caller.TenantKey, ct);
-        var asOf = query.AsOf ?? today;
+        var asOf = query.AsOf is { } requested && requested <= today ? requested : today;
 
         var filter = new EmployeeQueryFilter(
             null, null, null, null, null,

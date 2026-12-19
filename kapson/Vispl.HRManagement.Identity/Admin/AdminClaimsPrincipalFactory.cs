@@ -32,6 +32,11 @@ public sealed class AdminClaimsPrincipalFactory
         {
             identity.AddClaim(new Claim("previous_login_utc", previousLogin.ToString("O", System.Globalization.CultureInfo.InvariantCulture)));
         }
+
+        if (user.LastLoginUtc is { } lastLogin)
+        {
+            identity.AddClaim(new Claim("last_login_utc", lastLogin.ToString("O", System.Globalization.CultureInfo.InvariantCulture)));
+        }
         identity.AddClaim(new Claim("account_portal", user.Portal.ToString()));
         identity.AddClaim(new Claim("account_active", user.IsActive ? "true" : "false"));
         if (!string.IsNullOrWhiteSpace(user.TenantKey))

@@ -5,8 +5,15 @@
 
 @if (Toasts.Current is { } toast)
 {
-    <div class="hr-toast @(toast.IsError ? "error" : "success")" role="status" aria-live="polite" @key="toast.Id">
-        <span class="hr-toast-icon" aria-hidden="true">@(toast.IsError ? "!" : "✓")</span>
+    var tone = string.IsNullOrWhiteSpace(toast.Tone) ? (toast.IsError ? "error" : "success") : toast.Tone;
+    var glyph = tone switch
+    {
+        "error" => "!",
+        "warning" => "!",
+        _ => "✓"
+    };
+    <div class="hr-toast @tone" role="status" aria-live="polite" @key="toast.Id">
+        <span class="hr-toast-icon" aria-hidden="true">@glyph</span>
         <span class="hr-toast-text">@toast.Message</span>
         <button type="button" class="hr-toast-close" aria-label="Dismiss" @onclick="() => Toasts.Dismiss(toast.Id)">✕</button>
     </div>

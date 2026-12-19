@@ -29,3 +29,25 @@ window.hrTheme = (function () {
         }
     };
 })();
+
+window.hrNav = (function () {
+    let escListener = null;
+
+    return {
+        bindEscape: function (dotNetRef) {
+            this.unbindEscape();
+            escListener = function (event) {
+                if (event.key === 'Escape' && dotNetRef) {
+                    dotNetRef.invokeMethodAsync('HandleEscapeKey').catch(function () { });
+                }
+            };
+            document.addEventListener('keydown', escListener);
+        },
+        unbindEscape: function () {
+            if (escListener) {
+                document.removeEventListener('keydown', escListener);
+                escListener = null;
+            }
+        }
+    };
+})();
