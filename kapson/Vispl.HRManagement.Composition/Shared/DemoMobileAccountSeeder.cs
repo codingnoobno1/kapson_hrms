@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Vispl.HRManagement.Contracts.Admin;
+using Vispl.HRManagement.Contracts.Recruitment;
 using Vispl.HRManagement.DL.Employee;
 using Vispl.HRManagement.DL.Recruitment;
 using Vispl.HRManagement.DL.Shared;
@@ -237,7 +238,7 @@ public static class DemoMobileAccountSeeder
                             TenantKey = TenantKey,
                             JobOpeningId = job.Id,
                             CandidateId = cand.Id,
-                            Stage = "Offer",
+                            Stage = ApplicationStages.Offered,
                             Source = "CareerSite",
                             ConsentGranted = true,
                             ConsentPolicyVersion = "1.0",
@@ -247,6 +248,12 @@ public static class DemoMobileAccountSeeder
                             UpdatedUtc = now
                         };
                         hrDb.Applications.Add(app);
+                        await hrDb.SaveChangesAsync(ct);
+                    }
+                    else if (string.Equals(app.Stage?.Trim(), "Offer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app.Stage = ApplicationStages.Offered;
+                        app.UpdatedUtc = now;
                         await hrDb.SaveChangesAsync(ct);
                     }
 

@@ -447,16 +447,124 @@ public sealed class WorkforceReportService(
     // ---- Openings and who applied to them ---------------------------------
 
     /// <summary>Stages that mean the application is still being worked.</summary>
-    private static readonly string[] ActiveStages =
-        [
-            ApplicationStages.Applied,
-            ApplicationStages.Screening,
-            ApplicationStages.Shortlisted,
-            ApplicationStages.Interviewing,
-            ApplicationStages.Offered,
-            ApplicationStages.OfferAccepted,
-            ApplicationStages.Onboarding
-        ];
+    private static readonly HashSet<string> ActiveStages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ApplicationStages.Applied,
+        ApplicationStages.Screening,
+        ApplicationStages.Shortlisted,
+        ApplicationStages.Interviewing,
+        ApplicationStages.Offered,
+        ApplicationStages.OfferAccepted,
+        ApplicationStages.Onboarding
+    };
+
+    private static readonly HashSet<string> ClosedUnsuccessfulStages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ApplicationStages.Rejected,
+        ApplicationStages.Withdrawn,
+        ApplicationStages.OfferDeclined
+    };
+
+    private static readonly Dictionary<string, string> CanonicalStageLookup =
+        ApplicationStages.All.ToDictionary(stage => stage, stage => stage, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Normalises persisted application stage strings (trimming, fixing case, and mapping legacy
+    /// aliases such as "Offer" → "Offered") so dashboard counts never drop valid candidates.
+    /// </summary>
+    public static string NormalizeApplicationStage(string? stage)
+    {
+        var trimmed = stage?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return ApplicationStages.Applied;
+        }
+
+        if (string.Equals(trimmed, "Offer", StringComparison.OrdinalIgnoreCase))
+        {
+            return ApplicationStages.Offered;
+        }
+
+        return CanonicalStageLookup.TryGetValue(trimmed, out var canonical) ? canonical : trimmed;
+    }
+
+    public sealed record OpeningStageTotals(
+        int TotalApplicants,
+        int NewApplicants,
+        int InProgress,
+        int Hired,
+        int Rejected,
+        IReadOnlyList<StageCountDto> ByStage,
+        DateTimeOffset? LatestApplicationUtc);
+
+    /// <summary>
+    /// Partitions raw (stage, count) rows for one opening so that
+    /// NewApplicants + InProgress + Hired + Rejected always equals TotalApplicants.
+    /// </summary>
+    public static OpeningStageTotals SummarizeOpeningStages(
+        IReadOnlyList<(string Stage, int Count, DateTimeOffset LatestUtc)> rawStages)
+    {
+        if (rawStages.Count == 0)
+        {
+            return new OpeningStageTotals(0, 0, 0, 0, 0, [], null);
+        }
+
+        var merged = rawStages
+            .GroupBy(item => NormalizeApplicationStage(item.Stage), StringComparer.OrdinalIgnoreCase)
+            .Select(group => (
+                Stage: group.Key,
+                Count: group.Sum(item => item.Count),
+                LatestUtc: group.Max(item => item.LatestUtc)))
+            .ToList();
+
+        var total = 0;
+        var newCount = 0;
+        var inProgress = 0;
+        var hired = 0;
+        var rejected = 0;
+
+        foreach (var item in merged)
+        {
+            total += item.Count;
+
+            if (string.Equals(item.Stage, ApplicationStages.Applied, StringComparison.OrdinalIgnoreCase))
+            {
+                newCount += item.Count;
+            }
+            else if (string.Equals(item.Stage, ApplicationStages.Hired, StringComparison.OrdinalIgnoreCase))
+            {
+                hired += item.Count;
+            }
+            else if (ClosedUnsuccessfulStages.Contains(item.Stage))
+            {
+                rejected += item.Count;
+            }
+            else if (ActiveStages.Contains(item.Stage))
+            {
+                inProgress += item.Count;
+            }
+            else
+            {
+                // Keep any unexpected non-terminal stage visible under InProgress rather than
+                // silently dropping applicants from the stage breakdown.
+                inProgress += item.Count;
+            }
+        }
+
+        var byStage = merged
+            .OrderBy(item => item.Stage, StringComparer.OrdinalIgnoreCase)
+            .Select(item => new StageCountDto(item.Stage, item.Count))
+            .ToList();
+
+        return new OpeningStageTotals(
+            total,
+            newCount,
+            inProgress,
+            hired,
+            rejected,
+            byStage,
+            merged.Max(item => item.LatestUtc));
+    }
 
     public async Task<OpeningPipelineDto> GetOpeningPipelineAsync(
         MobileCallerContext caller, DashboardScopeQuery query, CancellationToken ct)
@@ -497,6 +605,8 @@ public sealed class WorkforceReportService(
         foreach (var vacancy in vacancies)
         {
             var stages = byOpening.GetValueOrDefault(vacancy.Id) ?? [];
+            var summary = SummarizeOpeningStages(
+                stages.Select(item => (item.Stage, item.Count, item.LatestUtc)).ToList());
             var departmentDisplay = !string.IsNullOrWhiteSpace(vacancy.Department) &&
                                     departmentCodeByName.TryGetValue(vacancy.Department.Trim(), out var mappedCode)
                 ? mappedCode
@@ -508,17 +618,13 @@ public sealed class WorkforceReportService(
                 departmentDisplay,
                 vacancy.Location,
                 vacancy.IsPublished,
-                stages.Sum(item => item.Count),
-                stages.Where(item => item.Stage == ApplicationStages.Applied).Sum(item => item.Count),
-                stages.Where(item => ActiveStages.Contains(item.Stage) && item.Stage != ApplicationStages.Applied)
-                      .Sum(item => item.Count),
-                stages.Where(item => item.Stage == ApplicationStages.Hired).Sum(item => item.Count),
-                stages.Where(item => item.Stage is ApplicationStages.Rejected or ApplicationStages.Withdrawn or ApplicationStages.OfferDeclined)
-                      .Sum(item => item.Count),
-                stages.OrderBy(item => item.Stage)
-                      .Select(item => new StageCountDto(item.Stage, item.Count))
-                      .ToList(),
-                stages.Count == 0 ? null : stages.Max(item => item.LatestUtc)));
+                summary.TotalApplicants,
+                summary.NewApplicants,
+                summary.InProgress,
+                summary.Hired,
+                summary.Rejected,
+                summary.ByStage,
+                summary.LatestApplicationUtc));
         }
 
         // Newest activity first, then the vacancies nobody has applied to — those are the ones

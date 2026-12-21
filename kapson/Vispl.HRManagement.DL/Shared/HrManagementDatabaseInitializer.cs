@@ -34,6 +34,8 @@ public sealed class HrManagementDatabaseInitializer(
             await dbContext.Database.ExecuteSqlRawAsync(upgradeSql, cancellationToken);
         }
 
+        await NormalizeLegacyApplicationStagesAsync(dbContext, logger, cancellationToken);
+
         if (!seedOnEmpty)
         {
             return;
@@ -496,6 +498,59 @@ public sealed class HrManagementDatabaseInitializer(
         decimal? GrossCeiling);
 
     private sealed record GradeSalarySeedDto(string TenantKey, string GradeCode, decimal BasicMonthly);
+
+    /// <summary>
+    /// Idempotently repairs legacy recruitment.Applications rows seeded with Stage = "Offer"
+    /// (instead of canonical "Offered") so dashboard applicant stage breakdowns always sum to Applied.
+    /// </summary>
+    public static async Task<int> NormalizeLegacyApplicationStagesAsync(
+        HrManagementDbContext dbContext,
+        ILogger? logger = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (dbContext.Database.IsSqlServer())
+        {
+            const string repairSql = """
+                IF OBJECT_ID(N'[recruitment].[Applications]', N'U') IS NOT NULL
+                BEGIN
+                    UPDATE [recruitment].[Applications]
+                    SET [Stage] = N'Offered',
+                        [UpdatedUtc] = SYSUTCDATETIME()
+                    WHERE LOWER(LTRIM(RTRIM([Stage]))) = N'offer';
+                END
+                """;
+            var updated = await dbContext.Database.ExecuteSqlRawAsync(repairSql, cancellationToken);
+            if (updated > 0)
+            {
+                logger?.LogInformation(
+                    "Normalized {Count} legacy recruitment.Applications row(s) from Stage 'Offer' to 'Offered'.",
+                    updated);
+            }
+            return updated;
+        }
+
+        var legacyRows = await dbContext.Applications
+            .Where(a => a.Stage == "Offer" || a.Stage == "offer" || a.Stage == " Offer " || a.Stage == "OFFER")
+            .ToListAsync(cancellationToken);
+
+        if (legacyRows.Count == 0)
+        {
+            return 0;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        foreach (var row in legacyRows)
+        {
+            row.Stage = ApplicationStages.Offered;
+            row.UpdatedUtc = now;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        logger?.LogInformation(
+            "Normalized {Count} legacy recruitment.Applications row(s) from Stage 'Offer' to 'Offered'.",
+            legacyRows.Count);
+        return legacyRows.Count;
+    }
 
     private static async Task<T> ReadJsonAsync<T>(string path, CancellationToken cancellationToken)
     {
