@@ -44,7 +44,19 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<IThemeTemplateRepository, ThemeTemplateRepository>();
         services.AddScoped<IUserThemePreferenceRepository, UserThemePreferenceRepository>();
         services.AddScoped<IMediaAssetRepository, MediaAssetRepository>();
-        services.AddSingleton<IMediaStorage, LocalMediaStorage>();
+
+        var mediaProvider = (configuration["MediaStorage:Provider"] ?? string.Empty).Trim();
+        var hasBlobConn = !string.IsNullOrWhiteSpace(configuration["MediaStorage:ConnectionString"])
+            || !string.IsNullOrWhiteSpace(configuration.GetConnectionString("BlobStorage"));
+
+        if (string.Equals(mediaProvider, "AzureBlob", StringComparison.OrdinalIgnoreCase) || hasBlobConn)
+        {
+            services.AddSingleton<IMediaStorage, AzureBlobMediaStorage>();
+        }
+        else
+        {
+            services.AddSingleton<IMediaStorage, LocalMediaStorage>();
+        }
         services.AddScoped<IJobOpeningRepository, JobOpeningRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IInterviewRepository, InterviewRepository>();

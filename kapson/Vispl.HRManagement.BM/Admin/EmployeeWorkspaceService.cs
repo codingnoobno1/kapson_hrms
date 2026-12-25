@@ -130,12 +130,6 @@ public sealed class EmployeeWorkspaceService(
         }
 
         var numbers = await repository.GetAllEmployeeNumbersAsync(caller.TenantKey, cancellationToken);
-        var options = await masters.GetAllAsync(caller.TenantKey, cancellationToken);
-        var defaultLocation = options
-            .Where(o => o.Category == MasterCategories.Location && o.IsActive)
-            .OrderBy(o => o.SortOrder)
-            .Select(o => o.Code)
-            .FirstOrDefault() ?? string.Empty;
 
         return new EmployeeWorkspaceDto
         {
@@ -143,7 +137,7 @@ public sealed class EmployeeWorkspaceService(
             {
                 EmployeeNumber = SuggestEmployeeNumber(numbers),
                 JoinedOn = DateOnly.FromDateTime(DateTime.Today),
-                LocationCode = defaultLocation
+                LocationCode = string.Empty
             },
             Documents = [new EmployeeDocumentItemDto()]
         };
@@ -276,9 +270,10 @@ public sealed class EmployeeWorkspaceService(
             lastName = "—";
         }
 
-        if (p.DateOfBirth is { } dob && dob >= DateOnly.FromDateTime(DateTime.Today))
+        var dateIssue = ValidateEmploymentDates(p.DateOfBirth, p.JoinedOn, DateOnly.FromDateTime(DateTime.Today));
+        if (dateIssue is not null)
         {
-            throw new MobileValidationException("DOB_INVALID", "Date of Birth must be in the past.");
+            throw new MobileValidationException(dateIssue.Value.Code, dateIssue.Value.Message);
         }
 
         var numbers = await repository.GetAllEmployeeNumbersAsync(caller.TenantKey, cancellationToken);
@@ -657,6 +652,39 @@ public sealed class EmployeeWorkspaceService(
         var id = await mediaAssets.AddAsync(record, cancellationToken);
 
         return new UploadedEmployeeMediaDto(id, record.OriginalFileName, $"/media/{id}");
+    }
+
+    /// <summary>
+    /// Validates Date of Birth and Date of Joining consistently across UI and backend.
+    /// The 18-year Date of Joining cross-check only runs when Date of Birth itself is valid
+    /// so an invalid/future DOB never triggers a misleading error on a valid Joining Date.
+    /// </summary>
+    public static (string Field, string Code, string Message)? ValidateEmploymentDates(
+        DateOnly? dateOfBirth,
+        DateOnly joinedOn,
+        DateOnly today)
+    {
+        if (dateOfBirth is not { } dob)
+        {
+            return null;
+        }
+
+        if (dob > today)
+        {
+            return ("Date of Birth", "DOB_FUTURE", "'Date of Birth' cannot be a future date.");
+        }
+
+        if (dob > today.AddYears(-18))
+        {
+            return ("Date of Birth", "DOB_UNDERAGE", "Employee must be at least 18 years old.");
+        }
+
+        if (joinedOn != default && joinedOn < dob.AddYears(18))
+        {
+            return ("Date of Joining", "DOJ_BEFORE_18", "'Date of Joining' must be at least 18 years after Date of Birth.");
+        }
+
+        return null;
     }
 
     public static void RecalculateSalaryRows(EmployeeSalaryWorkspaceDto salary)

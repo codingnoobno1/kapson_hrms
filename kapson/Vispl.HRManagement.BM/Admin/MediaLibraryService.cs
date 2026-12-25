@@ -35,7 +35,20 @@ public sealed class MediaLibraryService(IMediaAssetRepository repository, IMedia
     public async Task<MediaFile?> OpenReadAsync(long id, CancellationToken cancellationToken = default)
     {
         var asset = await repository.GetByIdAsync(id, cancellationToken);
-        return asset is null ? null : new MediaFile(await storage.OpenReadAsync(asset.StoragePath, cancellationToken), asset.ContentType, asset.OriginalFileName);
+        if (asset is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var stream = await storage.OpenReadAsync(asset.StoragePath, cancellationToken);
+            return new MediaFile(stream, asset.ContentType, asset.OriginalFileName);
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
     }
 
     private static MediaAssetDto ToDto(MediaAssetRecord item) => new()

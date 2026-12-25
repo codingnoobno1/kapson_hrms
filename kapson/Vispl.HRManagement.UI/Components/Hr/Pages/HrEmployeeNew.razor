@@ -97,21 +97,51 @@
                                 <div class="emp-field">
                                     <span class="emp-label">Employee Profile Photo</span>
                                     <div class="emp-photo-row">
-                                        <span class="emp-photo-thumb">
-                                            @if (!string.IsNullOrWhiteSpace(Model.Personal.AvatarUrl))
+                                        @if (!string.IsNullOrWhiteSpace(Model.Personal.AvatarUrl))
+                                        {
+                                            <button type="button"
+                                                    class="emp-photo-thumb emp-photo-thumb-btn"
+                                                    title="Click to preview uploaded photo"
+                                                    @onclick="() => ShowPhotoPreviewModal = true">
+                                                <img src="@Model.Personal.AvatarUrl" alt="Employee photo preview" />
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <span class="emp-photo-thumb">
+                                                <HrIcon Name="user" Size="20" />
+                                            </span>
+                                        }
+
+                                        <label class="emp-photo-drop @(string.IsNullOrWhiteSpace(Model.Personal.AvatarUrl) ? null : "has-file")"
+                                               title="@(string.IsNullOrWhiteSpace(Model.Personal.AvatarUrl) ? "Drop photo here or Browse" : $"{UploadedPhotoName ?? "Uploaded photo"} — click to replace")">
+                                            <HrIcon Name="upload" Size="15" />
+                                            @if (IsUploadingPhoto)
                                             {
-                                                <img src="@Model.Personal.AvatarUrl" alt="Employee photo" />
+                                                <span>Uploading…</span>
+                                            }
+                                            else if (!string.IsNullOrWhiteSpace(Model.Personal.AvatarUrl))
+                                            {
+                                                <span class="emp-photo-filename">@(UploadedPhotoName ?? "Profile photo")</span>
+                                                <strong class="emp-photo-change">Change</strong>
                                             }
                                             else
                                             {
-                                                <HrIcon Name="user" Size="20" />
+                                                <span>Drop photo here <strong>or Browse</strong></span>
                                             }
-                                        </span>
-                                        <label class="emp-photo-drop">
-                                            <HrIcon Name="upload" Size="15" />
-                                            <span>@(IsUploadingPhoto ? "Uploading…" : "Drop photo here") <strong>@(IsUploadingPhoto ? "" : "or Browse")</strong></span>
-                                            <InputFile OnChange="UploadPhotoAsync" accept="image/*" disabled="@IsUploadingPhoto" />
+                                            <InputFile @key="PhotoInputKey" OnChange="UploadPhotoAsync" accept="image/*" disabled="@IsUploadingPhoto" />
                                         </label>
+
+                                        @if (!string.IsNullOrWhiteSpace(Model.Personal.AvatarUrl) && !IsUploadingPhoto)
+                                        {
+                                            <button type="button"
+                                                    class="emp-photo-remove-btn"
+                                                    title="Remove profile photo"
+                                                    aria-label="Remove profile photo"
+                                                    @onclick="RemovePhoto">
+                                                <HrIcon Name="x" Size="14" StrokeWidth="2.4" />
+                                            </button>
+                                        }
                                     </div>
                                 </div>
 
@@ -145,14 +175,18 @@
 
                                 <label class="emp-field @(HasErr("Date of Birth") ? "invalid" : null)">
                                     <span class="emp-label">Date of Birth<em>*</em></span>
-                                    <input type="date" @bind="Model.Personal.DateOfBirth" @onblur='() => Touch("Date of Birth")' />
+                                    <input type="date"
+                                           max="@MaxDobIso"
+                                           @bind="Model.Personal.DateOfBirth"
+                                           @bind:after='() => Touch("Date of Birth")'
+                                           @onblur='() => Touch("Date of Birth")' />
                                     @if (FieldError("Date of Birth") is { } errDob) { <span class="emp-field-err">@errDob</span> }
                                 </label>
 
                                 <label class="emp-field @(HasErr("Gender") ? "invalid" : null)">
                                     <span class="emp-label">Gender<em>*</em></span>
                                     <select @bind="Model.Personal.GenderCode" @onblur='() => Touch("Gender")'>
-                                        <option value=""></option>
+                                        <option value="" hidden></option>
                                         @foreach (var opt in Options(MasterCategories.Gender))
                                         {
                                             <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
@@ -163,14 +197,17 @@
 
                                 <label class="emp-field @(HasErr("Date of Joining") ? "invalid" : null)">
                                     <span class="emp-label">Date of Joining<em>*</em></span>
-                                    <input type="date" @bind="Model.Personal.JoinedOn" @onblur='() => Touch("Date of Joining")' />
+                                    <input type="date"
+                                           @bind="Model.Personal.JoinedOn"
+                                           @bind:after='() => Touch("Date of Joining")'
+                                           @onblur='() => Touch("Date of Joining")' />
                                     @if (FieldError("Date of Joining") is { } errDoj) { <span class="emp-field-err">@errDoj</span> }
                                 </label>
 
                                 <label class="emp-field @(HasErr("Department") ? "invalid" : null)">
                                     <span class="emp-label">Department<em>*</em></span>
                                     <select value="@Model.Personal.DepartmentCode" @onchange="OnDepartmentChanged" @onblur='() => Touch("Department")'>
-                                        <option value=""></option>
+                                        <option value="" hidden></option>
                                         @foreach (var opt in TopDepartments)
                                         {
                                             <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
@@ -182,7 +219,7 @@
                                 <label class="emp-field">
                                     <span class="emp-label">Sub-Department</span>
                                     <select @bind="Model.Personal.SubDepartmentCode">
-                                        <option value=""></option>
+                                        <option value="" hidden="@string.IsNullOrEmpty(Model.Personal.SubDepartmentCode)">@(string.IsNullOrEmpty(Model.Personal.SubDepartmentCode) ? "" : "None")</option>
                                         @foreach (var opt in SubDepartments)
                                         {
                                             <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
@@ -193,7 +230,7 @@
                                 <label class="emp-field @(HasErr("Designation") ? "invalid" : null)">
                                     <span class="emp-label">Designation<em>*</em></span>
                                     <select value="@Model.Personal.DesignationCode" @onchange="OnDesignationChangedAsync" @onblur='() => Touch("Designation")'>
-                                        <option value=""></option>
+                                        <option value="" hidden></option>
                                         @foreach (var des in DesignationList)
                                         {
                                             <option @key="des.Code" value="@des.Code">@des.Name</option>
@@ -205,7 +242,7 @@
                                 <label class="emp-field">
                                     <span class="emp-label">Division</span>
                                     <select @bind="Model.Personal.DivisionCode">
-                                        <option value=""></option>
+                                        <option value="" hidden="@string.IsNullOrEmpty(Model.Personal.DivisionCode)">@(string.IsNullOrEmpty(Model.Personal.DivisionCode) ? "" : "None")</option>
                                         @foreach (var opt in Options(MasterCategories.Division))
                                         {
                                             <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
@@ -213,16 +250,73 @@
                                     </select>
                                 </label>
 
-                                <label class="emp-field">
+                                <div class="emp-field">
                                     <span class="emp-label">Reporting to Manager</span>
-                                    <select @bind="Model.Personal.ReportingManagerId">
-                                        <option value=""></option>
-                                        @foreach (var mgr in ManagerCandidates)
+                                    <div class="emp-mgr-picker @(ManagerPickerOpen ? "open" : null)">
+                                        <button type="button"
+                                                class="emp-mgr-trigger"
+                                                aria-haspopup="listbox"
+                                                aria-expanded="@ManagerPickerOpen"
+                                                @onclick="ToggleManagerPicker">
+                                            <span class="emp-mgr-value">@SelectedManagerLabel</span>
+                                            <span class="emp-mgr-icons">
+                                                @if (!string.IsNullOrWhiteSpace(Model.Personal.ReportingManagerId))
+                                                {
+                                                    <span class="emp-mgr-clear"
+                                                          role="button"
+                                                          tabindex="0"
+                                                          title="Clear manager"
+                                                          @onclick:stopPropagation="true"
+                                                          @onclick="ClearManager">×</span>
+                                                }
+                                                <span class="emp-mgr-caret" aria-hidden="true">▾</span>
+                                            </span>
+                                        </button>
+
+                                        @if (ManagerPickerOpen)
                                         {
-                                            <option @key="mgr.EmployeeId" value="@mgr.EmployeeId">@mgr.DisplayName (@mgr.EmployeeNumber)</option>
+                                            <div class="emp-mgr-backdrop" @onclick="CloseManagerPicker"></div>
+                                            <div class="emp-mgr-menu" role="listbox" aria-label="Reporting to Manager options">
+                                                <div class="emp-mgr-search-wrap">
+                                                    <input type="text"
+                                                           class="emp-mgr-search"
+                                                           placeholder="Search manager by name or code…"
+                                                           value="@ManagerSearch"
+                                                           @oninput="e => ManagerSearch = e.Value?.ToString() ?? string.Empty" />
+                                                </div>
+                                                <div class="emp-mgr-list">
+                                                    @if (!string.IsNullOrWhiteSpace(Model.Personal.ReportingManagerId))
+                                                    {
+                                                        <button type="button" class="emp-mgr-opt muted" @onclick="ClearManager">
+                                                            None (No reporting manager)
+                                                        </button>
+                                                    }
+                                                    @{ var matchedManagers = FilteredManagerCandidates.ToList(); }
+                                                    @if (matchedManagers.Count == 0)
+                                                    {
+                                                        <div class="emp-mgr-empty">No matching managers found.</div>
+                                                    }
+                                                    else
+                                                    {
+                                                        @foreach (var mgr in matchedManagers)
+                                                        {
+                                                            var isSelected = Same(Model.Personal.ReportingManagerId, mgr.EmployeeId);
+                                                            <button type="button"
+                                                                    @key="mgr.EmployeeId"
+                                                                    role="option"
+                                                                    aria-selected="@isSelected"
+                                                                    class="emp-mgr-opt @(isSelected ? "selected" : null)"
+                                                                    @onclick="() => SelectManager(mgr.EmployeeId)">
+                                                                <span>@mgr.DisplayName</span>
+                                                                <small>@mgr.EmployeeNumber</small>
+                                                            </button>
+                                                        }
+                                                    }
+                                                </div>
+                                            </div>
                                         }
-                                    </select>
-                                </label>
+                                    </div>
+                                </div>
 
                                 <label class="emp-field">
                                     <span class="emp-label">Location</span>
@@ -1263,6 +1357,25 @@
     </main>
 </div>
 
+@if (ShowPhotoPreviewModal && !string.IsNullOrWhiteSpace(Model.Personal.AvatarUrl))
+{
+    <div class="emp-photo-modal-backdrop" @onclick="() => ShowPhotoPreviewModal = false">
+        <div class="emp-photo-modal" @onclick:stopPropagation="true" role="dialog" aria-modal="true" aria-label="Employee Profile Photo Preview">
+            <div class="emp-photo-modal-head">
+                <strong>@(UploadedPhotoName ?? "Employee Profile Photo")</strong>
+                <button type="button" class="emp-photo-modal-close" aria-label="Close preview" @onclick="() => ShowPhotoPreviewModal = false">×</button>
+            </div>
+            <div class="emp-photo-modal-body">
+                <img src="@Model.Personal.AvatarUrl" alt="Employee profile photo full preview" />
+            </div>
+            <div class="emp-photo-modal-foot">
+                <button type="button" class="emp-btn-sm danger" @onclick="RemovePhoto">Remove Photo</button>
+                <button type="button" class="emp-btn-sm muted" @onclick="() => ShowPhotoPreviewModal = false">Close</button>
+            </div>
+        </div>
+    </div>
+}
+
 <HrValidationDrawer IsOpen="@ShowValidationDrawer"
                     Issues="@ValidationIssues"
                     OnClose="() => ShowValidationDrawer = false"
@@ -1308,6 +1421,11 @@
     private bool IsSaving;
     private bool SavingDraft;
     private bool IsUploadingPhoto;
+    private string? UploadedPhotoName;
+    private int PhotoInputKey;
+    private bool ShowPhotoPreviewModal;
+    private bool ManagerPickerOpen;
+    private string ManagerSearch = string.Empty;
     private bool CanEdit;
     private bool ShowSalaryChart;
     private string? LoadError;
@@ -1349,8 +1467,57 @@
             ? []
             : Options(MasterCategories.Department).Where(o => Same(o.ParentCode, Model.Personal.DepartmentCode));
 
+    private string MaxDobIso => DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
     private IEnumerable<EmployeeExplorerRowDto> ManagerCandidates =>
         AllEmployees.Where(e => e.IsActive && !e.IsDraft && e.EmployeeId != EmployeeId?.ToString(CultureInfo.InvariantCulture));
+
+    private IEnumerable<EmployeeExplorerRowDto> FilteredManagerCandidates =>
+        string.IsNullOrWhiteSpace(ManagerSearch)
+            ? ManagerCandidates
+            : ManagerCandidates.Where(m =>
+                m.DisplayName.Contains(ManagerSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+                || m.EmployeeNumber.Contains(ManagerSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private string SelectedManagerLabel
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Model.Personal.ReportingManagerId))
+            {
+                return string.Empty;
+            }
+            var matched = ManagerCandidates.FirstOrDefault(m => Same(m.EmployeeId, Model.Personal.ReportingManagerId));
+            return matched is null ? string.Empty : $"{matched.DisplayName} ({matched.EmployeeNumber})";
+        }
+    }
+
+    private void ToggleManagerPicker()
+    {
+        ManagerPickerOpen = !ManagerPickerOpen;
+        if (!ManagerPickerOpen)
+        {
+            ManagerSearch = string.Empty;
+        }
+    }
+
+    private void CloseManagerPicker()
+    {
+        ManagerPickerOpen = false;
+        ManagerSearch = string.Empty;
+    }
+
+    private void SelectManager(string employeeId)
+    {
+        Model.Personal.ReportingManagerId = employeeId;
+        CloseManagerPicker();
+    }
+
+    private void ClearManager()
+    {
+        Model.Personal.ReportingManagerId = null;
+        CloseManagerPicker();
+    }
 
     private decimal TotalAllowances =>
         Model.Salary.Components.Where(c => c.Kind == SalaryComponentKinds.Allowance).Sum(c => c.CalculatedAmount);
@@ -1413,10 +1580,12 @@
                     return;
                 }
                 Model = loaded;
+                UploadedPhotoName = string.IsNullOrWhiteSpace(Model.Personal.AvatarUrl) ? null : "Profile photo";
             }
             else
             {
                 Model = await Workspace.GetNewTemplateAsync(caller);
+                UploadedPhotoName = null;
                 if (!string.IsNullOrWhiteSpace(PresetManagerId) &&
                     AllEmployees.FirstOrDefault(e => e.EmployeeId == PresetManagerId) is { } presetManager)
                 {
@@ -1757,7 +1926,9 @@
             await using var stream = file.OpenReadStream(5L * 1024 * 1024);
             var uploaded = await Workspace.UploadMediaAsync(caller, file.Name, file.ContentType, file.Size, stream, imageOnly: true);
             Model.Personal.AvatarUrl = uploaded.PublicUrl;
-            Toast.Success("Profile photo uploaded.");
+            UploadedPhotoName = uploaded.FileName;
+            PhotoInputKey++;
+            Toast.Success($"Profile photo \"{uploaded.FileName}\" uploaded.");
         }
         catch (Exception ex)
         {
@@ -1767,6 +1938,15 @@
         {
             IsUploadingPhoto = false;
         }
+    }
+
+    private void RemovePhoto()
+    {
+        Model.Personal.AvatarUrl = null;
+        UploadedPhotoName = null;
+        PhotoInputKey++;
+        ShowPhotoPreviewModal = false;
+        Toast.Success("Profile photo removed.");
     }
 
     private async Task UploadDocumentRowAsync(int index, InputFileChangeEventArgs e)
@@ -1989,7 +2169,7 @@
         {
             Err(SecPersonal, "Personal Details", "Basic Information", "Date of Joining", "Select 'Date of Joining' to proceed.");
         }
-        else if (p.DateOfBirth is { } dob2 && p.JoinedOn != default && p.JoinedOn < dob2.AddYears(18))
+        else if (p.DateOfBirth is { } dob2 && dob2 <= today.AddYears(-18) && p.JoinedOn != default && p.JoinedOn < dob2.AddYears(18))
         {
             Err(SecPersonal, "Personal Details", "Basic Information", "Date of Joining", "'Date of Joining' must be at least 18 years after Date of Birth.");
         }

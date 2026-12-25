@@ -57,6 +57,21 @@ A later, separate capture of the same prototype, sourced from `hrweb/New folder/
 | `S10-mark-as-paid-modal.png` | "Mark as Paid" confirmation (mislabelled "Transfer Salary to Bank" in source — see doc 08 §9) |
 | `S11-transfer-to-bank-modal.png` | Transfer to Bank — the real bank-transfer execution flow |
 
+## New Employee wizard references (third capture — 8 tabs)
+
+Locked Figma reference screens for **Add New Employee** (`E01`–`E08`), extracted from the client prototype recording:
+
+| File | Screen |
+|---|---|
+| `E01-new-employee-personal-details.png` | New Employee — Personal Details, Personal & Health, Family Details |
+| `E02-new-employee-education-details.png` | New Employee — Education Details |
+| `E03-new-employee-previous-company.png` | New Employee — Previous Company Details |
+| `E04-new-employee-bank-details.png` | New Employee — Bank Details |
+| `E05-new-employee-pf-esi-details.png` | New Employee — PF / ESI Details |
+| `E06-new-employee-salary-details.png` | New Employee — Salary Details & Allowances/Deductions |
+| `E07-new-employee-documents.png` | New Employee — Documents |
+| `E08-new-employee-leaving-details.png` | New Employee — Leaving Details |
+
 ## One thing deliberately ignored
 
 `W01` carries a browser banner reading *"Your desktop is currently shared with …"*. That is the
