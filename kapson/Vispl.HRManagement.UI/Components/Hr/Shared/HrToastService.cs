@@ -17,6 +17,8 @@ public sealed class HrToastService
 
     public void Success(string message) => Show(message, isError: false, tone: "success");
 
+    public void Info(string message) => Show(message, isError: false, tone: "info");
+
     public void Warning(string message) => Show(message, isError: false, tone: "warning");
 
     public void Error(string message) => Show(message, isError: true, tone: "error");

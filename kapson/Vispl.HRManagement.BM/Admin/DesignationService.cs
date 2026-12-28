@@ -57,6 +57,11 @@ public sealed class DesignationService(
             throw new InvalidOperationException("That designation no longer exists.");
         }
 
+        if (existing.Any(item => item.Id != id && string.Equals(item.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException($"Designation '{name}' already exists.");
+        }
+
         if (existing.Any(item => item.Id != id && string.Equals(item.Code, code, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException($"Another designation already uses the code '{code}'.");
@@ -112,7 +117,7 @@ public sealed class DesignationService(
 
         if (match is null || (!match.IsActive && !isUnchanged))
         {
-            throw new ArgumentException($"Choose an active {label} from the {label} master.");
+            throw new ArgumentException($"Please select an active {label}.");
         }
 
         return match.Code;

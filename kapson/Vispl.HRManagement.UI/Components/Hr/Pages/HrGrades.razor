@@ -44,16 +44,19 @@
                     <div class="hr-overflow">
                         <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
                                 title="More options" aria-label="More options"
+                                aria-expanded="@ShowOverflow.ToString().ToLowerInvariant()"
                                 @onclick="() => ShowOverflow = !ShowOverflow">
                             <HrIcon Name="more-vertical" />
                         </button>
                         @if (ShowOverflow)
                         {
-                            <div class="hr-overflow-menu">
+                            var inactiveGrades = AllGrades.Count(g => !g.IsActive);
+                            <div class="hr-popover-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
+                            <div class="hr-overflow-menu" role="menu">
                                 <label class="hr-check">
                                     <input type="checkbox" checked="@ShowInactive"
-                                           @onchange="e => { ShowInactive = e.Value is true; ShowOverflow = false; }" />
-                                    <span>Show inactive</span>
+                                           @onchange="e => OnToggleInactive(e, inactiveGrades)" />
+                                    <span>Show inactive (@inactiveGrades)</span>
                                 </label>
                             </div>
                         }
@@ -1269,4 +1272,14 @@
 
     private string? HasErrorAttr(string key) =>
         FieldErrors.ContainsKey(key) ? "true" : null;
+
+    private void OnToggleInactive(ChangeEventArgs e, int inactiveGrades)
+    {
+        ShowInactive = e.Value is true;
+        ShowOverflow = false;
+        if (ShowInactive && inactiveGrades == 0)
+        {
+            Toast.Info("No inactive grades found.");
+        }
+    }
 }

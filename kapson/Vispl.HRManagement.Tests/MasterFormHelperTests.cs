@@ -182,4 +182,30 @@ public sealed class MasterFormHelperTests
         Assert.True(GradeMetadataHelper.MatchesState(existing[0], "ANDHRA_PRADESH"));
         Assert.Equal(5, GradeMetadataHelper.HolidayBenefitOptions.Count);
     }
+
+    [Fact]
+    public void HrMasterRegistry_MatchesLockedFourColumnFigmaAppConfiguration()
+    {
+        // BUG-1490: Locked Figma S04 has exactly 4 columns and 7 approved section headings — no 5th "Other Configurations" column.
+        Assert.Equal(4, HrMasterRegistry.Columns.Count);
+
+        var headings = HrMasterRegistry.Columns
+            .SelectMany(col => col.Select(section => section.Section))
+            .ToList();
+
+        Assert.Equal(
+            [
+                HrMasterRegistry.EmployeeMasters,
+                HrMasterRegistry.PayrollAndCompensation,
+                HrMasterRegistry.LeaveAndAttendance,
+                HrMasterRegistry.PersonalAndDemographics,
+                HrMasterRegistry.OrganizationAndLocation,
+                HrMasterRegistry.DocumentManagement,
+                HrMasterRegistry.Other
+            ],
+            headings);
+        Assert.DoesNotContain(HrMasterRegistry.OtherConfigurations, headings);
+        Assert.Equal(26, HrMasterRegistry.Columns.SelectMany(col => col).SelectMany(s => s.Items).Count());
+        Assert.NotEmpty(HrMasterRegistry.ExtraEntries);
+    }
 }

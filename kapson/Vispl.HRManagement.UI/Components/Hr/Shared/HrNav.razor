@@ -655,6 +655,39 @@
                                OnPreview="PreviewThemeAsync"
                                OnSave="SaveThemeAsync"
                                OnReset="ResetDefaultThemeAsync" />
+
+                <section class="hr-panel" style="margin-top:20px;padding-top:16px;border-top:1px solid #e3e8f0;">
+                    <h3 style="margin:0 0 12px;font-size:.82rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;">
+                        Portal &amp; App Utilities
+                    </h3>
+                    <div class="hr-master-grid">
+                        @foreach (var extra in HrMasterRegistry.ExtraEntries)
+                        {
+                            var extraHref = string.IsNullOrWhiteSpace(TenantKey)
+                                ? $"/hr/settings/masters/{extra.Key}"
+                                : $"/hr/{TenantKey}/settings/masters/{extra.Key}";
+                            <a class="hr-master-card" href="@extraHref" @onclick="CloseMenu">
+                                <span class="hr-master-card-icon" aria-hidden="true">@extra.Icon</span>
+                                <span class="hr-master-card-body">
+                                    <strong>@extra.Title</strong>
+                                    <small>@extra.Subtitle</small>
+                                </span>
+                            </a>
+                        }
+                        @{
+                            var emailHref = string.IsNullOrWhiteSpace(TenantKey)
+                                ? "/hr/settings/email-templates"
+                                : $"/hr/{TenantKey}/settings/email-templates";
+                        }
+                        <a class="hr-master-card" href="@emailHref" @onclick="CloseMenu">
+                            <span class="hr-master-card-icon" aria-hidden="true">✉️</span>
+                            <span class="hr-master-card-body">
+                                <strong>Email Templates &amp; Branding</strong>
+                                <small>Customize branded onboarding email &amp; APK link</small>
+                            </span>
+                        </a>
+                    </div>
+                </section>
             }
         </div>
     </div>

@@ -39,13 +39,15 @@
                         <div class="hr-overflow">
                             <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
                                     title="More options" aria-label="More options"
+                                    aria-expanded="@ShowOverflow.ToString().ToLowerInvariant()"
                                     @onclick="() => ShowOverflow = !ShowOverflow"><HrIcon Name="more-vertical" /></button>
                             @if (ShowOverflow)
                             {
-                                <div class="hr-overflow-menu">
+                                <div class="hr-popover-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
+                                <div class="hr-overflow-menu" role="menu">
                                     <label class="hr-check">
                                         <input type="checkbox" checked="@ShowInactive" @onchange="ToggleInactive" />
-                                        <span>Show inactive</span>
+                                        <span>Show inactive (@InactiveCount)</span>
                                     </label>
                                 </div>
                             }
@@ -122,7 +124,7 @@
                                             <td>@item.Code</td>
                                             <td>@(item.GradeName ?? item.GradeCode)</td>
                                             <td>@(item.DepartmentName ?? item.DepartmentCode)</td>
-                                            <td class="hr-crud-description">@item.Description</td>
+                                            <td class="hr-crud-description">@(string.IsNullOrWhiteSpace(item.Description) ? "—" : item.Description)</td>
                                             <td>
                                                 <span class="hr-status-pill @(item.IsActive ? "active" : "inactive")">
                                                     @(item.IsActive ? "ACTIVE" : "INACTIVE")
@@ -191,55 +193,53 @@
                         @if (FieldError("name") is { } nameErr) { <small class="hr-field-err">@nameErr</small> }
                     </label>
                     <label>
-                        <span class="hr-code-label-row">
-                            <span>Code<span class="hr-req">*</span></span>
-                            @if (isNew)
-                            {
-                                <span class="hr-code-controls">
-                                    <span class="hr-code-auto">
-                                        <input type="checkbox" checked="@(!_codeManuallyEdited)" @onchange="OnAutoGenerateToggle" />
-                                        <span>Auto-generate</span>
-                                    </span>
-                                    @if (_codeManuallyEdited)
-                                    {
-                                        <button type="button" class="hr-code-suggest" @onclick="SuggestCode" title="Suggest a unique code">↻ Suggest</button>
-                                    }
-                                </span>
-                            }
-                        </span>
+                        Code<span class="hr-req">*</span>
                         <input type="text"
                                value="@editor.Code"
                                @oninput="OnCodeInput"
                                maxlength="50"
                                autocomplete="off"
-                               disabled="@(isNew && !_codeManuallyEdited)"
                                class="@InvalidClass("code")"
                                aria-invalid="@HasErrorAttr("code")"
-                               placeholder="e.g., SM, SSE, MGR" />
+                               placeholder="e.g., SE, SSE, PM, HRM" />
                         @if (FieldError("code") is { } codeErr)
                         {
                             <small class="hr-field-err">@codeErr</small>
                         }
                     </label>
                     <label>
-                        Grade
-                        <select value="@(editor.GradeCode ?? string.Empty)" @onchange="e => editor.GradeCode = e.Value?.ToString() ?? string.Empty">
-                            <option value="">Select grade</option>
-                            @foreach (var grade in Grades)
+                        Grade<span class="hr-req">*</span>
+                        <select value="@(editor.GradeCode ?? string.Empty)"
+                                @onchange="OnGradeChanged"
+                                class="@InvalidClass("grade")"
+                                aria-invalid="@HasErrorAttr("grade")">
+                            <option value="">Select Grade</option>
+                            @foreach (var grade in ActiveOrCurrentGrades(editor.GradeCode))
                             {
                                 <option value="@grade.Code">@grade.Name@(grade.IsActive ? "" : " (inactive)")</option>
                             }
                         </select>
+                        @if (FieldError("grade") is { } gradeErr)
+                        {
+                            <small class="hr-field-err">@gradeErr</small>
+                        }
                     </label>
                     <label>
-                        Department
-                        <select value="@(editor.DepartmentCode ?? string.Empty)" @onchange="e => editor.DepartmentCode = e.Value?.ToString() ?? string.Empty">
-                            <option value="">Select department</option>
-                            @foreach (var department in Departments)
+                        Department<span class="hr-req">*</span>
+                        <select value="@(editor.DepartmentCode ?? string.Empty)"
+                                @onchange="OnDepartmentChanged"
+                                class="@InvalidClass("department")"
+                                aria-invalid="@HasErrorAttr("department")">
+                            <option value="">Select Department</option>
+                            @foreach (var department in ActiveOrCurrentDepartments(editor.DepartmentCode))
                             {
                                 <option value="@department.Code">@department.Name@(department.IsActive ? "" : " (inactive)")</option>
                             }
                         </select>
+                        @if (FieldError("department") is { } deptErr)
+                        {
+                            <small class="hr-field-err">@deptErr</small>
+                        }
                     </label>
                     <label class="hr-form-wide">
                         Description
@@ -319,9 +319,9 @@
     private SaveDesignationRequest? Editor;
     private DesignationDto? PendingDelete;
     private readonly Dictionary<string, string> FieldErrors = new(StringComparer.OrdinalIgnoreCase);
-    private bool _codeManuallyEdited;
     private bool _focusEditorPending;
     private bool _focusInvalidPending;
+    private bool _focusSearchPending;
 
     private string _tenantKey = string.Empty;
     private bool CanManage;
@@ -336,8 +336,14 @@
     private string? ListError;
     private string? SaveError;
 
+    private int InactiveCount => Items.Count(item => !item.IsActive);
+
     private IReadOnlyList<DesignationDto> Visible =>
-        Items.Where(item => ShowInactive || item.IsActive).Where(Matches).ToList();
+        (ShowInactive
+            ? Items.OrderByDescending(item => item.IsActive)
+            : Items.Where(item => item.IsActive))
+        .Where(Matches)
+        .ToList();
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -352,6 +358,11 @@
         {
             _focusEditorPending = false;
             await SafeInvokeFocusAsync("hrForms.focusFirst", ".hr-modal[role='dialog']", false);
+        }
+        else if (_focusSearchPending)
+        {
+            _focusSearchPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirst", ".hr-crud-card", false);
         }
     }
 
@@ -380,8 +391,16 @@
             Items = await Designations.GetAllAsync(_tenantKey);
 
             var options = await Masters.GetAllAsync(_tenantKey);
-            Grades = OptionsFor(options, MasterCategories.Grade);
-            Departments = OptionsFor(options, MasterCategories.Department);
+            Grades = options
+                .Where(option => option.Category == MasterCategories.Grade)
+                .OrderBy(option => option.SortOrder)
+                .ThenBy(option => option.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            // Keep only top-level Departments (ParentCode == null), sorted alphabetically — never mix Sub-Departments.
+            Departments = options
+                .Where(option => option.Category == MasterCategories.Department && string.IsNullOrWhiteSpace(option.ParentCode))
+                .OrderBy(option => option.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
         catch (InvalidOperationException ex) when (string.IsNullOrEmpty(_tenantKey))
         {
@@ -397,12 +416,11 @@
         }
     }
 
-    private static IReadOnlyList<MasterOptionDto> OptionsFor(IReadOnlyList<MasterOptionDto> options, string category) =>
-        options
-            .Where(option => option.Category == category)
-            .OrderBy(option => option.SortOrder)
-            .ThenBy(option => option.Name)
-            .ToList();
+    private IEnumerable<MasterOptionDto> ActiveOrCurrentGrades(string? currentCode) =>
+        Grades.Where(option => option.IsActive || string.Equals(option.Code, currentCode, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<MasterOptionDto> ActiveOrCurrentDepartments(string? currentCode) =>
+        Departments.Where(option => option.IsActive || string.Equals(option.Code, currentCode, StringComparison.OrdinalIgnoreCase));
 
     private bool Matches(DesignationDto item)
     {
@@ -419,29 +437,42 @@
 
     private void ToggleSearch()
     {
+        ShowOverflow = false;
         ShowSearch = !ShowSearch;
-        if (!ShowSearch)
+        if (ShowSearch)
+        {
+            _focusSearchPending = true;
+        }
+        else
         {
             Search = string.Empty;
         }
     }
 
-    private void ToggleInactive(ChangeEventArgs args) => ShowInactive = args.Value is true;
+    private void ToggleInactive(ChangeEventArgs args)
+    {
+        ShowInactive = args.Value is true;
+        ShowOverflow = false;
+        if (ShowInactive && InactiveCount == 0)
+        {
+            Toast.Info("No inactive designations found.");
+        }
+    }
 
     private void OpenNew()
     {
+        ShowOverflow = false;
         SaveError = null;
         FieldErrors.Clear();
-        _codeManuallyEdited = false;
         Editor = new SaveDesignationRequest { IsActive = true };
         _focusEditorPending = true;
     }
 
     private void OpenEdit(DesignationDto item)
     {
+        ShowOverflow = false;
         SaveError = null;
         FieldErrors.Clear();
-        _codeManuallyEdited = true;
         Editor = new SaveDesignationRequest
         {
             Id = item.Id,
@@ -472,64 +503,38 @@
     private void OnNameInput(ChangeEventArgs e)
     {
         if (Editor is null) return;
-        var text = e.Value?.ToString() ?? string.Empty;
-        Editor.Name = text;
-        FieldErrors.Remove("name");
-
-        if (string.IsNullOrEmpty(Editor.Id) && !_codeManuallyEdited)
-        {
-            Editor.Code = MasterFormHelper.GenerateCode(text);
-            FieldErrors.Remove("code");
-        }
+        Editor.Name = e.Value?.ToString() ?? string.Empty;
+        ClearFieldError("name");
     }
 
     private void OnCodeInput(ChangeEventArgs e)
     {
         if (Editor is null) return;
-        var text = e.Value?.ToString() ?? string.Empty;
-        Editor.Code = text.ToUpperInvariant();
-        _codeManuallyEdited = true;
-        FieldErrors.Remove("code");
+        Editor.Code = (e.Value?.ToString() ?? string.Empty).ToUpperInvariant();
+        ClearFieldError("code");
     }
 
-    private void OnAutoGenerateToggle(ChangeEventArgs e)
+    private void OnGradeChanged(ChangeEventArgs e)
     {
         if (Editor is null) return;
-        var auto = e.Value is true;
-        _codeManuallyEdited = !auto;
-        if (auto)
-        {
-            Editor.Code = BuildSuggestedCode(Editor.Name);
-            FieldErrors.Remove("code");
-        }
+        Editor.GradeCode = e.Value?.ToString() ?? string.Empty;
+        ClearFieldError("grade");
     }
 
-    private void SuggestCode()
+    private void OnDepartmentChanged(ChangeEventArgs e)
     {
         if (Editor is null) return;
-        Editor.Code = BuildSuggestedCode(Editor.Name, forceRandomIfEmpty: true);
-        FieldErrors.Remove("code");
+        Editor.DepartmentCode = e.Value?.ToString() ?? string.Empty;
+        ClearFieldError("department");
     }
 
-    private string BuildSuggestedCode(string? name, bool forceRandomIfEmpty = false)
+    private void ClearFieldError(string key)
     {
-        var baseCode = new string((name ?? string.Empty).Trim().ToUpperInvariant()
-            .Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
-        while (baseCode.Contains("__")) baseCode = baseCode.Replace("__", "_");
-        baseCode = baseCode.Trim('_');
-        if (baseCode.Length > 20) baseCode = baseCode[..20];
-        if (string.IsNullOrWhiteSpace(baseCode))
+        FieldErrors.Remove(key);
+        if (FieldErrors.Count == 0)
         {
-            if (!forceRandomIfEmpty) return string.Empty;
-            baseCode = $"DES{Random.Shared.Next(100, 999)}";
+            SaveError = null;
         }
-        var candidate = baseCode;
-        var n = 2;
-        while (Items.Any(d => string.Equals(d.Code, candidate, StringComparison.OrdinalIgnoreCase)))
-        {
-            candidate = $"{baseCode}_{n++}";
-        }
-        return candidate;
     }
 
     private static string? NormalizeOptional(object? value)
@@ -555,6 +560,11 @@
         {
             FieldErrors["name"] = "Designation Name is required.";
         }
+        else if (Items.Any(i => !string.Equals(i.Id, Editor.Id, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(i.Name.Trim(), Editor.Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            FieldErrors["name"] = $"Designation \"{Editor.Name}\" already exists.";
+        }
 
         if (string.IsNullOrWhiteSpace(Editor.Code))
         {
@@ -570,9 +580,18 @@
             FieldErrors["code"] = $"Code \"{Editor.Code}\" already exists.";
         }
 
+        if (string.IsNullOrWhiteSpace(Editor.GradeCode))
+        {
+            FieldErrors["grade"] = "Please select a grade.";
+        }
+
+        if (string.IsNullOrWhiteSpace(Editor.DepartmentCode))
+        {
+            FieldErrors["department"] = "Please select a department.";
+        }
+
         if (FieldErrors.Count > 0)
         {
-            SaveError = "Please fix the highlighted fields before saving.";
             _focusInvalidPending = true;
             return false;
         }
@@ -599,9 +618,15 @@
         {
             var isNew = string.IsNullOrEmpty(Editor.Id);
             var savedName = Editor.Name;
+            var savedInactive = !Editor.IsActive;
             await Designations.SaveAsync(_tenantKey, Editor);
+            if (savedInactive)
+            {
+                ShowInactive = true;
+            }
             await LoadAsync();
-            Toast.Success($"Designation \"{savedName}\" {(isNew ? "added" : "updated")} successfully.");
+            var suffix = savedInactive ? " (showing inactive records)" : string.Empty;
+            Toast.Success($"Designation \"{savedName}\" {(isNew ? "added" : "updated")} successfully{suffix}.");
 
             if (addAnother && isNew)
             {

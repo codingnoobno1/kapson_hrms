@@ -15,6 +15,11 @@
 <HrPageShell ActivePage="settings" TenantKey="@TenantKey"
              Kicker="SYSTEM SETTINGS" Title="App Configuration"
              Subtitle="Controlled values and structures used across the HR platform.">
+    <Filters>
+        <a class="hr-settings-close-btn" href="@DashboardLink" title="Close and return to Dashboard" aria-label="Close App Configuration">
+            <HrIcon Name="x" Size="18" StrokeWidth="2.2" />
+        </a>
+    </Filters>
     <ChildContent>
         <HrMasterCardGrid TenantKey="@TenantKey" />
     </ChildContent>
@@ -22,4 +27,7 @@
 
 @code {
     [Parameter] public string? TenantKey { get; set; }
+
+    private string DashboardLink =>
+        string.IsNullOrWhiteSpace(TenantKey) ? "/hr/dashboard" : $"/hr/{TenantKey}/dashboard";
 }

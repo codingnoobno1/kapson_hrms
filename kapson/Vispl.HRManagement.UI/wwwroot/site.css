@@ -875,9 +875,19 @@ a.hr-kpi-card:hover { box-shadow: 0 4px 14px rgba(15, 23, 42, .08); transform: t
 .hr-icon-button:disabled { opacity: .5; cursor: default; }
 .hr-overflow { position: relative; }
 .hr-overflow-menu {
-    position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; min-width: 170px;
-    background: #fff; border: 1px solid #e3e8f0; border-radius: 9px; padding: 10px 12px;
-    box-shadow: 0 10px 24px rgba(15, 23, 42, .12); font-size: .82rem;
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; min-width: 185px;
+    background: #fff; border: 1px solid #e3e8f0; border-radius: 9px; padding: 10px 14px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, .12); font-size: .82rem; white-space: nowrap;
+}
+.hr-overflow-menu .hr-check { cursor: pointer; color: #1e293b; font-weight: 500; }
+.hr-overflow-menu input[type="checkbox"] {
+    accent-color: var(--hr-primary, #2563eb);
+    cursor: pointer;
+    outline: none;
+    border-radius: 4px;
+}
+.hr-overflow-menu input[type="checkbox"]:focus-visible {
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .25);
 }
 .hr-crud-search { width: 100%; margin-bottom: 12px; padding: 9px 12px; border: 1px solid #d5dce7; border-radius: 8px; font-size: .86rem; }
 .hr-crud-table thead th { background: #ecf3ff; color: #2563eb; font-weight: 700; border-bottom: 2px solid #3375ea; }
@@ -1656,9 +1666,9 @@ td.att-cell { display: table-cell; border-radius: 0; }
 .hr-donut-caption { font-size: 11px; fill: #64748b; }
 
 /* System Settings — the App Configuration catalogue's cards, one entry per HrMasterRegistry item. */
-/* Locked layout: grouped sections stacked in columns (4 approved + "Other Configurations"). */
+/* Locked Figma layout (S04): strictly 4 columns of grouped sections. */
 .hr-master-panel { padding: 20px; }
-.hr-master-columns { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.hr-master-columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .hr-master-column { display: flex; flex-direction: column; gap: 26px; min-width: 0; }
 .hr-master-group h3 { margin: 0 0 10px; font-size: .8rem; font-weight: 700; color: #111827; }
 .hr-master-group.extra { padding-left: 14px; border-left: 1px dashed #d5dce7; }
@@ -1721,10 +1731,21 @@ td.att-cell { display: table-cell; border-radius: 0; }
 }
 .hr-mega-menu-tab.active { background: #3375ea; color: #fff; }
 .hr-mega-menu-close {
-    margin-left: auto; border: none; background: none; cursor: pointer;
-    font-size: 1.1rem; color: #64748b; padding: 6px 8px;
+    margin-left: auto; border: none; background: transparent; cursor: pointer;
+    width: 34px; height: 34px; border-radius: 8px; flex: 0 0 auto;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 1.15rem; font-weight: 600; color: #334155;
+    transition: background-color .14s ease, color .14s ease;
 }
-.hr-mega-menu-close:hover { color: #16202f; }
+.hr-mega-menu-close:hover { background: #f1f5f9; color: #0f172a; }
+
+.hr-settings-close-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; border-radius: 9px;
+    border: 1px solid #d5dce7; background: #fff; color: #334155;
+    text-decoration: none; transition: background-color .14s ease, color .14s ease, border-color .14s ease;
+}
+.hr-settings-close-btn:hover { background: #f1f5f9; color: #0f172a; border-color: #94a3b8; }
 
 .hr-mega-menu-body { padding: 20px 22px; overflow-y: auto; }
 .hr-mega-menu-body .hr-panel { border: none; padding: 0; margin-bottom: 24px; }
@@ -4388,6 +4409,16 @@ button.hr-topbar-bell.open {
 
 .hr-toast.warning .hr-toast-icon {
     background: #d97706;
+}
+
+.hr-toast.info {
+    color: #1e3a8a;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+}
+
+.hr-toast.info .hr-toast-icon {
+    background: var(--hr-primary, #2563eb);
 }
 
 .hr-reference-actions {

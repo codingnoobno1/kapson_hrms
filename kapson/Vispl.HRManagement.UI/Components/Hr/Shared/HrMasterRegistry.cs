@@ -93,16 +93,16 @@ public static class HrMasterRegistry
     public const string OtherConfigurations = "Other Configurations";
 
     /// <summary>
-    /// The locked column layout: which sections stack in which column, top to bottom. Column 5 is
-    /// ours, not the design's.
+    /// The locked 4-column Figma layout (S04-app-menu-configuration-tab.png): which sections stack
+    /// in which column, top to bottom. Extra platform utilities (<see cref="OtherConfigurations"/>)
+    /// are excluded here so APP Configuration matches the client-locked 4-column grid strictly.
     /// </summary>
     public static IReadOnlyList<IReadOnlyList<string>> ColumnLayout { get; } =
     [
         [EmployeeMasters],
         [PayrollAndCompensation, LeaveAndAttendance],
         [PersonalAndDemographics],
-        [OrganizationAndLocation, DocumentManagement, Other],
-        [OtherConfigurations]
+        [OrganizationAndLocation, DocumentManagement, Other]
     ];
 
     public static IReadOnlyList<HrMasterEntry> Entries { get; } =
@@ -180,6 +180,10 @@ public static class HrMasterRegistry
                 .SelectMany(name => Sections.Where(section => section.Section == name))
                 .ToList())
             .ToList();
+
+    /// <summary>Extra portal utilities kept outside the locked 4-column APP Configuration tab.</summary>
+    public static IReadOnlyList<HrMasterEntry> ExtraEntries { get; } =
+        Entries.Where(entry => entry.Section == OtherConfigurations).ToList();
 
     public static HrMasterEntry? Find(string key) =>
         Entries.FirstOrDefault(entry => string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase));

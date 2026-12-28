@@ -219,7 +219,7 @@ window.hrForms = (function () {
             return;
         }
 
-        // Escape closes active modal (or blurs search input).
+        // Escape closes active modal, open mega-menu, open overflow popover, or blurs search input.
         if (e.key === 'Escape') {
             if (activeModal) {
                 const cancelBtn = findCancelButton(activeModal);
@@ -227,6 +227,18 @@ window.hrForms = (function () {
                     e.preventDefault();
                     cancelBtn.click();
                 }
+                return;
+            }
+            const megaClose = document.querySelector('.hr-mega-menu-close');
+            if (megaClose) {
+                e.preventDefault();
+                megaClose.click();
+                return;
+            }
+            const popoverBackdrop = document.querySelector('.hr-popover-backdrop');
+            if (popoverBackdrop) {
+                e.preventDefault();
+                popoverBackdrop.click();
                 return;
             }
             if (target && target.classList.contains('hr-crud-search')) {

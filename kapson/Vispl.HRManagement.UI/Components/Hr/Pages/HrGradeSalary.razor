@@ -78,12 +78,14 @@
                         <div class="hr-overflow">
                             <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
                                     title="More options" aria-label="More options"
+                                    aria-expanded="@ShowOverflow.ToString().ToLowerInvariant()"
                                     @onclick="() => ShowOverflow = !ShowOverflow">
                                 <HrIcon Name="more-vertical" />
                             </button>
                             @if (ShowOverflow)
                             {
-                                <div class="hr-overflow-menu">
+                                <div class="hr-popover-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
+                                <div class="hr-overflow-menu" role="menu">
                                     <label class="hr-check">
                                         <input type="checkbox" checked="@ShowPreviewPanel"
                                                @onchange="e => { ShowPreviewPanel = e.Value is true; ShowOverflow = false; }" />
