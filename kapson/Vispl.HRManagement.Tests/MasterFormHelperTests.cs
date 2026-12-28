@@ -1,5 +1,10 @@
+using Vispl.HRManagement.BM.Admin;
 using Vispl.HRManagement.Contracts.Admin;
+using Vispl.HRManagement.DL.Admin;
+using Vispl.HRManagement.DL.ITF.Admin;
+using Vispl.HRManagement.DL.Shared;
 using Vispl.HRManagement.UI.Components.Hr.Shared;
+using Vispl.HRManagement.VO.Admin;
 using Xunit;
 
 namespace Vispl.HRManagement.Tests;
@@ -207,5 +212,119 @@ public sealed class MasterFormHelperTests
         Assert.DoesNotContain(HrMasterRegistry.OtherConfigurations, headings);
         Assert.Equal(26, HrMasterRegistry.Columns.SelectMany(col => col).SelectMany(s => s.Items).Count());
         Assert.NotEmpty(HrMasterRegistry.ExtraEntries);
+    }
+
+    [Fact]
+    public void ApplyMasterDataIntegrityRepairs_FixesDepartmentHierarchyAndSeparatesStoreFromCityLocations()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var rows = new List<MasterOptionEntity>
+        {
+            // BUG-1444: HR wrongly parented under MD while owning HR_TALENT
+            new() { Id = 1, TenantKey = "kapson", Category = MasterCategories.Department, Code = "MD", Name = "MD", IsActive = true },
+            new() { Id = 2, TenantKey = "kapson", Category = MasterCategories.Department, Code = "HR", Name = "Human Resources", ParentCode = "MD", IsActive = true },
+            new() { Id = 3, TenantKey = "kapson", Category = MasterCategories.Department, Code = "HR_TALENT", Name = "Talent Acquisition & Onboarding", ParentCode = "HR", IsActive = true },
+
+            // BUG-1454: Combined regions + retail stores mixed into employee city Location master
+            new() { Id = 10, TenantKey = "kapson", Category = MasterCategories.Location, Code = "CHD_MOH", Name = "Chandigarh, Mohali", SortOrder = 1, IsActive = true },
+            new() { Id = 11, TenantKey = "kapson", Category = MasterCategories.Location, Code = "MOHALI", Name = "Mohali", SortOrder = 2, IsActive = true },
+            new() { Id = 12, TenantKey = "kapson", Category = MasterCategories.Location, Code = "CHANDIGARH", Name = "Chandigarh", SortOrder = 3, IsActive = true },
+            new() { Id = 13, TenantKey = "kapson", Category = MasterCategories.Location, Code = "DELHI_NCR", Name = "Delhi NCR", SortOrder = 4, IsActive = true },
+            new() { Id = 14, TenantKey = "kapson", Category = MasterCategories.Location, Code = "STR-CHD-01", Name = "Kapsons Sector 17 Flagship", ParentCode = "KAPSON-RETAIL", SortOrder = 100, IsActive = true },
+            new() { Id = 15, TenantKey = "kapson", Category = MasterCategories.Location, Code = "STR-CHD-02", Name = "Kapsons Elante Mall", ParentCode = "KAPSON-RETAIL", SortOrder = 101, IsActive = true }
+        };
+
+        var added = new List<MasterOptionEntity>();
+        var firstRun = HrManagementDatabaseInitializer.ApplyMasterDataIntegrityRepairs(rows, added.Add, now);
+        Assert.True(firstRun > 0);
+        rows.AddRange(added);
+
+        // BUG-1444 assertions
+        var hr = rows.Single(r => r.Category == MasterCategories.Department && r.Code == "HR");
+        var md = rows.Single(r => r.Category == MasterCategories.Department && r.Code == "MD");
+        var talent = rows.Single(r => r.Category == MasterCategories.Department && r.Code == "HR_TALENT");
+        Assert.Null(hr.ParentCode);
+        Assert.Null(md.ParentCode);
+        Assert.Equal("HR", talent.ParentCode);
+        Assert.DoesNotContain(rows, r => r.Category == MasterCategories.Department && r.ParentCode == "MD");
+
+        // BUG-1454 assertions
+        Assert.False(rows.Single(r => r.Category == MasterCategories.Location && r.Code == "CHD_MOH").IsActive);
+        Assert.False(rows.Single(r => r.Category == MasterCategories.Location && r.Code == "DELHI_NCR").IsActive);
+
+        var activeCities = rows
+            .Where(r => r.Category == MasterCategories.Location && r.IsActive)
+            .Select(r => r.Code)
+            .OrderBy(c => c)
+            .ToArray();
+        Assert.Equal(["AMRITSAR", "CHANDIGARH", "DELHI", "GURUGRAM", "JALANDHAR", "LUDHIANA", "MOHALI"], activeCities);
+
+        var stores = rows
+            .Where(r => r.Category == MasterCategories.StoreLocation && r.IsActive)
+            .Select(r => r.Code)
+            .OrderBy(c => c)
+            .ToArray();
+        Assert.Equal(["STR-CHD-01", "STR-CHD-02"], stores);
+
+        // Strictly idempotent on second run
+        var secondRun = HrManagementDatabaseInitializer.ApplyMasterDataIntegrityRepairs(rows, _ => Assert.Fail("Should not add on second run"), now);
+        Assert.Equal(0, secondRun);
+    }
+
+    [Fact]
+    public async Task MasterDataService_GuardsDepartmentTwoLevelHierarchy()
+    {
+        var repo = new InMemoryMasterOptionRepo(
+        [
+            new() { Id = 1, TenantKey = "kapson", Category = MasterCategories.Department, Code = "MD", Name = "MD", IsActive = true },
+            new() { Id = 2, TenantKey = "kapson", Category = MasterCategories.Department, Code = "HR", Name = "Human Resources", IsActive = true },
+            new() { Id = 3, TenantKey = "kapson", Category = MasterCategories.Department, Code = "HR_TALENT", Name = "Talent Acquisition", ParentCode = "HR", IsActive = true }
+        ]);
+        var svc = new MasterDataService(repo);
+
+        // Self-parent rejected
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.SaveAsync(new MasterOptionDto
+        {
+            TenantKey = "kapson", Category = MasterCategories.Department, Code = "MD", Name = "MD", ParentCode = "MD"
+        }));
+
+        // Parent that already owns sub-departments cannot be demoted under MD
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.SaveAsync(new MasterOptionDto
+        {
+            TenantKey = "kapson", Category = MasterCategories.Department, Code = "HR", Name = "Human Resources", ParentCode = "MD"
+        }));
+
+        // Sub-department cannot become a parent (no 3-level nesting)
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.SaveAsync(new MasterOptionDto
+        {
+            TenantKey = "kapson", Category = MasterCategories.Department, Code = "HR_SOURCING", Name = "Sourcing", ParentCode = "HR_TALENT"
+        }));
+
+        // Valid sub-department under top-level MD succeeds
+        var savedId = await svc.SaveAsync(new MasterOptionDto
+        {
+            TenantKey = "kapson", Category = MasterCategories.Department, Code = "MD_EXEC", Name = "Executive Office", ParentCode = "MD"
+        });
+        Assert.True(savedId > 0);
+    }
+
+    private sealed class InMemoryMasterOptionRepo(List<MasterOptionRecord> seed) : IMasterOptionRepository
+    {
+        private long _nextId = seed.Count + 1;
+
+        public Task<IReadOnlyList<MasterOptionRecord>> GetAllAsync(string tenantKey, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<MasterOptionRecord>>(seed.Where(x => x.TenantKey == tenantKey).ToList());
+
+        public Task<IReadOnlyList<MasterOptionRecord>> GetActiveAsync(string tenantKey, string category, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<MasterOptionRecord>>(seed.Where(x => x.TenantKey == tenantKey && x.Category == category && x.IsActive).ToList());
+
+        public Task<long> UpsertAsync(MasterOptionRecord record, CancellationToken cancellationToken = default)
+        {
+            var id = record.Id > 0 ? record.Id : _nextId++;
+            seed.RemoveAll(x => x.TenantKey == record.TenantKey && x.Category == record.Category && x.Code == record.Code);
+            record.Id = id;
+            seed.Add(record);
+            return Task.FromResult(id);
+        }
     }
 }

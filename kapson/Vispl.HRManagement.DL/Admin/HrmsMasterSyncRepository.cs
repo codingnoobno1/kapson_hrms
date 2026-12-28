@@ -8,7 +8,8 @@ namespace Vispl.HRManagement.DL.Admin;
 public sealed class HrmsMasterSyncRepository(HrManagementDbContext dbContext) : IHrmsMasterSyncRepository
 {
     private const string CompanyCategory = "Company";
-    private const string LocationCategory = "Location";
+    private const string LocationCategory = MasterCategories.Location;
+    private const string StoreLocationCategory = MasterCategories.StoreLocation;
     private const string CostCentreCategory = "CostCentre";
 
     public async Task<OrgMasterSyncResultDto> SyncOrgMastersAsync(
@@ -19,13 +20,15 @@ public sealed class HrmsMasterSyncRepository(HrManagementDbContext dbContext) : 
         var now = DateTimeOffset.UtcNow;
 
         var companiesUpserted = await UpsertCategoryAsync(tenantKey, CompanyCategory, request.Companies, now, cancellationToken);
-        var locationsUpserted = await UpsertCategoryAsync(tenantKey, LocationCategory, request.Locations, now, cancellationToken);
+        // Keep physical ERP retail stores / warehouses in their own StoreLocation master
+        // so they never pollute employee City/Office Location dropdowns (BUG-1454).
+        var locationsUpserted = await UpsertCategoryAsync(tenantKey, StoreLocationCategory, request.Locations, now, cancellationToken);
         var costCentresUpserted = await UpsertCategoryAsync(tenantKey, CostCentreCategory, request.CostCentres, now, cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
         var totalActiveLocations = await dbContext.MasterOptions.AsNoTracking()
-            .CountAsync(o => o.TenantKey == tenantKey && o.Category == LocationCategory && o.IsActive, cancellationToken);
+            .CountAsync(o => o.TenantKey == tenantKey && o.Category == StoreLocationCategory && o.IsActive, cancellationToken);
 
         return new OrgMasterSyncResultDto(
             TenantKey: tenantKey,
@@ -85,6 +88,18 @@ public sealed class HrmsMasterSyncRepository(HrManagementDbContext dbContext) : 
         CancellationToken cancellationToken = default)
     {
         var key = NormalizeTenant(tenantKey);
+        var stores = await dbContext.MasterOptions.AsNoTracking()
+            .Where(o => o.TenantKey == key && o.Category == StoreLocationCategory && o.IsActive)
+            .OrderBy(o => o.SortOrder)
+            .ThenBy(o => o.Code)
+            .Select(o => new SyncedLocationOptionDto(o.Code, o.Name, o.ParentCode, o.Description, o.IsActive))
+            .ToListAsync(cancellationToken);
+
+        if (stores.Count > 0)
+        {
+            return stores;
+        }
+
         return await dbContext.MasterOptions.AsNoTracking()
             .Where(o => o.TenantKey == key && o.Category == LocationCategory && o.IsActive)
             .OrderBy(o => o.SortOrder)

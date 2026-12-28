@@ -21,10 +21,13 @@
   { "tenantKey": "kapson", "category": "Department", "code": "BRAND_VM", "name": "Visual Merchandising", "parentCode": "BRAND", "sortOrder": 51, "isActive": true },
   { "tenantKey": "kapson", "category": "Department", "code": "BRAND_CAMPAIGNS", "name": "Seasonal Campaigns", "parentCode": "BRAND", "sortOrder": 52, "isActive": true },
 
-  { "tenantKey": "kapson", "category": "Location", "code": "CHD_MOH", "name": "Chandigarh, Mohali", "sortOrder": 1, "isActive": true },
-  { "tenantKey": "kapson", "category": "Location", "code": "MOHALI", "name": "Mohali", "sortOrder": 2, "isActive": true },
-  { "tenantKey": "kapson", "category": "Location", "code": "CHANDIGARH", "name": "Chandigarh", "sortOrder": 3, "isActive": true },
-  { "tenantKey": "kapson", "category": "Location", "code": "DELHI_NCR", "name": "Delhi NCR", "sortOrder": 4, "isActive": true },
+  { "tenantKey": "kapson", "category": "Location", "code": "AMRITSAR", "name": "Amritsar", "sortOrder": 1, "isActive": true },
+  { "tenantKey": "kapson", "category": "Location", "code": "CHANDIGARH", "name": "Chandigarh", "sortOrder": 2, "isActive": true },
+  { "tenantKey": "kapson", "category": "Location", "code": "GURUGRAM", "name": "Gurugram", "sortOrder": 3, "isActive": true },
+  { "tenantKey": "kapson", "category": "Location", "code": "JALANDHAR", "name": "Jalandhar", "sortOrder": 4, "isActive": true },
+  { "tenantKey": "kapson", "category": "Location", "code": "LUDHIANA", "name": "Ludhiana", "sortOrder": 5, "isActive": true },
+  { "tenantKey": "kapson", "category": "Location", "code": "MOHALI", "name": "Mohali", "sortOrder": 6, "isActive": true },
+  { "tenantKey": "kapson", "category": "Location", "code": "DELHI", "name": "New Delhi", "sortOrder": 7, "isActive": true },
 
   { "tenantKey": "kapson", "category": "JobType", "code": "FULL_TIME", "name": "Full Time", "sortOrder": 1, "isActive": true },
   { "tenantKey": "kapson", "category": "JobType", "code": "PART_TIME", "name": "Part Time", "sortOrder": 2, "isActive": true },

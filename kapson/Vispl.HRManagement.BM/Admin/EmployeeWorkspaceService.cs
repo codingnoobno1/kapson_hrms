@@ -66,6 +66,10 @@ public sealed class EmployeeWorkspaceService(
         var deptNames = NamesFor(options, MasterCategories.Department);
         var divNames = NamesFor(options, MasterCategories.Division);
         var locNames = NamesFor(options, MasterCategories.Location);
+        foreach (var store in NamesFor(options, MasterCategories.StoreLocation))
+        {
+            locNames.TryAdd(store.Key, store.Value);
+        }
         var gradeNames = NamesFor(options, MasterCategories.Grade);
 
         var byId = items.ToDictionary(item => item.Id);

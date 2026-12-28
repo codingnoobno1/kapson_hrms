@@ -425,6 +425,10 @@ public sealed class EmployeeReportService(
         var divisionNames = NamesFor(options, MasterCategories.Division);
         var departmentNames = NamesFor(options, MasterCategories.Department);
         var locationNames = NamesFor(options, MasterCategories.Location);
+        foreach (var store in NamesFor(options, MasterCategories.StoreLocation))
+        {
+            locationNames.TryAdd(store.Key, store.Value);
+        }
         var gradeNames = NamesFor(options, MasterCategories.Grade);
 
         var byId = people.ToDictionary(person => person.Id);

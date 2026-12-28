@@ -164,6 +164,8 @@ public static class HrMasterRegistry
         HrMasterEntry.Generic("advance-type", "Advance Type", "Categories for salary advances (Festival, Medical, Travel…)", "🏷️", OtherConfigurations, MasterCategories.AdvanceType),
         HrMasterEntry.Generic("skill-category", "Skill Category", "Group skills into categories", "🗂️", OtherConfigurations, MasterCategories.SkillCategory)
             .WithColumns("Skill Category"),
+        HrMasterEntry.Generic("store-locations", "Store Locations", "Physical retail store branches and warehouses synced from ERP", "🏬", OtherConfigurations, MasterCategories.StoreLocation)
+            .WithColumns("Store", description: true),
     ];
 
     /// <summary>Sections in source order (matches the design's column order), each with its cards.</summary>

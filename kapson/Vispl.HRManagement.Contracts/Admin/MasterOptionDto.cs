@@ -39,6 +39,7 @@ public static class MasterCategories
     public const string Country = "Country";
     public const string State = "State";
     public const string City = "City";
+    public const string StoreLocation = "StoreLocation";
     public const string DocumentCategory = "DocumentCategory";
 
     // Recruitment (existing)
@@ -55,7 +56,7 @@ public static class MasterCategories
         MaritalStatus, Relation, AdvanceType,
         Grade, AllowanceType, DeductionType,
         LeaveType, LeavingReason, ExitType, HolidayType, EmploymentStatus,
-        Division, Country, State, City, DocumentCategory,
+        Division, Country, State, City, StoreLocation, DocumentCategory,
         Department, Location, JobType, Experience, WorkMode,
         EmailTemplate
     ];
@@ -86,6 +87,7 @@ public static class MasterCategories
         Country => "Country",
         State => "State / Province",
         City => "City",
+        StoreLocation => "Store Location",
         DocumentCategory => "Document Category",
         Department => "Department",
         Location => "Location",
@@ -118,7 +120,7 @@ public static class MasterCategories
         ("Personal & Demographics","👨‍👩‍👧", [MaritalStatus, Relation]),
         ("Payroll & Compensation", "💰", [Grade, AllowanceType, DeductionType]),
         ("Leave & Attendance",    "📅", [LeaveType, LeavingReason, ExitType, HolidayType, EmploymentStatus]),
-        ("Organization & Location","🏢", [Division, Country, State, City, DocumentCategory]),
+        ("Organization & Location","🏢", [Division, Country, State, City, StoreLocation, DocumentCategory]),
         ("Recruitment",           "📋", [Department, Location, JobType, Experience, WorkMode])
     ];
 }

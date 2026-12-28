@@ -720,9 +720,13 @@
 
     private IEnumerable<MasterOptionDto> ParentOptions(string parentCategory, string? currentCode) =>
         AllOptions
-            .Where(item => item.Category == parentCategory && (item.IsActive || item.Code == currentCode))
-            .OrderBy(item => item.SortOrder)
-            .ThenBy(item => item.Name);
+            .Where(item =>
+                item.Category == parentCategory
+                && (item.IsActive || item.Code == currentCode)
+                && (Editor is null || !string.Equals(item.Code, Editor.Code, StringComparison.OrdinalIgnoreCase))
+                && (!string.Equals(parentCategory, MasterCategories.Department, StringComparison.OrdinalIgnoreCase)
+                    || string.IsNullOrWhiteSpace(item.ParentCode)))
+            .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase);
 
     private List<MasterOptionDto> VisibleRows(string category)
     {

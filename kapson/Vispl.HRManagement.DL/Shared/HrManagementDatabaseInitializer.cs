@@ -35,6 +35,7 @@ public sealed class HrManagementDatabaseInitializer(
         }
 
         await NormalizeLegacyApplicationStagesAsync(dbContext, logger, cancellationToken);
+        await NormalizeMasterDataIntegrityAsync(dbContext, logger, cancellationToken);
 
         if (!seedOnEmpty)
         {
@@ -551,6 +552,223 @@ public sealed class HrManagementDatabaseInitializer(
             legacyRows.Count);
         return legacyRows.Count;
     }
+
+    /// <summary>
+    /// Idempotently repairs master data inconsistencies:
+    /// 1. BUG-1444: Enforces a clean 2-level Department -> Sub-Department hierarchy so canonical
+    ///    top-level departments (and any department with child sub-departments) never sit under
+    ///    another department such as MD.
+    /// 2. BUG-1454: Separates ERP-synced retail store branches (STR-*, WH-*, Kapsons ...) out of
+    ///    employee City/Office Location into their own StoreLocation master, soft-retires combined
+    ///    overlapping region entries (CHD_MOH, DELHI_NCR) without breaking historical records, and
+    ///    ensures clean individual Kapson city locations exist.
+    /// </summary>
+    public static async Task<int> NormalizeMasterDataIntegrityAsync(
+        HrManagementDbContext dbContext,
+        ILogger? logger = null,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.MasterOptions
+            .Where(m => m.Category == MasterCategories.Department
+                        || m.Category == MasterCategories.Location
+                        || m.Category == MasterCategories.StoreLocation)
+            .ToListAsync(cancellationToken);
+
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
+        var changes = ApplyMasterDataIntegrityRepairs(rows, entity => dbContext.MasterOptions.Add(entity), DateTimeOffset.UtcNow);
+
+        if (changes > 0)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            logger?.LogInformation(
+                "Applied {Count} master data integrity repair(s) (Department hierarchy & Store/City Location separation).",
+                changes);
+        }
+
+        return changes;
+    }
+
+    public static int ApplyMasterDataIntegrityRepairs(
+        IReadOnlyList<MasterOptionEntity> rows,
+        Action<MasterOptionEntity> addNew,
+        DateTimeOffset now)
+    {
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
+        var canonicalTopDepts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "RETAIL", "FINOPS", "HR", "DIGITAL", "BRAND"
+        };
+
+        var canonicalSubDeptParents = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["RETAIL_FLOOR"] = "RETAIL",
+            ["RETAIL_OPS"] = "RETAIL",
+            ["FINOPS_ACCOUNTS"] = "FINOPS",
+            ["FINOPS_FPNA"] = "FINOPS",
+            ["HR_TALENT"] = "HR",
+            ["HR_PEOPLE_OPS"] = "HR",
+            ["DIGITAL_ENG"] = "DIGITAL",
+            ["DIGITAL_CAT"] = "DIGITAL",
+            ["BRAND_VM"] = "BRAND",
+            ["BRAND_CAMPAIGNS"] = "BRAND"
+        };
+
+        var retiredRegionCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "CHD_MOH", "DELHI_NCR"
+        };
+
+        var canonicalKapsonCities = new (string Code, string Name, int SortOrder)[]
+        {
+            ("AMRITSAR", "Amritsar", 1),
+            ("CHANDIGARH", "Chandigarh", 2),
+            ("GURUGRAM", "Gurugram", 3),
+            ("JALANDHAR", "Jalandhar", 4),
+            ("LUDHIANA", "Ludhiana", 5),
+            ("MOHALI", "Mohali", 6),
+            ("DELHI", "New Delhi", 7)
+        };
+
+        var changes = 0;
+
+        foreach (var tenantGroup in rows.GroupBy(r => r.TenantKey, StringComparer.OrdinalIgnoreCase))
+        {
+            var tenantKey = tenantGroup.Key;
+            var depts = tenantGroup
+                .Where(r => string.Equals(r.Category, MasterCategories.Department, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            var deptCodeSet = depts.Select(d => d.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            // 1a. Clear self-parenting and dangling parents; restore canonical sub-department parents.
+            foreach (var d in depts)
+            {
+                if (!string.IsNullOrWhiteSpace(d.ParentCode)
+                    && (string.Equals(d.Code, d.ParentCode, StringComparison.OrdinalIgnoreCase)
+                        || !deptCodeSet.Contains(d.ParentCode)))
+                {
+                    d.ParentCode = null;
+                    d.UpdatedUtc = now;
+                    changes++;
+                }
+
+                if (canonicalSubDeptParents.TryGetValue(d.Code, out var expectedParent)
+                    && deptCodeSet.Contains(expectedParent)
+                    && !string.Equals(d.ParentCode, expectedParent, StringComparison.OrdinalIgnoreCase))
+                {
+                    d.ParentCode = expectedParent;
+                    d.UpdatedUtc = now;
+                    changes++;
+                }
+            }
+
+            // 1b. Enforce strict 2-level hierarchy: canonical top departments & any parent with children stay top-level.
+            var parentsWithChildren = depts
+                .Where(d => !string.IsNullOrWhiteSpace(d.ParentCode))
+                .Select(d => d.ParentCode!)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var d in depts)
+            {
+                if (!string.IsNullOrWhiteSpace(d.ParentCode)
+                    && (canonicalTopDepts.Contains(d.Code) || parentsWithChildren.Contains(d.Code)))
+                {
+                    d.ParentCode = null;
+                    d.UpdatedUtc = now;
+                    changes++;
+                }
+            }
+
+            // 2a. Move ERP-synced store / warehouse rows out of Location into dedicated StoreLocation master.
+            var locations = tenantGroup
+                .Where(r => string.Equals(r.Category, MasterCategories.Location, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var existingStoreCodes = tenantGroup
+                .Where(r => string.Equals(r.Category, MasterCategories.StoreLocation, StringComparison.OrdinalIgnoreCase))
+                .Select(r => r.Code)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var movedStores = 0;
+            var retiredRegions = 0;
+            foreach (var loc in locations)
+            {
+                if (IsStoreLocationRow(loc))
+                {
+                    if (!existingStoreCodes.Contains(loc.Code))
+                    {
+                        loc.Category = MasterCategories.StoreLocation;
+                        loc.UpdatedUtc = now;
+                        existingStoreCodes.Add(loc.Code);
+                        movedStores++;
+                        changes++;
+                    }
+                    else if (loc.IsActive)
+                    {
+                        loc.IsActive = false;
+                        loc.UpdatedUtc = now;
+                        changes++;
+                    }
+                    continue;
+                }
+
+                if (retiredRegionCodes.Contains(loc.Code) && loc.IsActive)
+                {
+                    loc.IsActive = false;
+                    loc.UpdatedUtc = now;
+                    retiredRegions++;
+                    changes++;
+                }
+            }
+
+            // 2b. Ensure clean individual Kapson city locations exist when normalizing Kapson's location master.
+            var remainingLocCodes = locations
+                .Where(l => string.Equals(l.Category, MasterCategories.Location, StringComparison.OrdinalIgnoreCase))
+                .Select(l => l.Code)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            if (string.Equals(tenantKey, "kapson", StringComparison.OrdinalIgnoreCase)
+                && (movedStores > 0 || retiredRegions > 0 || remainingLocCodes.Contains("CHD_MOH") || remainingLocCodes.Contains("CHANDIGARH")))
+            {
+                foreach (var (code, name, sortOrder) in canonicalKapsonCities)
+                {
+                    if (!remainingLocCodes.Contains(code))
+                    {
+                        addNew(new MasterOptionEntity
+                        {
+                            TenantKey = tenantKey,
+                            Category = MasterCategories.Location,
+                            Code = code,
+                            Name = name,
+                            SortOrder = sortOrder,
+                            IsActive = true,
+                            UpdatedUtc = now
+                        });
+                        remainingLocCodes.Add(code);
+                        changes++;
+                    }
+                }
+            }
+        }
+
+        return changes;
+    }
+
+    private static bool IsStoreLocationRow(MasterOptionEntity row) =>
+        !string.IsNullOrWhiteSpace(row.ParentCode)
+        || row.Code.StartsWith("STR-", StringComparison.OrdinalIgnoreCase)
+        || row.Code.StartsWith("STR_", StringComparison.OrdinalIgnoreCase)
+        || row.Code.StartsWith("WH-", StringComparison.OrdinalIgnoreCase)
+        || row.Code.StartsWith("WH_", StringComparison.OrdinalIgnoreCase)
+        || row.Code.StartsWith("STORE", StringComparison.OrdinalIgnoreCase)
+        || row.Name.StartsWith("Kapsons ", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<T> ReadJsonAsync<T>(string path, CancellationToken cancellationToken)
     {

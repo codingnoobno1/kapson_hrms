@@ -220,9 +220,24 @@
                                     <span class="emp-label">Sub-Department</span>
                                     <select @bind="Model.Personal.SubDepartmentCode">
                                         <option value="" hidden="@string.IsNullOrEmpty(Model.Personal.SubDepartmentCode)">@(string.IsNullOrEmpty(Model.Personal.SubDepartmentCode) ? "" : "None")</option>
-                                        @foreach (var opt in SubDepartments)
+                                        @if (string.IsNullOrWhiteSpace(Model.Personal.DepartmentCode))
                                         {
-                                            <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
+                                            <option value="" disabled>Select a department first</option>
+                                        }
+                                        else
+                                        {
+                                            var subDepts = SubDepartments.ToList();
+                                            if (subDepts.Count == 0)
+                                            {
+                                                <option value="" disabled>No sub-departments configured for this department</option>
+                                            }
+                                            else
+                                            {
+                                                @foreach (var opt in subDepts)
+                                                {
+                                                    <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
+                                                }
+                                            }
                                         }
                                     </select>
                                 </label>
@@ -322,7 +337,7 @@
                                     <span class="emp-label">Location</span>
                                     <select @bind="Model.Personal.LocationCode">
                                         <option value="">Select</option>
-                                        @foreach (var opt in Options(MasterCategories.Location))
+                                        @foreach (var opt in LocationOptions)
                                         {
                                             <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
                                         }
@@ -1460,12 +1475,41 @@
     private string PageHeading => IsEditing ? $"Employee — {EmployeeLabel}" : "New Employee";
 
     private IEnumerable<MasterOptionDto> TopDepartments =>
-        Options(MasterCategories.Department).Where(o => string.IsNullOrWhiteSpace(o.ParentCode));
+        Options(MasterCategories.Department)
+            .Where(o => string.IsNullOrWhiteSpace(o.ParentCode))
+            .OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase);
 
     private IEnumerable<MasterOptionDto> SubDepartments =>
         string.IsNullOrWhiteSpace(Model.Personal.DepartmentCode)
             ? []
-            : Options(MasterCategories.Department).Where(o => Same(o.ParentCode, Model.Personal.DepartmentCode));
+            : Options(MasterCategories.Department)
+                .Where(o => Same(o.ParentCode, Model.Personal.DepartmentCode))
+                .OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase);
+
+    private IEnumerable<MasterOptionDto> LocationOptions
+    {
+        get
+        {
+            var activeCities = Options(MasterCategories.Location)
+                .OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var current = Model.Personal.LocationCode;
+            if (!string.IsNullOrWhiteSpace(current)
+                && !activeCities.Any(o => Same(o.Code, current)))
+            {
+                var legacy = AllOptions.FirstOrDefault(o =>
+                    (Same(o.Category, MasterCategories.Location) || Same(o.Category, MasterCategories.StoreLocation))
+                    && Same(o.Code, current));
+                if (legacy is not null)
+                {
+                    activeCities.Add(legacy);
+                }
+            }
+
+            return activeCities;
+        }
+    }
 
     private string MaxDobIso => DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 

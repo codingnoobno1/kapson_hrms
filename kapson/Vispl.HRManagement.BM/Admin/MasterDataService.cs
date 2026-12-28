@@ -42,13 +42,35 @@ public sealed class MasterDataService(IMasterOptionRepository repository) : IMas
         if (parentCategory is null || string.IsNullOrWhiteSpace(option.ParentCode))
             return null;
 
+        var code = option.Code.Trim().ToUpperInvariant();
         var parentCode = option.ParentCode.Trim().ToUpperInvariant();
-        var exists = (await repository.GetAllAsync(tenantKey, cancellationToken))
-            .Any(item => item.Category == parentCategory && item.Code == parentCode);
+        var all = await repository.GetAllAsync(tenantKey, cancellationToken);
 
-        return exists
-            ? parentCode
-            : throw new ArgumentException($"'{parentCode}' is not a {MasterCategories.DisplayName(parentCategory)}.", nameof(option));
+        var parent = all.FirstOrDefault(item =>
+            string.Equals(item.Category, parentCategory, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.Code, parentCode, StringComparison.OrdinalIgnoreCase));
+
+        if (parent is null)
+            throw new ArgumentException($"'{parentCode}' is not a {MasterCategories.DisplayName(parentCategory)}.", nameof(option));
+
+        // Guard Department -> Sub-Department hierarchy so it stays strictly 2 levels (BUG-1444).
+        if (string.Equals(option.Category, MasterCategories.Department, StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.Equals(code, parentCode, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("A department cannot be its own parent department.", nameof(option));
+
+            if (!string.IsNullOrWhiteSpace(parent.ParentCode))
+                throw new ArgumentException($"'{parent.Name}' is already a sub-department and cannot be selected as a parent department.", nameof(option));
+
+            var hasChildren = all.Any(item =>
+                string.Equals(item.Category, MasterCategories.Department, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(item.ParentCode, code, StringComparison.OrdinalIgnoreCase));
+
+            if (hasChildren)
+                throw new ArgumentException($"'{option.Name.Trim()}' already has sub-departments and must remain a top-level department.", nameof(option));
+        }
+
+        return parentCode;
     }
 
     private static MasterOptionDto ToDto(MasterOptionRecord item) => new()
