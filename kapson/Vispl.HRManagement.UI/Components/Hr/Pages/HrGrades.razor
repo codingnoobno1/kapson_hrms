@@ -1,0 +1,1272 @@
+@page "/hr/settings/masters/grade"
+@page "/hr/{TenantKey}/settings/masters/grade"
+@attribute [Authorize(Policy = "HrPortal")]
+@using Vispl.HRManagement.BM.ITF.Mobile
+@using Vispl.HRManagement.Contracts.Mobile.Employee
+@inject IMasterDataService MasterDataService
+@inject IDesignationService DesignationService
+@inject IEmployeeWorkspaceService EmployeeWorkspace
+@inject IMobileEmployeeService MobileEmployees
+@inject HrPortalCaller PortalCaller
+@inject HrToastService Toast
+@inject IJSRuntime JS
+
+<PageTitle>Grade | HR Portal</PageTitle>
+
+<HrSettingsPage TenantKey="@TenantKey" Title="Grade" Error="@PageError">
+    <section class="hr-panel hr-crud-card hr-grade-card">
+        <div class="hr-grade-master-head">
+            <h2>Grade</h2>
+
+            <div class="hr-grade-master-controls">
+                @if (States.Count > 0)
+                {
+                    <label class="hr-grade-filter">
+                        <span>Choose State:</span>
+                        <select value="@SelectedStateCode" @onchange="OnStateChanged" aria-label="Choose State">
+                            @foreach (var state in States)
+                            {
+                                <option value="@state.Code">@state.Name.ToUpperInvariant()</option>
+                            }
+                        </select>
+                    </label>
+                }
+
+                <div class="hr-crud-tools">
+                    <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh"
+                            @onclick="LoadAsync" disabled="@IsBusy">
+                        <HrIcon Name="refresh" />
+                    </button>
+                    <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button"
+                            title="Search" aria-label="Search" @onclick="ToggleSearch">
+                        <HrIcon Name="search" />
+                    </button>
+                    <div class="hr-overflow">
+                        <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
+                                title="More options" aria-label="More options"
+                                @onclick="() => ShowOverflow = !ShowOverflow">
+                            <HrIcon Name="more-vertical" />
+                        </button>
+                        @if (ShowOverflow)
+                        {
+                            <div class="hr-overflow-menu">
+                                <label class="hr-check">
+                                    <input type="checkbox" checked="@ShowInactive"
+                                           @onchange="e => { ShowInactive = e.Value is true; ShowOverflow = false; }" />
+                                    <span>Show inactive</span>
+                                </label>
+                            </div>
+                        }
+                    </div>
+                    @if (CanManage)
+                    {
+                        <button class="hr-button small" type="button" data-master-add="true" @onclick="OpenAddModal">
+                            <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Grade
+                        </button>
+                        <button class="hr-button small ghost" type="button" @onclick="OpenOrderModal"
+                                disabled="@(VisibleRows.Count < 2)">
+                            <HrIcon Name="move" Size="14" /> Set Order
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+
+        @if (ShowSearch)
+        {
+            <input class="hr-crud-search" type="search" placeholder="Search by grade name, short name, or holiday benefit..."
+                   value="@Search" @oninput="e => Search = e.Value?.ToString() ?? string.Empty" />
+        }
+
+        @if (ListError is not null)
+        {
+            <div class="hr-alert error compact" style="margin-bottom:12px;">@ListError</div>
+        }
+
+        @if (IsBusy)
+        {
+            <div class="hr-table-skeleton">
+                @for (var i = 0; i < 6; i++)
+                {
+                    <span></span>
+                }
+            </div>
+        }
+        else
+        {
+            var rows = VisibleRows;
+            <div class="hr-table-scroll hr-grade-table-wrap">
+                <table class="hr-table hr-crud-table hr-grade-master-table">
+                    <thead>
+                        <tr>
+                            <th class="hr-col-narrow">S.No.</th>
+                            <th>Grade Name</th>
+                            <th>Grade Short Name</th>
+                            <th>Minimum Basic Salary</th>
+                            <th>Maximum Basic Salary</th>
+                            <th>Fixed Basic Salary</th>
+                            <th>Holiday Benefit</th>
+                            <th class="hr-grade-col-leaves">No. Of Leaves To Cancel Benefit Of Allowed Leaves</th>
+                            @if (CanManage)
+                            {
+                                <th class="hr-col-actions">Actions</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (rows.Count == 0)
+                        {
+                            <tr class="hr-crud-empty-row">
+                                <td colspan="@(CanManage ? 9 : 8)">
+                                    @(AllGrades.Count == 0
+                                        ? "No grades configured yet. Click '+ Add Grade' to add one."
+                                        : "No grades match this state or search filter.")
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @for (var i = 0; i < rows.Count; i++)
+                            {
+                                var item = rows[i];
+                                var idx = i;
+                                var isSelected = SelectedGradeId == item.Id;
+
+                                <tr class="@(isSelected ? "hr-grade-row-selected" : null) @(!item.IsActive ? "hr-grade-row-inactive" : null)"
+                                    @onclick="() => SelectRow(item.Id)">
+                                    <td class="hr-col-narrow">@(idx + 1)</td>
+                                    <td class="hr-grade-name-cell">
+                                        @item.Name
+                                        @if (!item.IsActive)
+                                        {
+                                            <span class="hr-grade-inactive-tag">Inactive</span>
+                                        }
+                                    </td>
+                                    <td>@GradeMetadataHelper.ShortNameOf(item)</td>
+                                    <td>@GradeMetadataHelper.MinBasicOf(item)</td>
+                                    <td>@GradeMetadataHelper.MaxBasicOf(item)</td>
+                                    <td>@GradeMetadataHelper.FixedBasicOf(item)</td>
+                                    <td>@GradeMetadataHelper.HolidayBenefitOf(item)</td>
+                                    <td>@GradeMetadataHelper.CancelBenefitLeavesOf(item)</td>
+                                    @if (CanManage)
+                                    {
+                                        <td class="hr-col-actions" @onclick:stopPropagation="true">
+                                            <button class="hr-action-icon" type="button" title="Edit" aria-label="Edit @item.Name"
+                                                    @onclick="() => OpenEditModal(item)">
+                                                <HrIcon Name="edit" Size="17" />
+                                            </button>
+                                            <button class="hr-action-icon danger" type="button" title="Delete" aria-label="Delete @item.Name"
+                                                    @onclick="() => AskDelete(item)">
+                                                <HrIcon Name="trash" Size="17" />
+                                            </button>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (CanManage)
+            {
+                <div class="hr-grade-footer">
+                    <button type="button" class="hr-grade-btn-slate"
+                            disabled="@(ActiveGrades.Count == 0 || IsSaving)"
+                            @onclick="OpenAllocateModal">
+                        <HrIcon Name="globe" Size="15" /> Allocate Selected Grade to All State
+                    </button>
+                    <button type="button" class="hr-grade-btn-primary"
+                            disabled="@(ActiveGrades.Count == 0 || IsSaving)"
+                            @onclick="OpenAssignEmployeesModalAsync">
+                        <HrIcon Name="users" Size="15" /> Assign Employees to Grade
+                    </button>
+                </div>
+            }
+        }
+    </section>
+</HrSettingsPage>
+
+@* ---- Add New Grade / Edit Grade Modal (Exact Figma M02-grade-add-modal.jpg) ---- *@
+@if (Editor is { } form)
+{
+    var isNew = form.Id == 0;
+    var modalTitle = isNew ? "Add New Grade" : "Edit Grade";
+    var benefitChoices = BenefitOptionsFor(form.HolidayBenefit);
+
+    <div class="hr-modal-backdrop" @onclick="CloseEditor"></div>
+
+    <div class="hr-modal hr-grade-editor-modal" role="dialog" aria-modal="true" data-master-form="true" aria-label="@modalTitle">
+        <div class="hr-modal-head">
+            <h2>@modalTitle</h2>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseEditor">✕</button>
+        </div>
+
+        <form @onsubmit="SaveGradeAsync" @onsubmit:preventDefault novalidate class="hr-modal-form">
+            <div class="hr-modal-body">
+                @if (SaveError is not null)
+                {
+                    <div class="hr-alert error compact" role="alert" style="margin-bottom:12px;">@SaveError</div>
+                }
+
+                <h3 class="hr-modal-section-title">Basic Information</h3>
+                <div class="hr-form-grid">
+                    <label>
+                        <span>Grade Name<span class="hr-req">*</span></span>
+                        <input type="text"
+                               data-autofocus="true"
+                               value="@form.GradeName"
+                               @oninput="OnGradeNameInput"
+                               maxlength="160"
+                               autocomplete="off"
+                               placeholder="e.g., Grade 1"
+                               class="@InvalidClass("gradeName")"
+                               aria-invalid="@HasErrorAttr("gradeName")" />
+                        @if (FieldError("gradeName") is { } nameErr) { <small class="hr-field-err">@nameErr</small> }
+                    </label>
+                    <label>
+                        <span>Grade Short Name<span class="hr-req">*</span></span>
+                        <input type="text"
+                               value="@form.GradeShortName"
+                               @oninput="OnGradeShortNameInput"
+                               maxlength="50"
+                               autocomplete="off"
+                               placeholder="e.g., GR 1"
+                               class="@InvalidClass("gradeShortName")"
+                               aria-invalid="@HasErrorAttr("gradeShortName")" />
+                        @if (FieldError("gradeShortName") is { } shortErr) { <small class="hr-field-err">@shortErr</small> }
+                    </label>
+                </div>
+
+                <h3 class="hr-modal-section-title">Salary Information</h3>
+                <div class="hr-form-grid">
+                    <label>
+                        Minimum Basic Salary
+                        <input type="number"
+                               min="0"
+                               step="any"
+                               value="@form.MinBasicSalary"
+                               @oninput='e => SetNumericField("minBasic", e.Value, v => form.MinBasicSalary = v)'
+                               class="@InvalidClass("minBasic")"
+                               aria-invalid="@HasErrorAttr("minBasic")" />
+                        @if (FieldError("minBasic") is { } minErr) { <small class="hr-field-err">@minErr</small> }
+                    </label>
+                    <label>
+                        Maximum Basic Salary
+                        <input type="number"
+                               min="0"
+                               step="any"
+                               value="@form.MaxBasicSalary"
+                               @oninput='e => SetNumericField("maxBasic", e.Value, v => form.MaxBasicSalary = v)'
+                               class="@InvalidClass("maxBasic")"
+                               aria-invalid="@HasErrorAttr("maxBasic")" />
+                        @if (FieldError("maxBasic") is { } maxErr) { <small class="hr-field-err">@maxErr</small> }
+                    </label>
+                    <label>
+                        Fixed Basic Salary
+                        <input type="number"
+                               min="0"
+                               step="any"
+                               value="@form.FixedBasicSalary"
+                               @oninput='e => SetNumericField("fixedBasic", e.Value, v => form.FixedBasicSalary = v)'
+                               class="@InvalidClass("fixedBasic")"
+                               aria-invalid="@HasErrorAttr("fixedBasic")" />
+                        @if (FieldError("fixedBasic") is { } fixErr) { <small class="hr-field-err">@fixErr</small> }
+                    </label>
+                </div>
+
+                <h3 class="hr-modal-section-title">Benefits</h3>
+                <div class="hr-form-grid">
+                    <label>
+                        <span>Holiday Benefit<span class="hr-req">*</span></span>
+                        <select value="@form.HolidayBenefit"
+                                @onchange="OnHolidayBenefitChanged"
+                                class="@InvalidClass("holidayBenefit")"
+                                aria-invalid="@HasErrorAttr("holidayBenefit")">
+                            <option value="">Select Holiday Benefit</option>
+                            @foreach (var opt in benefitChoices)
+                            {
+                                <option value="@opt">@opt</option>
+                            }
+                        </select>
+                        @if (FieldError("holidayBenefit") is { } hbErr) { <small class="hr-field-err">@hbErr</small> }
+                    </label>
+                    <label>
+                        <span>Leave Allowed (Per Month)<span class="hr-req">*</span></span>
+                        <input type="number"
+                               min="0"
+                               step="any"
+                               value="@form.LeaveAllowedPerMonth"
+                               @oninput='e => SetNumericField("leaveAllowedMonth", e.Value, v => form.LeaveAllowedPerMonth = v)'
+                               class="@InvalidClass("leaveAllowedMonth")"
+                               aria-invalid="@HasErrorAttr("leaveAllowedMonth")" />
+                        @if (FieldError("leaveAllowedMonth") is { } laErr) { <small class="hr-field-err">@laErr</small> }
+                    </label>
+                    <label>
+                        <span>No. Of Leaves To Cancel Benefit Of Allowed Leaves<span class="hr-req">*</span></span>
+                        <input type="number"
+                               min="0"
+                               step="any"
+                               value="@form.CancelBenefitLeaves"
+                               @oninput='e => SetNumericField("cancelBenefitLeaves", e.Value, v => form.CancelBenefitLeaves = v)'
+                               class="@InvalidClass("cancelBenefitLeaves")"
+                               aria-invalid="@HasErrorAttr("cancelBenefitLeaves")" />
+                        @if (FieldError("cancelBenefitLeaves") is { } cbErr) { <small class="hr-field-err">@cbErr</small> }
+                    </label>
+                </div>
+            </div>
+
+            <div class="hr-order-modal-foot hr-grade-modal-foot">
+                <button type="button" class="hr-order-btn cancel" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">
+                    <span aria-hidden="true">✕</span> Cancel
+                </button>
+                <button type="submit" class="hr-order-btn save" data-master-save="true" disabled="@IsSaving">
+                    <HrIcon Name="save" Size="15" /> @(IsSaving ? "Saving…" : "Save")
+                </button>
+            </div>
+        </form>
+    </div>
+}
+
+@* ---- Allocate Selected Grade to All State Modal (Exact Figma M03-grade-allocate-all-state-modal.jpg) ---- *@
+@if (ShowAllocateModal)
+{
+    var allocateRows = AllocateGradeRows;
+    var allChecked = allocateRows.Count > 0 && allocateRows.All(g => SelectedAllocateGradeIds.Contains(g.Id));
+
+    <div class="hr-modal-backdrop" @onclick="CloseAllocateModal"></div>
+
+    <div class="hr-modal hr-grade-allocate-modal" role="dialog" aria-modal="true" aria-label="Allocate Selected Grade to All State">
+        <div class="hr-modal-head">
+            <h2>Allocate Selected Grade to All State</h2>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseAllocateModal">✕</button>
+        </div>
+        <div class="hr-modal-body hr-grade-modal-table-body">
+            @if (ModalActionError is not null)
+            {
+                <div class="hr-alert error compact" role="alert" style="margin-bottom:12px;">@ModalActionError</div>
+            }
+
+            <div class="hr-table-scroll hr-grade-modal-table-wrap">
+                <table class="hr-table hr-crud-table hr-grade-select-table">
+                    <thead>
+                        <tr>
+                            <th class="hr-grade-col-check">
+                                <input type="checkbox"
+                                       class="hr-grade-checkbox"
+                                       checked="@allChecked"
+                                       aria-label="Select all grades"
+                                       @onchange="e => ToggleAllAllocateGrades(e.Value is true)" />
+                            </th>
+                            <th>Grade Name</th>
+                            <th>Grade Short Name</th>
+                            <th>Minimum Basic Salary</th>
+                            <th>Maximum Basic Salary</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (allocateRows.Count == 0)
+                        {
+                            <tr class="hr-crud-empty-row">
+                                <td colspan="5">No active grades available to allocate.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var g in allocateRows)
+                            {
+                                var grade = g;
+                                var isChecked = SelectedAllocateGradeIds.Contains(grade.Id);
+                                <tr class="@(isChecked ? "hr-grade-row-selected" : null)"
+                                    @onclick="() => ToggleAllocateGrade(grade.Id, !isChecked)">
+                                    <td class="hr-grade-col-check" @onclick:stopPropagation="true">
+                                        <input type="checkbox"
+                                               class="hr-grade-checkbox"
+                                               checked="@isChecked"
+                                               aria-label="Select @grade.Name"
+                                               @onchange="e => ToggleAllocateGrade(grade.Id, e.Value is true)" />
+                                    </td>
+                                    <td class="hr-grade-name-cell">@grade.Name</td>
+                                    <td>@GradeMetadataHelper.ShortNameOf(grade)</td>
+                                    <td>@GradeMetadataHelper.MinBasicOf(grade)</td>
+                                    <td>@GradeMetadataHelper.MaxBasicOf(grade)</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="hr-order-modal-foot hr-grade-modal-foot">
+            <button type="button" class="hr-order-btn cancel" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseAllocateModal">
+                <span aria-hidden="true">✕</span> Cancel
+            </button>
+            <button type="button" class="hr-order-btn save" disabled="@IsSaving" @onclick="ConfirmAllocateAllStatesAsync">
+                <HrIcon Name="check-square" Size="15" /> @(IsSaving ? "Allocating…" : "Allocate")
+            </button>
+        </div>
+    </div>
+}
+
+@* ---- Assign Employees to Grade Modal (Exact Figma M04-grade-assign-employees-modal.jpg) ---- *@
+@if (ShowAssignModal)
+{
+    var filteredEmployees = FilteredAssignableEmployees;
+    var allEmpChecked = filteredEmployees.Count > 0 && filteredEmployees.All(e => SelectedEmployeeIds.Contains(e.EmployeeId));
+
+    <div class="hr-modal-backdrop" @onclick="CloseAssignModal"></div>
+
+    <div class="hr-modal hr-grade-assign-modal" role="dialog" aria-modal="true" aria-label="Assign Employees to Grade">
+        <div class="hr-modal-head">
+            <h2>Assign Employees to Grade</h2>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseAssignModal">✕</button>
+        </div>
+        <div class="hr-modal-body">
+            @if (ModalActionError is not null)
+            {
+                <div class="hr-alert error compact" role="alert" style="margin-bottom:12px;">@ModalActionError</div>
+            }
+
+            <div class="hr-form-grid hr-grade-assign-filters">
+                <label>
+                    <span>Grade Name<span class="hr-req">*</span></span>
+                    <select value="@AssignTargetGradeCode"
+                            @onchange="OnAssignGradeChanged"
+                            class="@(AssignGradeError ? "hr-field-invalid" : null)"
+                            aria-invalid="@(AssignGradeError ? "true" : null)">
+                        <option value="">Select</option>
+                        @foreach (var g in ActiveGrades)
+                        {
+                            <option value="@g.Code">@g.Name</option>
+                        }
+                    </select>
+                </label>
+                <div class="hr-grade-filter-spacer" aria-hidden="true"></div>
+
+                <label>
+                    <span>Division</span>
+                    <select value="@DraftFilterDivision" @onchange="e => DraftFilterDivision = e.Value?.ToString() ?? string.Empty">
+                        <option value="">Select</option>
+                        @foreach (var div in Divisions)
+                        {
+                            <option value="@div.Code">@div.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    <span>Department</span>
+                    <select value="@DraftFilterDepartment" @onchange="e => DraftFilterDepartment = e.Value?.ToString() ?? string.Empty">
+                        <option value="">Select</option>
+                        @foreach (var dept in Departments)
+                        {
+                            <option value="@dept.Code">@dept.Name</option>
+                        }
+                    </select>
+                </label>
+
+                <label>
+                    <span>Designation</span>
+                    <select value="@DraftFilterDesignation" @onchange="e => DraftFilterDesignation = e.Value?.ToString() ?? string.Empty">
+                        <option value="">Select</option>
+                        @foreach (var desig in DesignationFilterOptions)
+                        {
+                            <option value="@desig">@desig</option>
+                        }
+                    </select>
+                </label>
+                <div class="hr-grade-apply-wrap">
+                    <button type="button" class="hr-grade-apply-btn" @onclick="ApplyEmployeeFilters" disabled="@IsLoadingEmployees">
+                        <HrIcon Name="sliders" Size="14" /> Apply Filters
+                    </button>
+                </div>
+            </div>
+
+            @if (IsLoadingEmployees)
+            {
+                <div class="hr-table-skeleton" style="margin-top:14px;">
+                    <span></span><span></span><span></span><span></span>
+                </div>
+            }
+            else
+            {
+                <div class="hr-table-scroll hr-grade-assign-table-wrap">
+                    <table class="hr-table hr-crud-table hr-grade-select-table">
+                        <thead>
+                            <tr>
+                                <th class="hr-grade-col-check">
+                                    <input type="checkbox"
+                                           class="hr-grade-checkbox"
+                                           checked="@allEmpChecked"
+                                           aria-label="Select all employees"
+                                           @onchange="e => ToggleAllFilteredEmployees(e.Value is true)" />
+                                </th>
+                                <th>Employee Name</th>
+                                <th>Employee Id</th>
+                                <th>Department</th>
+                                <th>Designation</th>
+                                <th>Reporting Manager</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (filteredEmployees.Count == 0)
+                            {
+                                <tr class="hr-crud-empty-row">
+                                    <td colspan="6">No employees match the selected filters.</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var emp in filteredEmployees)
+                                {
+                                    var row = emp;
+                                    var isChecked = SelectedEmployeeIds.Contains(row.EmployeeId);
+                                    <tr class="@(isChecked ? "hr-grade-row-selected" : null)"
+                                        @onclick="() => ToggleEmployeeSelection(row.EmployeeId, !isChecked)">
+                                        <td class="hr-grade-col-check" @onclick:stopPropagation="true">
+                                            <input type="checkbox"
+                                                   class="hr-grade-checkbox"
+                                                   checked="@isChecked"
+                                                   aria-label="Select @row.DisplayName"
+                                                   @onchange="e => ToggleEmployeeSelection(row.EmployeeId, e.Value is true)" />
+                                        </td>
+                                        <td class="hr-grade-name-cell">@row.DisplayName</td>
+                                        <td>@row.EmployeeNumber</td>
+                                        <td>@row.DepartmentName</td>
+                                        <td>@(string.IsNullOrWhiteSpace(row.Designation) ? "—" : row.Designation)</td>
+                                        <td>@(string.IsNullOrWhiteSpace(row.ManagerName) ? "—" : row.ManagerName)</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+        <div class="hr-order-modal-foot hr-grade-modal-foot">
+            <button type="button" class="hr-order-btn cancel" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseAssignModal">
+                <span aria-hidden="true">✕</span> Cancel
+            </button>
+            <button type="button" class="hr-order-btn save" disabled="@IsSaving" @onclick="SaveAssignEmployeesAsync">
+                <HrIcon Name="check-square" Size="15" /> @(IsSaving ? "Assigning…" : "Assign")
+            </button>
+        </div>
+    </div>
+}
+
+@* ---- Delete Grade Confirmation Modal ---- *@
+@if (PendingDelete is { } doomed)
+{
+    <div class="hr-modal-backdrop" @onclick="CloseDelete"></div>
+
+    <div class="hr-modal hr-modal-small" role="dialog" aria-modal="true" aria-label="Delete Grade">
+        <div class="hr-modal-head">
+            <h2>Delete Grade</h2>
+            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseDelete">✕</button>
+        </div>
+        <div class="hr-modal-body">
+            <p>
+                Delete <strong>@doomed.Name</strong> (@GradeMetadataHelper.ShortNameOf(doomed))?
+                Existing employee and payroll records remain untouched; the grade is marked inactive and can be viewed via “Show inactive”.
+            </p>
+        </div>
+        <div class="hr-order-modal-foot hr-grade-modal-foot">
+            <button type="button" class="hr-order-btn cancel" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseDelete">
+                <span aria-hidden="true">✕</span> Cancel
+            </button>
+            <button type="button" class="hr-button small danger" disabled="@IsSaving" @onclick="ConfirmDeleteAsync">
+                @(IsSaving ? "Deleting…" : "Delete")
+            </button>
+        </div>
+    </div>
+}
+
+<HrSetOrderModal TItem="MasterOptionDto"
+                 IsOpen="@IsOrderOpen"
+                 EntityLabel="Grade"
+                 Items="@OrderDraft"
+                 LabelSelector="@(m => m.Name)"
+                 IsSaving="@IsSaving"
+                 OnCancel="CloseOrderModal"
+                 OnSave="SaveOrderAsync" />
+
+@code {
+    [Parameter] public string? TenantKey { get; set; }
+
+    private string _resolvedTenantKey = string.Empty;
+    private bool CanManage;
+    private bool IsBusy = true;
+    private bool IsSaving;
+    private string? PageError;
+    private string? ListError;
+    private string? SaveError;
+    private string? ModalActionError;
+
+    private List<MasterOptionDto> AllGrades = [];
+    private List<MasterOptionDto> States = [];
+    private List<MasterOptionDto> Divisions = [];
+    private List<MasterOptionDto> Departments = [];
+    private List<DesignationDto> Designations = [];
+    private string SelectedStateCode = string.Empty;
+    private long? SelectedGradeId;
+
+    private bool ShowSearch;
+    private bool ShowOverflow;
+    private bool ShowInactive;
+    private string Search = string.Empty;
+
+    private GradeMetadataHelper.GradeFormModel? Editor;
+    private MasterOptionDto? EditingOriginal;
+    private Dictionary<string, string> FieldErrors = new(StringComparer.OrdinalIgnoreCase);
+    private bool _focusEditorPending;
+    private bool _focusInvalidPending;
+
+    private MasterOptionDto? PendingDelete;
+    private bool IsOrderOpen;
+    private List<MasterOptionDto> OrderDraft = [];
+
+    private bool ShowAllocateModal;
+    private readonly HashSet<long> SelectedAllocateGradeIds = [];
+
+    private bool ShowAssignModal;
+    private bool IsLoadingEmployees;
+    private bool AssignGradeError;
+    private string AssignTargetGradeCode = string.Empty;
+    private string DraftFilterDivision = string.Empty;
+    private string DraftFilterDepartment = string.Empty;
+    private string DraftFilterDesignation = string.Empty;
+    private string AppliedFilterDivision = string.Empty;
+    private string AppliedFilterDepartment = string.Empty;
+    private string AppliedFilterDesignation = string.Empty;
+    private List<EmployeeExplorerRowDto> AssignableEmployees = [];
+    private readonly HashSet<string> SelectedEmployeeIds = new(StringComparer.OrdinalIgnoreCase);
+
+    private List<MasterOptionDto> ActiveGrades =>
+        AllGrades.Where(g => g.IsActive).ToList();
+
+    private List<MasterOptionDto> AllocateGradeRows =>
+        VisibleRows.Where(g => g.IsActive).ToList() is { Count: > 0 } stateVisible
+            ? stateVisible
+            : ActiveGrades;
+
+    private List<string> DesignationFilterOptions =>
+        Designations
+            .Where(d => d.IsActive && !string.IsNullOrWhiteSpace(d.Name))
+            .Select(d => d.Name.Trim())
+            .Concat(AssignableEmployees
+                .Where(e => !string.IsNullOrWhiteSpace(e.Designation))
+                .Select(e => e.Designation!.Trim()))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private List<MasterOptionDto> VisibleRows
+    {
+        get
+        {
+            var term = Search.Trim();
+            return AllGrades
+                .Where(g => ShowInactive || g.IsActive)
+                .Where(g => GradeMetadataHelper.MatchesState(g, SelectedStateCode))
+                .Where(g => term.Length == 0
+                            || g.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || g.Code.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || GradeMetadataHelper.ShortNameOf(g).Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || GradeMetadataHelper.HolidayBenefitOf(g).Contains(term, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    private List<EmployeeExplorerRowDto> FilteredAssignableEmployees =>
+        AssignableEmployees
+            .Where(e => string.IsNullOrWhiteSpace(AppliedFilterDivision)
+                        || string.Equals(e.DivisionCode, AppliedFilterDivision, StringComparison.OrdinalIgnoreCase))
+            .Where(e => string.IsNullOrWhiteSpace(AppliedFilterDepartment)
+                        || string.Equals(e.DepartmentCode, AppliedFilterDepartment, StringComparison.OrdinalIgnoreCase))
+            .Where(e => string.IsNullOrWhiteSpace(AppliedFilterDesignation)
+                        || string.Equals(e.Designation?.Trim(), AppliedFilterDesignation, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInvalidPending)
+        {
+            _focusInvalidPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirstInvalid", ".hr-modal");
+        }
+        else if (_focusEditorPending)
+        {
+            _focusEditorPending = false;
+            await SafeInvokeFocusAsync("hrForms.focusFirst", ".hr-modal");
+        }
+    }
+
+    private async Task SafeInvokeFocusAsync(string fn, string selector)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(fn, selector);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task LoadAsync()
+    {
+        IsBusy = true;
+        PageError = null;
+        ListError = null;
+
+        try
+        {
+            var caller = await PortalCaller.GetAsync();
+            _resolvedTenantKey = caller.TenantKey;
+            CanManage = await PortalCaller.HasAsync("MASTERS.MANAGE");
+
+            var all = await MasterDataService.GetAllAsync(_resolvedTenantKey, CancellationToken.None);
+
+            States = all
+                .Where(o => string.Equals(o.Category, MasterCategories.State, StringComparison.OrdinalIgnoreCase) && o.IsActive)
+                .OrderBy(o => o.SortOrder)
+                .ThenBy(o => o.Name)
+                .ToList();
+
+            Divisions = all
+                .Where(o => string.Equals(o.Category, MasterCategories.Division, StringComparison.OrdinalIgnoreCase) && o.IsActive)
+                .OrderBy(o => o.SortOrder)
+                .ThenBy(o => o.Name)
+                .ToList();
+
+            Departments = all
+                .Where(o => string.Equals(o.Category, MasterCategories.Department, StringComparison.OrdinalIgnoreCase)
+                            && o.IsActive
+                            && string.IsNullOrWhiteSpace(o.ParentCode))
+                .OrderBy(o => o.SortOrder)
+                .ThenBy(o => o.Name)
+                .ToList();
+
+            Designations = (await DesignationService.GetAllAsync(_resolvedTenantKey, CancellationToken.None)).ToList();
+
+            if (States.Count == 0)
+            {
+                SelectedStateCode = string.Empty;
+            }
+            else if (!States.Any(s => string.Equals(s.Code, SelectedStateCode, StringComparison.OrdinalIgnoreCase)))
+            {
+                SelectedStateCode = States[0].Code;
+            }
+
+            AllGrades = all
+                .Where(o => string.Equals(o.Category, MasterCategories.Grade, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(o => o.SortOrder)
+                .ThenBy(o => o.Name)
+                .ToList();
+
+            if (SelectedGradeId.HasValue && !AllGrades.Any(g => g.Id == SelectedGradeId.Value))
+            {
+                SelectedGradeId = null;
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            PageError = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            ListError = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void OnStateChanged(ChangeEventArgs e)
+    {
+        SelectedStateCode = e.Value?.ToString() ?? string.Empty;
+        if (SelectedGradeId.HasValue && !VisibleRows.Any(g => g.Id == SelectedGradeId.Value))
+        {
+            SelectedGradeId = null;
+        }
+    }
+
+    private void ToggleSearch()
+    {
+        ShowSearch = !ShowSearch;
+        if (!ShowSearch)
+        {
+            Search = string.Empty;
+        }
+    }
+
+    private void SelectRow(long gradeId)
+    {
+        SelectedGradeId = SelectedGradeId == gradeId ? null : gradeId;
+    }
+
+    private void OpenAddModal()
+    {
+        SaveError = null;
+        FieldErrors.Clear();
+        EditingOriginal = null;
+        var nextOrder = AllGrades.Count == 0 ? 1 : AllGrades.Max(g => g.SortOrder) + 1;
+        Editor = GradeMetadataHelper.CreateNew(nextOrder, SelectedStateCode);
+        _focusEditorPending = true;
+    }
+
+    private void OpenEditModal(MasterOptionDto item)
+    {
+        SaveError = null;
+        FieldErrors.Clear();
+        EditingOriginal = item;
+        Editor = GradeMetadataHelper.FromOption(item);
+        _focusEditorPending = true;
+    }
+
+    private void CloseEditor()
+    {
+        if (IsSaving) return;
+        Editor = null;
+        EditingOriginal = null;
+        SaveError = null;
+        FieldErrors.Clear();
+    }
+
+    private void OnGradeNameInput(ChangeEventArgs e)
+    {
+        if (Editor is null) return;
+        Editor.GradeName = e.Value?.ToString() ?? string.Empty;
+        FieldErrors.Remove("gradeName");
+    }
+
+    private void OnGradeShortNameInput(ChangeEventArgs e)
+    {
+        if (Editor is null) return;
+        Editor.GradeShortName = e.Value?.ToString() ?? string.Empty;
+        FieldErrors.Remove("gradeShortName");
+    }
+
+    private void OnHolidayBenefitChanged(ChangeEventArgs e)
+    {
+        if (Editor is null) return;
+        Editor.HolidayBenefit = e.Value?.ToString() ?? string.Empty;
+        FieldErrors.Remove("holidayBenefit");
+    }
+
+    private void SetNumericField(string key, object? raw, Action<string> assign)
+    {
+        assign(raw?.ToString() ?? string.Empty);
+        FieldErrors.Remove(key);
+    }
+
+    private static IReadOnlyList<string> BenefitOptionsFor(string? currentValue)
+    {
+        if (string.IsNullOrWhiteSpace(currentValue) ||
+            GradeMetadataHelper.HolidayBenefitOptions.Contains(currentValue, StringComparer.OrdinalIgnoreCase))
+        {
+            return GradeMetadataHelper.HolidayBenefitOptions;
+        }
+
+        return [.. GradeMetadataHelper.HolidayBenefitOptions, currentValue.Trim()];
+    }
+
+    private async Task SaveGradeAsync()
+    {
+        if (Editor is null || IsSaving) return;
+
+        FieldErrors = GradeMetadataHelper.ValidateForm(Editor, AllGrades);
+        if (FieldErrors.Count > 0)
+        {
+            SaveError = FieldErrors.Values.First();
+            _focusInvalidPending = true;
+            return;
+        }
+
+        IsSaving = true;
+        SaveError = null;
+
+        try
+        {
+            var isNew = Editor.Id == 0;
+            var resolvedCode = GradeMetadataHelper.ResolveMasterCode(Editor);
+            var metadataJson = GradeMetadataHelper.SerializeMetadata(Editor, EditingOriginal?.MetadataJson);
+
+            var dto = new MasterOptionDto
+            {
+                Id = Editor.Id,
+                TenantKey = _resolvedTenantKey,
+                Category = MasterCategories.Grade,
+                Code = resolvedCode,
+                Name = Editor.GradeName.Trim(),
+                SortOrder = Editor.SortOrder,
+                ParentCode = EditingOriginal?.ParentCode,
+                Description = EditingOriginal?.Description,
+                MetadataJson = metadataJson,
+                IsActive = Editor.IsActive
+            };
+
+            var savedName = dto.Name;
+            await MasterDataService.SaveAsync(dto, CancellationToken.None);
+            Editor = null;
+            EditingOriginal = null;
+            FieldErrors.Clear();
+            await LoadAsync();
+            Toast.Success($"Grade \"{savedName}\" {(isNew ? "added" : "updated")} successfully.");
+        }
+        catch (Exception ex)
+        {
+            SaveError = ex.Message;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private void AskDelete(MasterOptionDto option) => PendingDelete = option;
+
+    private void CloseDelete()
+    {
+        if (!IsSaving) PendingDelete = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (PendingDelete is not { } doomed || IsSaving) return;
+
+        IsSaving = true;
+        try
+        {
+            var retired = Copy(doomed);
+            retired.IsActive = false;
+            await MasterDataService.SaveAsync(retired, CancellationToken.None);
+            if (SelectedGradeId == doomed.Id) SelectedGradeId = null;
+            PendingDelete = null;
+            await LoadAsync();
+            Toast.Success($"Grade \"{doomed.Name}\" deleted.");
+        }
+        catch (Exception ex)
+        {
+            ListError = ex.Message;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private void OpenOrderModal()
+    {
+        ShowOverflow = false;
+        OrderDraft = VisibleRows.ToList();
+        IsOrderOpen = true;
+    }
+
+    private void CloseOrderModal()
+    {
+        if (!IsSaving) IsOrderOpen = false;
+    }
+
+    private async Task SaveOrderAsync()
+    {
+        if (IsSaving) return;
+        IsSaving = true;
+        ListError = null;
+
+        try
+        {
+            for (var index = 0; index < OrderDraft.Count; index++)
+            {
+                var targetOrder = index + 1;
+                if (OrderDraft[index].SortOrder == targetOrder) continue;
+                var moved = Copy(OrderDraft[index]);
+                moved.SortOrder = targetOrder;
+                await MasterDataService.SaveAsync(moved, CancellationToken.None);
+            }
+
+            IsOrderOpen = false;
+            await LoadAsync();
+            Toast.Success("Grade order saved.");
+        }
+        catch (Exception ex)
+        {
+            ListError = ex.Message;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private void OpenAllocateModal()
+    {
+        ModalActionError = null;
+        SelectedAllocateGradeIds.Clear();
+        var rows = AllocateGradeRows;
+        if (SelectedGradeId.HasValue && rows.Any(g => g.Id == SelectedGradeId.Value))
+        {
+            SelectedAllocateGradeIds.Add(SelectedGradeId.Value);
+        }
+        else if (rows.Count > 0)
+        {
+            SelectedAllocateGradeIds.Add(rows[0].Id);
+        }
+
+        ShowAllocateModal = true;
+    }
+
+    private void ToggleAllocateGrade(long gradeId, bool selected)
+    {
+        ModalActionError = null;
+        if (selected) SelectedAllocateGradeIds.Add(gradeId);
+        else SelectedAllocateGradeIds.Remove(gradeId);
+    }
+
+    private void ToggleAllAllocateGrades(bool selectAll)
+    {
+        ModalActionError = null;
+        SelectedAllocateGradeIds.Clear();
+        if (selectAll)
+        {
+            foreach (var g in AllocateGradeRows)
+            {
+                SelectedAllocateGradeIds.Add(g.Id);
+            }
+        }
+    }
+
+    private void CloseAllocateModal()
+    {
+        if (!IsSaving)
+        {
+            ShowAllocateModal = false;
+            ModalActionError = null;
+            SelectedAllocateGradeIds.Clear();
+        }
+    }
+
+    private async Task ConfirmAllocateAllStatesAsync()
+    {
+        if (IsSaving) return;
+        var targets = AllGrades
+            .Where(g => g.IsActive && SelectedAllocateGradeIds.Contains(g.Id))
+            .ToList();
+
+        if (targets.Count == 0)
+        {
+            ModalActionError = "Please select at least one grade to allocate.";
+            return;
+        }
+
+        IsSaving = true;
+        ModalActionError = null;
+
+        try
+        {
+            var allStateCodes = States.Select(s => s.Code).ToList();
+            foreach (var target in targets)
+            {
+                var updated = Copy(target);
+                updated.MetadataJson = GradeMetadataHelper.AllocateMetadataToAllStates(
+                    target.MetadataJson,
+                    allStateCodes);
+                await MasterDataService.SaveAsync(updated, CancellationToken.None);
+            }
+
+            ShowAllocateModal = false;
+            SelectedAllocateGradeIds.Clear();
+            await LoadAsync();
+            var label = targets.Count == 1
+                ? $"Grade \"{targets[0].Name}\" allocated to all states."
+                : $"{targets.Count} grades allocated to all states.";
+            Toast.Success(label);
+        }
+        catch (Exception ex)
+        {
+            ModalActionError = ex.Message;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private async Task OpenAssignEmployeesModalAsync()
+    {
+        ModalActionError = null;
+        AssignGradeError = false;
+        DraftFilterDivision = string.Empty;
+        DraftFilterDepartment = string.Empty;
+        DraftFilterDesignation = string.Empty;
+        AppliedFilterDivision = string.Empty;
+        AppliedFilterDepartment = string.Empty;
+        AppliedFilterDesignation = string.Empty;
+        SelectedEmployeeIds.Clear();
+
+        var selectedGrade = SelectedGradeId.HasValue
+            ? ActiveGrades.FirstOrDefault(g => g.Id == SelectedGradeId.Value)
+            : null;
+        AssignTargetGradeCode = selectedGrade?.Code ?? string.Empty;
+
+        ShowAssignModal = true;
+        IsLoadingEmployees = true;
+
+        try
+        {
+            var caller = await PortalCaller.GetAsync();
+            var rows = await EmployeeWorkspace.GetExplorerAsync(
+                caller,
+                new EmployeeExplorerQuery(),
+                CancellationToken.None);
+
+            AssignableEmployees = rows
+                .Where(e => e.IsActive && !e.IsDraft)
+                .OrderBy(e => e.DisplayName)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            ModalActionError = ex.Message;
+            AssignableEmployees = [];
+        }
+        finally
+        {
+            IsLoadingEmployees = false;
+        }
+    }
+
+    private void OnAssignGradeChanged(ChangeEventArgs e)
+    {
+        AssignTargetGradeCode = e.Value?.ToString() ?? string.Empty;
+        AssignGradeError = false;
+        ModalActionError = null;
+    }
+
+    private void ApplyEmployeeFilters()
+    {
+        ModalActionError = null;
+        AppliedFilterDivision = DraftFilterDivision;
+        AppliedFilterDepartment = DraftFilterDepartment;
+        AppliedFilterDesignation = DraftFilterDesignation;
+    }
+
+    private void CloseAssignModal()
+    {
+        if (!IsSaving)
+        {
+            ShowAssignModal = false;
+            ModalActionError = null;
+            AssignGradeError = false;
+            SelectedEmployeeIds.Clear();
+        }
+    }
+
+    private void ToggleEmployeeSelection(string employeeId, bool selected)
+    {
+        ModalActionError = null;
+        if (selected) SelectedEmployeeIds.Add(employeeId);
+        else SelectedEmployeeIds.Remove(employeeId);
+    }
+
+    private void ToggleAllFilteredEmployees(bool selectAll)
+    {
+        ModalActionError = null;
+        var filtered = FilteredAssignableEmployees;
+        if (selectAll)
+        {
+            foreach (var emp in filtered)
+            {
+                SelectedEmployeeIds.Add(emp.EmployeeId);
+            }
+        }
+        else
+        {
+            foreach (var emp in filtered)
+            {
+                SelectedEmployeeIds.Remove(emp.EmployeeId);
+            }
+        }
+    }
+
+    private async Task SaveAssignEmployeesAsync()
+    {
+        if (IsSaving) return;
+
+        if (string.IsNullOrWhiteSpace(AssignTargetGradeCode))
+        {
+            AssignGradeError = true;
+            ModalActionError = "Please select a Grade Name.";
+            return;
+        }
+
+        if (SelectedEmployeeIds.Count == 0)
+        {
+            ModalActionError = "Please select at least one employee to assign.";
+            return;
+        }
+
+        IsSaving = true;
+        ModalActionError = null;
+
+        try
+        {
+            var caller = await PortalCaller.GetAsync();
+            var targetGrade = ActiveGrades.FirstOrDefault(g =>
+                string.Equals(g.Code, AssignTargetGradeCode, StringComparison.OrdinalIgnoreCase));
+            var gradeLabel = targetGrade?.Name ?? AssignTargetGradeCode;
+
+            var assignedCount = 0;
+            foreach (var employeeId in SelectedEmployeeIds.ToList())
+            {
+                await MobileEmployees.UpdateEmploymentAsync(
+                    caller,
+                    employeeId,
+                    new UpdateEmployeeEmploymentRequest
+                    {
+                        Grade = AssignTargetGradeCode,
+                        ReasonCode = "GRADE_ASSIGNMENT"
+                    },
+                    CancellationToken.None);
+                assignedCount++;
+            }
+
+            ShowAssignModal = false;
+            SelectedEmployeeIds.Clear();
+            Toast.Success($"Assigned {assignedCount} employee{(assignedCount == 1 ? "" : "s")} to \"{gradeLabel}\".");
+        }
+        catch (Exception ex)
+        {
+            ModalActionError = ex.Message;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private static MasterOptionDto Copy(MasterOptionDto option) => new()
+    {
+        Id = option.Id,
+        TenantKey = option.TenantKey,
+        Category = option.Category,
+        Code = option.Code,
+        Name = option.Name,
+        SortOrder = option.SortOrder,
+        ParentCode = option.ParentCode,
+        Description = option.Description,
+        MetadataJson = option.MetadataJson,
+        IsActive = option.IsActive,
+        UpdatedUtc = option.UpdatedUtc
+    };
+
+    private string? FieldError(string key) =>
+        FieldErrors.TryGetValue(key, out var msg) ? msg : null;
+
+    private string? InvalidClass(string key) =>
+        FieldErrors.ContainsKey(key) ? "hr-field-invalid" : null;
+
+    private string? HasErrorAttr(string key) =>
+        FieldErrors.ContainsKey(key) ? "true" : null;
+}

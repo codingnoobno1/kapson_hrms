@@ -124,8 +124,7 @@ public static class HrMasterRegistry
 
         // Payroll & Compensation
         HrMasterEntry.Dedicated("allowance-deduction", "Allowance/Deduction", "Manage salary allowances & deductions", "💰", PayrollAndCompensation),
-        HrMasterEntry.Generic("grade", "Grade", "Configure employee grades", "📊", PayrollAndCompensation, MasterCategories.Grade)
-            .WithColumns("Grade"),
+        HrMasterEntry.Dedicated("grade", "Grade", "Configure employee grades", "📊", PayrollAndCompensation),
         HrMasterEntry.Dedicated("link-allowances-deductions-with-grade", "Link Allowances / Deductions With Grade", "Allocate Allowances/Deductions with Grade", "📊", PayrollAndCompensation),
 
         // Leave & Attendance

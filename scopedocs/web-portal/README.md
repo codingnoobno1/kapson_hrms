@@ -72,6 +72,17 @@ Locked Figma reference screens for **Add New Employee** (`E01`–`E08`), extract
 | `E07-new-employee-documents.png` | New Employee — Documents |
 | `E08-new-employee-leaving-details.png` | New Employee — Leaving Details |
 
+## Master screen references (fourth capture)
+
+Locked Figma reference screens for System Settings master pages:
+
+| File | Screen |
+|---|---|
+| `M01-grade-master.jpg` | Grade master — state filter, 9-column table, Allocate to All State & Assign Employees actions |
+| `M02-grade-add-modal.jpg` | Add New Grade modal — Basic Information, Salary Information, Benefits |
+| `M03-grade-allocate-all-state-modal.jpg` | Allocate Selected Grade to All State modal — multi-select grade checkbox table |
+| `M04-grade-assign-employees-modal.jpg` | Assign Employees to Grade modal — Grade/Division/Department/Designation filters + employee checkbox table |
+
 ## One thing deliberately ignored
 
 `W01` carries a browser banner reading *"Your desktop is currently shared with …"*. That is the

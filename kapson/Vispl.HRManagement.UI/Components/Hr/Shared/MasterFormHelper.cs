@@ -11,8 +11,6 @@ namespace Vispl.HRManagement.UI.Components.Hr.Shared;
 /// </summary>
 public static partial class MasterFormHelper
 {
-    public const string KeyboardHintText = "Enter Next · Shift+Enter Prev · Ctrl+Enter Save · Esc Cancel";
-
     /// <summary>
     /// Converts a display name into a clean uppercase master code (e.g. "Retail Ops &amp; Stores" -&gt; "RETAIL_OPS_STORES").
     /// </summary>

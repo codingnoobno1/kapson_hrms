@@ -145,7 +145,6 @@
                 </div>
             </div>
             <div class="hr-modal-foot">
-                <span class="hr-kbd-hints">@MasterFormHelper.KeyboardHintText</span>
                 <div class="hr-modal-actions">
                     <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseModal">Cancel</button>
                     <button type="submit" class="hr-button small" data-master-save="true" disabled="@(IsSaving || string.IsNullOrWhiteSpace(SelectedStateCode))">

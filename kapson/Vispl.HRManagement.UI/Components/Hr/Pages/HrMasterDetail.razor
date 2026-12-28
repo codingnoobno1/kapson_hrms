@@ -540,7 +540,6 @@
             </div>
 
             <div class="hr-modal-foot">
-                <span class="hr-kbd-hints">@MasterFormHelper.KeyboardHintText</span>
                 <div class="hr-modal-actions">
                     <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">Cancel</button>
                     @if (editor.Id == 0)
@@ -577,7 +576,6 @@
             </p>
         </div>
         <div class="hr-modal-foot">
-            <span class="hr-kbd-hints">Esc Cancel</span>
             <div class="hr-modal-actions">
                 <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseDelete">Cancel</button>
                 <button type="button" class="hr-button small danger" disabled="@IsSaving" @onclick="ConfirmDeleteAsync">

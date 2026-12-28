@@ -1,3 +1,4 @@
+using Vispl.HRManagement.Contracts.Admin;
 using Vispl.HRManagement.UI.Components.Hr.Shared;
 using Xunit;
 
@@ -106,5 +107,79 @@ public sealed class MasterFormHelperTests
 
         var missingOcc = MasterFormHelper.ValidateMasterMeta("occupation", new Dictionary<string, string>());
         Assert.Contains("occCategory", missingOcc.Keys);
+    }
+
+    [Fact]
+    public void GradeMetadataHelper_PreservesShortNameWithSpaceAndValidatesFigmaFields()
+    {
+        var form = GradeMetadataHelper.CreateNew(nextSortOrder: 1, selectedStateCode: "AP");
+        form.GradeName = "GRADE 1";
+        form.GradeShortName = "GR 1";
+        form.MinBasicSalary = "7900";
+        form.MaxBasicSalary = "14000";
+        form.FixedBasicSalary = "0";
+        form.HolidayBenefit = "Full Day Benefit";
+        form.LeaveAllowedPerMonth = "2";
+        form.CancelBenefitLeaves = "0";
+
+        var errors = GradeMetadataHelper.ValidateForm(form, []);
+        Assert.Empty(errors);
+        Assert.Equal("GR_1", GradeMetadataHelper.ResolveMasterCode(form));
+
+        var saved = new MasterOptionDto
+        {
+            Id = 10,
+            Category = MasterCategories.Grade,
+            Code = GradeMetadataHelper.ResolveMasterCode(form),
+            Name = form.GradeName,
+            MetadataJson = GradeMetadataHelper.SerializeMetadata(form)
+        };
+
+        Assert.Equal("GR 1", GradeMetadataHelper.ShortNameOf(saved));
+        Assert.Equal("7900", GradeMetadataHelper.MinBasicOf(saved));
+        Assert.Equal("14000", GradeMetadataHelper.MaxBasicOf(saved));
+        Assert.Equal("0", GradeMetadataHelper.FixedBasicOf(saved));
+        Assert.Equal("Full Day Benefit", GradeMetadataHelper.HolidayBenefitOf(saved));
+        Assert.Equal("2", GradeMetadataHelper.LeaveAllowedOf(saved));
+        Assert.Equal("0", GradeMetadataHelper.CancelBenefitLeavesOf(saved));
+        Assert.True(GradeMetadataHelper.MatchesState(saved, "AP"));
+        Assert.False(GradeMetadataHelper.MatchesState(saved, "PB"));
+
+        saved.MetadataJson = GradeMetadataHelper.AllocateMetadataToAllStates(saved.MetadataJson, ["AP", "PB", "CH"]);
+        Assert.True(GradeMetadataHelper.IsAllocatedToAllStates(saved));
+        Assert.True(GradeMetadataHelper.MatchesState(saved, "PB"));
+    }
+
+    [Fact]
+    public void GradeMetadataHelper_RejectsMissingBenefitInvertedSalaryAndDuplicates()
+    {
+        var existing = new[]
+        {
+            new MasterOptionDto
+            {
+                Id = 1,
+                Category = MasterCategories.Grade,
+                Code = "GR_1",
+                Name = "GRADE 1",
+                MetadataJson = """{"shortName":"GR 1"}"""
+            }
+        };
+
+        var invalid = GradeMetadataHelper.CreateNew(nextSortOrder: 2, selectedStateCode: "AP");
+        invalid.GradeName = "GRADE 1";
+        invalid.GradeShortName = "GR 1";
+        invalid.MinBasicSalary = "20000";
+        invalid.MaxBasicSalary = "10000";
+        invalid.HolidayBenefit = "";
+
+        var errors = GradeMetadataHelper.ValidateForm(invalid, existing);
+        Assert.Contains("gradeName", errors.Keys);
+        Assert.Contains("gradeShortName", errors.Keys);
+        Assert.Contains("maxBasic", errors.Keys);
+        Assert.Contains("holidayBenefit", errors.Keys);
+
+        // Legacy grade without state metadata still matches any selected state
+        Assert.True(GradeMetadataHelper.MatchesState(existing[0], "ANDHRA_PRADESH"));
+        Assert.Equal(5, GradeMetadataHelper.HolidayBenefitOptions.Count);
     }
 }
