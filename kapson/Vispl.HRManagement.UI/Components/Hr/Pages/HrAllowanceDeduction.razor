@@ -5,6 +5,7 @@
 @inject IMasterDataService MasterDataService
 @inject HrPortalCaller PortalCaller
 @inject HrToastService Toast
+@inject IJSRuntime JS
 
 <PageTitle>Allowance / Deduction | HR Portal</PageTitle>
 
@@ -32,6 +33,16 @@
                         var inactiveDisabled = inactiveCount == 0 && !ShowInactive;
                         <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
                         <div class="hr-overflow-menu" role="menu">
+                            <button type="button"
+                                    class="hr-overflow-action"
+                                    role="menuitem"
+                                    disabled="@(VisibleItems().Count == 0)"
+                                    title="@(VisibleItems().Count == 0 ? "No records to export" : "Export Allowance / Deduction to CSV")"
+                                    @onclick="ExportAsync">
+                                <HrIcon Name="download" Size="14" />
+                                <span>Export</span>
+                            </button>
+                            <div class="hr-overflow-divider" role="separator"></div>
                             <label class="hr-overflow-option @(inactiveDisabled ? "is-disabled" : null)"
                                    title="@(inactiveDisabled ? "No inactive items to display" : "Include inactive items in this table")">
                                 <input type="checkbox"
@@ -637,5 +648,30 @@
         {
             Toast.Info("No inactive items found.");
         }
+    }
+
+    private async Task ExportAsync()
+    {
+        ShowOverflow = false;
+        var rows = VisibleItems();
+        if (rows.Count == 0)
+        {
+            Toast.Info("No allowance or deduction records to export.");
+            return;
+        }
+
+        var headers = new[] { "S.No.", "Allowance/Deduction Name", "Account Type", "Rounding Mode", "Apply Max Limit", "For Present Days" };
+        var csvRows = rows.Select((item, i) => (IReadOnlyList<string?>)
+        [
+            (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            item.Name.ToUpperInvariant(),
+            AccountTypeCode(item),
+            MetaOrDefault(item, "roundingMode", "Normal Rounding"),
+            ApplyMaxLimitDisplay(item),
+            MetaOrDefault(item, "forPresentDays", "No")
+        ]);
+        var csv = MasterFormHelper.BuildCsv(headers, csvRows);
+        await JS.InvokeVoidAsync("hrPayroll.download", MasterFormHelper.BuildExportFileName("allowance-deduction"), csv, "text/csv;charset=utf-8");
+        Toast.Success($"Exported {rows.Count} record{(rows.Count == 1 ? "" : "s")}.");
     }
 }

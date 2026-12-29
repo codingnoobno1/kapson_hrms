@@ -934,6 +934,19 @@ html[data-hr-dark="true"] .hr-delete-popup p { color: var(--hr-text, #f1f5f9); }
 .hr-overflow-note {
     font-size: .72rem; color: #94a3b8; padding-left: 24px; line-height: 1.2;
 }
+.hr-overflow-action {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    border: 0; background: transparent; border-radius: 6px;
+    padding: 6px 8px; margin: 0; cursor: pointer; text-align: left;
+    color: #1e293b; font: 500 .82rem/1.3 inherit;
+    transition: background .12s ease, color .12s ease;
+}
+.hr-overflow-action:hover:not(:disabled) { background: #eff6ff; color: #1d4ed8; }
+.hr-overflow-action:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(37, 99, 235, .28); }
+.hr-overflow-action:disabled { color: #94a3b8; cursor: not-allowed; }
+.hr-overflow-divider {
+    height: 1px; background: #e2e8f0; margin: 4px 0;
+}
 html[data-hr-dark="true"] .hr-overflow-menu {
     background: var(--hr-surface, #1e293b); border-color: var(--hr-border, #334155);
 }
@@ -942,6 +955,9 @@ html[data-hr-dark="true"] .hr-overflow-menu::after {
 }
 html[data-hr-dark="true"] .hr-overflow-option { color: var(--hr-text, #f1f5f9); }
 html[data-hr-dark="true"] .hr-overflow-option.is-disabled { color: #64748b; }
+html[data-hr-dark="true"] .hr-overflow-action { color: var(--hr-text, #f1f5f9); }
+html[data-hr-dark="true"] .hr-overflow-action:hover:not(:disabled) { background: rgba(59, 130, 246, .16); color: #93c5fd; }
+html[data-hr-dark="true"] .hr-overflow-divider { background: var(--hr-border, #334155); }
 
 /* Upward-opening custom Status dropdown inside modals (BUG-1499: never overlaps modal footer buttons). */
 .hr-field-block { display: flex; flex-direction: column; gap: 5px; }

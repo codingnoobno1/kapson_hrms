@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Vispl.HRManagement.UI.Components.Hr.Shared;
@@ -152,11 +153,56 @@ public static partial class MasterFormHelper
         return decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value) && value >= 0m;
     }
 
+    /// <summary>
+    /// Builds an Excel-friendly UTF-8 (with BOM) RFC-4180 CSV document for master table exports (BUG-1509).
+    /// </summary>
+    public static string BuildCsv(IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<string?>> rows)
+    {
+        var sb = new StringBuilder();
+        sb.Append('\uFEFF');
+        AppendCsvRow(sb, headers);
+        foreach (var row in rows)
+        {
+            AppendCsvRow(sb, row);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Produces a safe, lowercase kebab-case CSV file name (e.g. "department-sub-department-2026-12-29.csv").</summary>
+    public static string BuildExportFileName(string title, DateOnly? date = null)
+    {
+        var slug = NonSlugCharsRegex().Replace((title ?? "export").Trim().ToLowerInvariant(), "-").Trim('-');
+        if (string.IsNullOrEmpty(slug)) slug = "export";
+        var stamp = (date ?? DateOnly.FromDateTime(DateTime.Today)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return $"{slug}-{stamp}.csv";
+    }
+
+    private static void AppendCsvRow(StringBuilder sb, IReadOnlyList<string?> cells)
+    {
+        for (var i = 0; i < cells.Count; i++)
+        {
+            if (i > 0) sb.Append(',');
+            var raw = cells[i] ?? string.Empty;
+            if (raw.IndexOfAny([',', '"', '\r', '\n']) >= 0)
+            {
+                sb.Append('"').Append(raw.Replace("\"", "\"\"")).Append('"');
+            }
+            else
+            {
+                sb.Append(raw);
+            }
+        }
+        sb.Append("\r\n");
+    }
+
     [GeneratedRegex(@"[^A-Z0-9]+")]
     private static partial Regex NonCodeCharsRegex();
 
     [GeneratedRegex(@"_+")]
     private static partial Regex MultiUnderscoreRegex();
+
+    [GeneratedRegex(@"[^a-z0-9]+")]
+    private static partial Regex NonSlugCharsRegex();
 
     [GeneratedRegex(@"^[A-Z0-9][A-Z0-9_-]{0,49}$")]
     private static partial Regex ValidCodeRegex();

@@ -65,6 +65,16 @@
                                 var inactiveDisabled = inactiveCount == 0 && !ShowInactive;
                                 <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => OverflowCategory = null" aria-hidden="true"></div>
                                 <div class="hr-overflow-menu" role="menu">
+                                    <button type="button"
+                                            class="hr-overflow-action"
+                                            role="menuitem"
+                                            disabled="@(rows.Count == 0)"
+                                            title="@(rows.Count == 0 ? "No records to export" : $"Export {label} to CSV")"
+                                            @onclick="() => ExportCategoryAsync(category, label, rows, parentCategory, extraCols, showDescription, showStatusCol)">
+                                        <HrIcon Name="download" Size="14" />
+                                        <span>Export</span>
+                                    </button>
+                                    <div class="hr-overflow-divider" role="separator"></div>
                                     <label class="hr-overflow-option @(inactiveDisabled ? "is-disabled" : null)"
                                            title="@(inactiveDisabled ? "No inactive records to display" : "Include inactive records in this table")">
                                         <input type="checkbox"
@@ -833,26 +843,119 @@
     {
         var rows = Values.TryGetValue(category, out var list) ? list : [];
         var term = SearchCategory == category ? Search.Trim() : string.Empty;
-        var parentCategory = MasterCategories.ParentOf(category);
+        var isDeptScreen = string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase);
+        var parentCategory = isDeptScreen ? null : MasterCategories.ParentOf(category);
+        var extraCols = ExtraColumns(MasterKey);
+        var showStatusCol = !isDeptScreen;
 
-        var filtered = rows
+        var baseQuery = rows
             .Where(option => ShowInactive || option.IsActive)
-            .Where(option => !IsShownOnParentRow(option, rows))
-            .Where(option => term.Length == 0
+            .Where(option => !IsShownOnParentRow(option, rows));
+
+        var ordered = (ShowInactive
+            ? baseQuery.OrderByDescending(option => option.IsActive)
+            : baseQuery).ToList();
+
+        if (term.Length == 0)
+        {
+            return ordered;
+        }
+
+        var result = new List<MasterOptionDto>(ordered.Count);
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var option = ordered[i];
+            var serialText = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var statusText = option.IsActive ? "ACTIVE" : "INACTIVE";
+
+            var matched =
+                string.Equals(serialText, term, StringComparison.OrdinalIgnoreCase)
                 || option.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || option.Code.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || option.Description?.Contains(term, StringComparison.OrdinalIgnoreCase) == true
-                || ExtraColumns(MasterKey).Any(col => MetaMatches(option, col.Key, term))
-                || (parentCategory is not null && ParentName(parentCategory, option.ParentCode).Contains(term, StringComparison.OrdinalIgnoreCase)));
+                || extraCols.Any(col => MetaMatches(option, col.Key, term))
+                || (parentCategory is not null && ParentName(parentCategory, option.ParentCode).Contains(term, StringComparison.OrdinalIgnoreCase))
+                || (showStatusCol && statusText.Contains(term, StringComparison.OrdinalIgnoreCase));
 
-        return ShowInactive
-            ? filtered.OrderByDescending(option => option.IsActive).ToList()
-            : filtered.ToList();
+            if (matched)
+            {
+                result.Add(option);
+            }
+        }
+
+        return result;
     }
 
-    private static bool MetaMatches(MasterOptionDto option, string key, string term) =>
-        ParseMeta(option.MetadataJson).TryGetValue(key, out var value)
-        && value?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
+    private bool MetaMatches(MasterOptionDto option, string key, string term)
+    {
+        if (!ParseMeta(option.MetadataJson).TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        if (value.Contains(term, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Also match Department Head's display name when stored as employee number (BUG-1510).
+        if (string.Equals(key, "deptHead", StringComparison.OrdinalIgnoreCase))
+        {
+            var emp = DepartmentHeadOptions.FirstOrDefault(e =>
+                string.Equals(e.EmployeeNumber, value, StringComparison.OrdinalIgnoreCase));
+            if (emp is not null && emp.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private async Task ExportCategoryAsync(
+        string category,
+        string label,
+        List<MasterOptionDto> rows,
+        string? parentCategory,
+        IReadOnlyList<(string Key, string Header)> extraCols,
+        bool showDescription,
+        bool showStatusCol)
+    {
+        OverflowCategory = null;
+        if (rows.Count == 0)
+        {
+            Toast.Info($"No {label.ToLowerInvariant()} records to export.");
+            return;
+        }
+
+        var headers = new List<string> { "S.No.", $"{ItemLabel(category)} Name", CodeLabel(MasterKey) };
+        if (parentCategory is not null) headers.Add(Entry?.ParentLabel ?? MasterCategories.DisplayName(parentCategory));
+        foreach (var col in extraCols) headers.Add(col.Header);
+        if (showDescription) headers.Add("Description");
+        if (showStatusCol) headers.Add("Status");
+
+        var csvRows = new List<IReadOnlyList<string?>>(rows.Count);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var opt = rows[i];
+            var line = new List<string?>
+            {
+                (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                opt.Name,
+                opt.Code
+            };
+            if (parentCategory is not null) line.Add(ParentName(parentCategory, opt.ParentCode));
+            foreach (var col in extraCols) line.Add(GetMeta(opt, col.Key));
+            if (showDescription) line.Add(string.IsNullOrWhiteSpace(opt.Description) ? "—" : opt.Description);
+            if (showStatusCol) line.Add(opt.IsActive ? "ACTIVE" : "INACTIVE");
+            csvRows.Add(line);
+        }
+
+        var csv = MasterFormHelper.BuildCsv(headers, csvRows);
+        var fileName = MasterFormHelper.BuildExportFileName(label);
+        await JS.InvokeVoidAsync("hrPayroll.download", fileName, csv, "text/csv;charset=utf-8");
+        Toast.Success($"Exported {rows.Count} {label} record{(rows.Count == 1 ? "" : "s")}.");
+    }
 
     /// <summary>
     /// A sub-department created from the popup is already shown in its department's own row

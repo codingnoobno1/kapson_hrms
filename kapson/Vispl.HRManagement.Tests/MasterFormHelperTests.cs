@@ -395,6 +395,31 @@ public sealed class MasterFormHelperTests
         Assert.Equal(3, (await svc.GetAllAsync("kapson")).Count);
     }
 
+    [Fact]
+    public void BuildCsv_FormatsUtf8BomAndRfc4180Escaping()
+    {
+        var csv = MasterFormHelper.BuildCsv(
+            ["S.No.", "Department Name", "Sub Department Name", "Department Head"],
+            [
+                ["1", "Retail Operations", "Store, Floor & \"VIP\"", "EMP-1001"],
+                ["2", "Human Resources", null, "—"]
+            ]);
+
+        Assert.StartsWith("\uFEFF", csv);
+        var lines = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(3, lines.Length);
+        Assert.Equal("S.No.,Department Name,Sub Department Name,Department Head", lines[0]);
+        Assert.Equal("1,Retail Operations,\"Store, Floor & \"\"VIP\"\"\",EMP-1001", lines[1]);
+        Assert.Equal("2,Human Resources,,—", lines[2]);
+    }
+
+    [Fact]
+    public void BuildExportFileName_ProducesCleanKebabCaseCsvName()
+    {
+        var name = MasterFormHelper.BuildExportFileName("Department & Sub Department", new DateOnly(2026, 12, 29));
+        Assert.Equal("department-sub-department-2026-12-29.csv", name);
+    }
+
     private sealed class InMemoryMasterOptionRepo(List<MasterOptionRecord> seed) : IMasterOptionRepository
     {
         private long _nextId = seed.Count + 1;

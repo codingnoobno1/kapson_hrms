@@ -84,6 +84,16 @@
                             {
                                 <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
                                 <div class="hr-overflow-menu" role="menu">
+                                    <button type="button"
+                                            class="hr-overflow-action"
+                                            role="menuitem"
+                                            disabled="@(VisibleComponents().Count == 0)"
+                                            title="@(VisibleComponents().Count == 0 ? "No records to export" : "Export linked components to CSV")"
+                                            @onclick="ExportAsync">
+                                        <HrIcon Name="download" Size="14" />
+                                        <span>Export</span>
+                                    </button>
+                                    <div class="hr-overflow-divider" role="separator"></div>
                                     <label class="hr-overflow-option">
                                         <input type="checkbox"
                                                class="hr-overflow-checkbox"
@@ -805,6 +815,31 @@
     };
 
     private static string Rupees(decimal amount) => string.Format(India, "₹{0:N0}", amount);
+
+    private async Task ExportAsync()
+    {
+        ShowOverflow = false;
+        var rows = VisibleComponents();
+        if (rows.Count == 0)
+        {
+            Toast.Info("No linked allowances or deductions to export.");
+            return;
+        }
+
+        var gradeName = Editing?.GradeName ?? SelectedGradeCode ?? "grade";
+        var headers = new[] { "S.No.", "Grade", "Allowances/Deduction", "Calculation on", "Vary on days" };
+        var csvRows = rows.Select((row, i) => (IReadOnlyList<string?>)
+        [
+            (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            gradeName,
+            ComponentLabel(row),
+            CalculationLabel(row),
+            GetVaryOnDays(row) ? "Yes" : "No"
+        ]);
+        var csv = MasterFormHelper.BuildCsv(headers, csvRows);
+        await JS.InvokeVoidAsync("hrPayroll.download", MasterFormHelper.BuildExportFileName($"grade-salary-{gradeName}"), csv, "text/csv;charset=utf-8");
+        Toast.Success($"Exported {rows.Count} component{(rows.Count == 1 ? "" : "s")}.");
+    }
 
     private string Path(string suffix) =>
         string.IsNullOrWhiteSpace(TenantKey) ? $"/hr/{suffix}" : $"/hr/{TenantKey}/{suffix}";
