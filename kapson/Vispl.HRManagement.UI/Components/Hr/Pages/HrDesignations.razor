@@ -34,8 +34,8 @@
                     <div class="hr-crud-tools">
                         <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh"
                                 @onclick="LoadAsync" disabled="@IsLoading"><HrIcon Name="refresh" /></button>
-                        <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search"
-                                aria-label="Search" @onclick="ToggleSearch"><HrIcon Name="search" /></button>
+                        <HrInlineSearch IsOpen="@(ShowSearch && !IsOrdering)" @bind-Value="Search" OnToggle="ToggleSearch"
+                                        Placeholder="Search by name, code, grade or department" />
                         <div class="hr-overflow">
                             <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
                                     title="More options" aria-label="More options"
@@ -43,12 +43,23 @@
                                     @onclick="() => ShowOverflow = !ShowOverflow"><HrIcon Name="more-vertical" /></button>
                             @if (ShowOverflow)
                             {
-                                <div class="hr-popover-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
+                                var inactiveDisabled = InactiveCount == 0 && !ShowInactive;
+                                <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
                                 <div class="hr-overflow-menu" role="menu">
-                                    <label class="hr-check">
-                                        <input type="checkbox" checked="@ShowInactive" @onchange="ToggleInactive" />
-                                        <span>Show inactive (@InactiveCount)</span>
+                                    <label class="hr-overflow-option @(inactiveDisabled ? "is-disabled" : null)"
+                                           title="@(inactiveDisabled ? "No inactive designations to display" : "Include inactive designations in this table")">
+                                        <input type="checkbox"
+                                               class="hr-overflow-checkbox"
+                                               checked="@ShowInactive"
+                                               disabled="@inactiveDisabled"
+                                               @onchange="ToggleInactive" />
+                                        <span class="hr-overflow-label">Show inactive</span>
+                                        <span class="hr-overflow-count @(InactiveCount > 0 ? "has-items" : null)">@InactiveCount</span>
                                     </label>
+                                    @if (inactiveDisabled)
+                                    {
+                                        <span class="hr-overflow-note">No inactive records</span>
+                                    }
                                 </div>
                             }
                         </div>
@@ -63,12 +74,6 @@
                         }
                     </div>
                 </div>
-
-                @if (ShowSearch && !IsOrdering)
-                {
-                    <input class="hr-crud-search" type="search" placeholder="Search by name, code, grade or department"
-                           value="@Search" @oninput="args => Search = args.Value?.ToString() ?? string.Empty" />
-                }
 
                 @if (ListError is not null)
                 {
@@ -278,25 +283,8 @@
 
 @if (PendingDelete is { } doomed)
 {
-    <div class="hr-modal-backdrop" @onclick="CloseDelete"></div>
-
-    <div class="hr-modal hr-modal-small" role="dialog" aria-modal="true" aria-label="Delete Designation">
-        <div class="hr-modal-head">
-            <h2>Delete Designation</h2>
-            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseDelete">✕</button>
-        </div>
-        <div class="hr-modal-body">
-            <p>Delete <strong>@doomed.Name</strong> (@doomed.Code)? This cannot be undone.</p>
-        </div>
-        <div class="hr-modal-foot">
-            <div class="hr-modal-actions">
-                <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseDelete">Cancel</button>
-                <button type="button" class="hr-button small danger" disabled="@IsSaving" @onclick="ConfirmDeleteAsync">
-                    @(IsSaving ? "Deleting…" : "Delete")
-                </button>
-            </div>
-        </div>
-    </div>
+    <HrDeletePopup Name="@doomed.Name" Blocked="@DeleteBlocked" IsBusy="@IsSaving" OnCancel="CloseDelete"
+                   OnDelete="ConfirmDeleteAsync" OnDeactivate="@(doomed.IsActive ? EventCallback.Factory.Create(this, DeactivateAsync) : default)" />
 }
 
 <HrSetOrderModal TItem="DesignationDto"
@@ -647,9 +635,31 @@
         }
     }
 
-    private void AskDelete(DesignationDto item) => PendingDelete = item;
+    private string? DeleteBlocked;
 
-    private async Task ConfirmDeleteAsync()
+    private void AskDelete(DesignationDto item)
+    {
+        DeleteBlocked = null;
+        PendingDelete = item;
+    }
+
+    private Task ConfirmDeleteAsync() =>
+        RemoveAsync(doomed => Designations.DeleteAsync(_tenantKey, doomed.Id), "deleted");
+
+    private Task DeactivateAsync() => RemoveAsync(
+        doomed => Designations.SaveAsync(_tenantKey, new SaveDesignationRequest
+        {
+            Id = doomed.Id,
+            Code = doomed.Code,
+            Name = doomed.Name,
+            GradeCode = doomed.GradeCode,
+            DepartmentCode = doomed.DepartmentCode,
+            Description = doomed.Description,
+            IsActive = false
+        }),
+        "marked inactive");
+
+    private async Task RemoveAsync(Func<DesignationDto, Task> remove, string outcome)
     {
         if (PendingDelete is not { } doomed || IsSaving)
         {
@@ -660,10 +670,14 @@
 
         try
         {
-            await Designations.DeleteAsync(_tenantKey, doomed.Id);
+            await remove(doomed);
             PendingDelete = null;
             await LoadAsync();
-            Toast.Success($"Designation \"{doomed.Name}\" deleted.");
+            Toast.Success($"Designation \"{doomed.Name}\" {outcome}.");
+        }
+        catch (MasterInUseException ex)
+        {
+            DeleteBlocked = ex.Message;
         }
         catch (Exception ex)
         {

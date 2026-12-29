@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = "HrPortal")]
 @using System.Text.Json
 @inject IMasterDataService MasterDataService
+@inject IEmployeeWorkspaceService EmployeeWorkspace
 @inject HrPortalCaller PortalCaller
 @inject HrToastService Toast
 @inject IJSRuntime JS
@@ -51,8 +52,8 @@
                     <div class="hr-crud-tools">
                         <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh"
                                 @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
-                        <button class="hr-icon-button @(SearchCategory == category ? "active" : "")" type="button"
-                                title="Search" aria-label="Search" @onclick="() => ToggleSearch(category)"><HrIcon Name="search" /></button>
+                        <HrInlineSearch IsOpen="@(SearchCategory == category)" @bind-Value="Search" OnToggle="@(() => ToggleSearch(category))"
+                                        Placeholder="@($"Search {ItemLabel(category).ToLowerInvariant()}…")" />
                         <div class="hr-overflow">
                             <button class="hr-icon-button @(OverflowCategory == category ? "active" : "")" type="button"
                                     title="More options" aria-label="More options"
@@ -61,12 +62,23 @@
                             @if (OverflowCategory == category)
                             {
                                 var inactiveCount = all.Count(o => !o.IsActive);
-                                <div class="hr-popover-backdrop" @onclick="() => OverflowCategory = null" aria-hidden="true"></div>
+                                var inactiveDisabled = inactiveCount == 0 && !ShowInactive;
+                                <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => OverflowCategory = null" aria-hidden="true"></div>
                                 <div class="hr-overflow-menu" role="menu">
-                                    <label class="hr-check">
-                                        <input type="checkbox" checked="@ShowInactive" @onchange="args => ToggleInactive(args, inactiveCount, label)" />
-                                        <span>Show inactive (@inactiveCount)</span>
+                                    <label class="hr-overflow-option @(inactiveDisabled ? "is-disabled" : null)"
+                                           title="@(inactiveDisabled ? "No inactive records to display" : "Include inactive records in this table")">
+                                        <input type="checkbox"
+                                               class="hr-overflow-checkbox"
+                                               checked="@ShowInactive"
+                                               disabled="@inactiveDisabled"
+                                               @onchange="args => ToggleInactive(args, inactiveCount, label)" />
+                                        <span class="hr-overflow-label">Show inactive</span>
+                                        <span class="hr-overflow-count @(inactiveCount > 0 ? "has-items" : null)">@inactiveCount</span>
                                     </label>
+                                    @if (inactiveDisabled)
+                                    {
+                                        <span class="hr-overflow-note">No inactive records</span>
+                                    }
                                 </div>
                             }
                         </div>
@@ -83,12 +95,6 @@
                         }
                     </div>
                 </div>
-
-                @if (SearchCategory == category)
-                {
-                    <input class="hr-crud-search" type="search" placeholder="Search"
-                           value="@Search" @oninput="args => Search = args.Value?.ToString() ?? string.Empty" />
-                }
 
                 @if (ListError is not null)
                 {
@@ -182,9 +188,9 @@
                                                 <button class="hr-action-icon" type="button" title="Edit" aria-label="Edit @option.Name"
                                                         @onclick="() => OpenEdit(option)"><HrIcon Name="edit" Size="17" /></button>
                                                 <button class="hr-action-icon danger" type="button"
-                                                        title="@(option.IsActive ? "Delete" : "Already inactive — click Edit to reactivate")"
+                                                        title="Delete"
                                                         aria-label="Delete @option.Name"
-                                                        disabled="@(!option.IsActive)" @onclick="() => AskDelete(option)"><HrIcon Name="trash" Size="17" /></button>
+                                                        @onclick="() => AskDelete(option)"><HrIcon Name="trash" Size="17" /></button>
                                             </td>
                                         }
                                     </tr>
@@ -205,7 +211,15 @@
 
 @if (Editor is { } editor)
 {
-    var editorTitle = $"{(editor.Id == 0 ? "Add" : "Edit")} {CardTitle(editor.Category)}";
+    var isDeptEditor = string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase);
+    var isSkillsEditor = string.Equals(MasterKey, "skills", StringComparison.OrdinalIgnoreCase);
+    // A sub-department row has no sub-department of its own, so it is edited by name only.
+    var isSubDeptEditor = isDeptEditor && !string.IsNullOrWhiteSpace(editor.ParentCode);
+    var editorTitle = isDeptEditor
+        ? (editor.Id == 0 ? "Add New Department" : isSubDeptEditor ? "Edit Sub Department" : "Edit Department")
+        : $"{(editor.Id == 0 ? "Add" : "Edit")} {CardTitle(editor.Category)}";
+    var showStatusSection = !isDeptEditor || (editor.Id != 0 && !editor.IsActive);
+    var showSaveAndNew = editor.Id == 0 && !isDeptEditor;
 
     <div class="hr-modal-backdrop" @onclick="CloseEditor"></div>
 
@@ -234,11 +248,11 @@
                                autocomplete="off"
                                class="@InvalidClass("name")"
                                aria-invalid="@HasErrorAttr("name")"
-                               placeholder="Enter @ItemLabel(editor.Category).ToLowerInvariant() name" />
+                               placeholder="@NamePlaceholder(MasterKey, editor.Category)" />
                         @if (FieldError("name") is { } nameErr) { <small class="hr-field-err">@nameErr</small> }
                     </label>
                     <label>
-                        @CodeLabel(MasterKey)<span class="hr-req">*</span>
+                        @ModalCodeLabel(MasterKey)<span class="hr-req">*</span>
                         <input type="text"
                                value="@editor.Code"
                                @oninput="OnCodeInput"
@@ -257,7 +271,7 @@
                             <small class="hr-hint">Locked once created to protect existing records.</small>
                         }
                     </label>
-                    @if (MasterCategories.ParentOf(editor.Category) is { } editorParent)
+                    @if (!isDeptEditor && !isSkillsEditor && MasterCategories.ParentOf(editor.Category) is { } editorParent)
                     {
                         <label>
                             @(Entry?.ParentLabel ?? MasterCategories.DisplayName(editorParent))
@@ -273,25 +287,67 @@
                 </div>
 
                 @* Exact reference-screen grouped fields per MasterKey (persisted in MetadataJson) *@
-                @if (string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase))
+                @if (isDeptEditor)
                 {
+                    var currentDeptHead = ResolveDepartmentHead(MetaVal("deptHead"));
+                    var hasMatchingHead = string.IsNullOrWhiteSpace(currentDeptHead)
+                        || DepartmentHeadOptions.Any(emp =>
+                            string.Equals(emp.EmployeeNumber, currentDeptHead, StringComparison.OrdinalIgnoreCase));
+
+                    @if (!isSubDeptEditor)
+                    {
                     <h3 class="hr-modal-section-title">Sub Department Information</h3>
                     <div class="hr-form-grid">
                         <label>Sub Department Name<span class="hr-req">*</span>
                             <input type="text" value="@MetaVal("subDeptName")" @oninput='e => SetMeta("subDeptName", e.Value)'
-                                   class="@InvalidClass("subDeptName")" aria-invalid="@HasErrorAttr("subDeptName")" placeholder="e.g., Retail Ops" />
+                                   class="@InvalidClass("subDeptName")" aria-invalid="@HasErrorAttr("subDeptName")" placeholder="e.g., Development" />
                             @if (FieldError("subDeptName") is { } e1) { <small class="hr-field-err">@e1</small> }
                         </label>
                         <label>Sub Department Short Name<span class="hr-req">*</span>
                             <input type="text" value="@MetaVal("subDeptShort")" @oninput='e => SetMeta("subDeptShort", e.Value)'
-                                   class="@InvalidClass("subDeptShort")" aria-invalid="@HasErrorAttr("subDeptShort")" placeholder="e.g., OPS" />
+                                   class="@InvalidClass("subDeptShort")" aria-invalid="@HasErrorAttr("subDeptShort")" placeholder="e.g., DEV" />
                             @if (FieldError("subDeptShort") is { } e2) { <small class="hr-field-err">@e2</small> }
                         </label>
                     </div>
+                    }
                     <h3 class="hr-modal-section-title">Head Information</h3>
                     <div class="hr-form-grid">
-                        <label>Department Head<input type="text" value="@MetaVal("deptHead")" @oninput='e => SetMeta("deptHead", e.Value)' placeholder="e.g., EMP001" /></label>
-                        <label>HOD Code<input type="text" value="@MetaVal("hodCode")" @oninput='e => SetMeta("hodCode", e.Value)' placeholder="e.g., HD001" /></label>
+                        <label>
+                            Department Head
+                            <select value="@currentDeptHead" @onchange='e => SetMeta("deptHead", e.Value)'>
+                                <option value="">Select Department Head</option>
+                                @if (!hasMatchingHead)
+                                {
+                                    <option value="@currentDeptHead">@currentDeptHead</option>
+                                }
+                                @foreach (var emp in DepartmentHeadOptions)
+                                {
+                                    <option value="@emp.EmployeeNumber">@emp.EmployeeNumber — @emp.DisplayName</option>
+                                }
+                            </select>
+                            @if (DepartmentHeadNotice is { } headNotice) { <small class="hr-hint">@headNotice</small> }
+                        </label>
+                        <label>HOD Code<input type="text" value="@MetaVal("hodCode")" @oninput='e => SetMeta("hodCode", e.Value)' placeholder="e.g., HOD01" /></label>
+                    </div>
+                }
+                else if (isSkillsEditor && MasterCategories.ParentOf(editor.Category) is { } skillParent)
+                {
+                    <h3 class="hr-modal-section-title">Details</h3>
+                    <div class="hr-form-grid">
+                        <label>
+                            Category<span class="hr-req">*</span>
+                            <select value="@(editor.ParentCode ?? string.Empty)"
+                                    @onchange="OnParentCodeChanged"
+                                    class="@InvalidClass("parentCode")"
+                                    aria-invalid="@HasErrorAttr("parentCode")">
+                                <option value="">Select</option>
+                                @foreach (var parent in ParentOptions(skillParent, editor.ParentCode))
+                                {
+                                    <option value="@parent.Code">@parent.Name@(parent.IsActive ? "" : " (inactive)")</option>
+                                }
+                            </select>
+                            @if (FieldError("parentCode") is { } catErr) { <small class="hr-field-err">@catErr</small> }
+                        </label>
                     </div>
                 }
                 else if (string.Equals(MasterKey, "qualification", StringComparison.OrdinalIgnoreCase))
@@ -489,13 +545,6 @@
                         </label>
                     </div>
                 }
-                else if (string.Equals(MasterKey, "leaving-reason", StringComparison.OrdinalIgnoreCase))
-                {
-                    <div style="margin-top:12px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:10px 12px;font-size:.78rem;">
-                        <strong>Tip:</strong> Define exit reasons to track and analyze employee attrition trends. Categories help in grouping similar resignation reasons.
-                    </div>
-                }
-
                 @if (Entry?.ShowDescription == true)
                 {
                     <h3 class="hr-modal-section-title">Description</h3>
@@ -504,21 +553,58 @@
                             Description
                             <textarea rows="3" value="@(editor.Description ?? string.Empty)"
                                       @oninput="e => editor.Description = NormalizeOptional(e.Value)"
-                                      placeholder="Optional notes or details"></textarea>
+                                      placeholder="@DescriptionPlaceholder(MasterKey)"></textarea>
                         </label>
                     </div>
                 }
 
-                <h3 class="hr-modal-section-title">Status</h3>
-                <div class="hr-form-grid">
-                    <label>
-                        Status<span class="hr-req">*</span>
-                        <select value="@(editor.IsActive ? "Active" : "Inactive")" @onchange='e => editor.IsActive = e.Value?.ToString() != "Inactive"'>
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                        </select>
-                    </label>
-                </div>
+                @if (showStatusSection)
+                {
+                    <h3 class="hr-modal-section-title">Status</h3>
+                    <div class="hr-form-grid">
+                        <div class="hr-field-block">
+                            <span class="hr-field-label">Status<span class="hr-req">*</span></span>
+                            <div class="hr-up-select @(StatusMenuOpen ? "open" : null)">
+                                <button type="button"
+                                        class="hr-up-select-trigger"
+                                        aria-haspopup="listbox"
+                                        aria-expanded="@StatusMenuOpen.ToString().ToLowerInvariant()"
+                                        @onclick="() => StatusMenuOpen = !StatusMenuOpen">
+                                    <span>@(editor.IsActive ? "Active" : "Inactive")</span>
+                                    <span class="hr-up-select-caret" aria-hidden="true">▾</span>
+                                </button>
+                                @if (StatusMenuOpen)
+                                {
+                                    <div class="hr-up-select-backdrop" @onclick="() => StatusMenuOpen = false" aria-hidden="true"></div>
+                                    <div class="hr-up-select-menu" role="listbox" aria-label="Status">
+                                        <button type="button"
+                                                role="option"
+                                                aria-selected="@editor.IsActive.ToString().ToLowerInvariant()"
+                                                class="hr-up-select-opt @(editor.IsActive ? "selected" : null)"
+                                                @onclick="() => SelectEditorStatus(true)">
+                                            <span>Active</span>
+                                            @if (editor.IsActive)
+                                            {
+                                                <span class="hr-up-select-check" aria-hidden="true">✓</span>
+                                            }
+                                        </button>
+                                        <button type="button"
+                                                role="option"
+                                                aria-selected="@((!editor.IsActive).ToString().ToLowerInvariant())"
+                                                class="hr-up-select-opt @(!editor.IsActive ? "selected" : null)"
+                                                @onclick="() => SelectEditorStatus(false)">
+                                            <span>Inactive</span>
+                                            @if (!editor.IsActive)
+                                            {
+                                                <span class="hr-up-select-check" aria-hidden="true">✓</span>
+                                            }
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
 
                 @if (string.Equals(MasterKey, "leaving-reason", StringComparison.OrdinalIgnoreCase))
                 {
@@ -532,7 +618,7 @@
             <div class="hr-modal-foot">
                 <div class="hr-modal-actions">
                     <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">Cancel</button>
-                    @if (editor.Id == 0)
+                    @if (showSaveAndNew)
                     {
                         <button type="button" class="hr-button small ghost" data-master-save-new="true" disabled="@IsSaving"
                                 title="Save and add another (Ctrl+Shift+Enter)"
@@ -551,36 +637,16 @@
 
 @if (PendingDelete is { } doomed)
 {
-    <div class="hr-modal-backdrop" @onclick="CloseDelete"></div>
-
-    <div class="hr-modal hr-modal-small" role="dialog" aria-modal="true" aria-label="Delete @CardTitle(doomed.Category)">
-        <div class="hr-modal-head">
-            <h2>Delete @CardTitle(doomed.Category)</h2>
-            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseDelete">✕</button>
-        </div>
-        <div class="hr-modal-body">
-            <p>
-                Delete <strong>@doomed.Name</strong> (@doomed.Code)? It will no longer be offered anywhere.
-                Records that already use it keep it, so it is marked inactive rather than erased — turn
-                on “Show inactive” to see or restore it.
-            </p>
-        </div>
-        <div class="hr-modal-foot">
-            <div class="hr-modal-actions">
-                <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseDelete">Cancel</button>
-                <button type="button" class="hr-button small danger" disabled="@IsSaving" @onclick="ConfirmDeleteAsync">
-                    @(IsSaving ? "Deleting…" : "Delete")
-                </button>
-            </div>
-        </div>
-    </div>
+    <HrDeletePopup Name="@doomed.Name" Blocked="@DeleteBlocked" IsBusy="@IsSaving" OnCancel="CloseDelete"
+                   OnDelete="ConfirmDeleteAsync" OnDeactivate="@(doomed.IsActive ? EventCallback.Factory.Create(this, DeactivateAsync) : default)" />
 }
 
 <HrSetOrderModal TItem="MasterOptionDto"
                  IsOpen="@(OrderingCategory is not null)"
-                 EntityLabel="@(OrderingCategory is null ? "Item" : (Entry?.Title ?? OrderingCategory))"
+                 EntityLabel="@OrderEntityLabel()"
+                 ColumnHeader="@OrderColumnHeader()"
                  Items="@OrderDraft"
-                 LabelSelector="@(m => m.Name)"
+                 LabelSelector="@OrderRowLabel"
                  IsSaving="@IsSaving"
                  OnCancel="CancelOrdering"
                  OnSave="SaveOrderAsync" />
@@ -592,10 +658,13 @@
     private HrMasterEntry? Entry;
     private readonly Dictionary<string, List<MasterOptionDto>> Values = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<MasterOptionDto> AllOptions = [];
+    private IReadOnlyList<EmployeeExplorerRowDto> DepartmentHeadOptions = [];
+    private string? DepartmentHeadNotice;
 
     private MasterOptionDto? Editor;
     private Dictionary<string, string> EditorMeta = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> FieldErrors = new(StringComparer.OrdinalIgnoreCase);
+    private bool StatusMenuOpen;
     private bool _focusEditorPending;
     private bool _focusInvalidPending;
     private bool _focusSearchPending;
@@ -692,6 +761,38 @@
                     .ThenBy(item => item.Name)
                     .ToList();
             }
+
+            DepartmentHeadNotice = null;
+            if (string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var employees = await EmployeeWorkspace.GetExplorerAsync(caller, new EmployeeExplorerQuery(), CancellationToken.None);
+                    DepartmentHeadOptions = employees
+                        .Where(e => e.IsActive && !e.IsDraft && !string.IsNullOrWhiteSpace(e.EmployeeNumber))
+                        .OrderBy(e => e.EmployeeNumber, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(e => e.DisplayName, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    if (DepartmentHeadOptions.Count == 0)
+                    {
+                        DepartmentHeadNotice = "There are no active employees to choose from yet.";
+                    }
+                }
+                catch (Vispl.HRManagement.BM.ITF.Mobile.MobileAccessDeniedException)
+                {
+                    DepartmentHeadOptions = [];
+                    DepartmentHeadNotice = "You need permission to view employees to choose a department head.";
+                }
+                catch (Exception)
+                {
+                    DepartmentHeadOptions = [];
+                    DepartmentHeadNotice = "Employees could not be loaded. Use Refresh to try again.";
+                }
+            }
+            else
+            {
+                DepartmentHeadOptions = [];
+            }
         }
         catch (InvalidOperationException ex)
         {
@@ -736,15 +837,58 @@
 
         var filtered = rows
             .Where(option => ShowInactive || option.IsActive)
+            .Where(option => !IsShownOnParentRow(option, rows))
             .Where(option => term.Length == 0
                 || option.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || option.Code.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || option.Description?.Contains(term, StringComparison.OrdinalIgnoreCase) == true
+                || ExtraColumns(MasterKey).Any(col => MetaMatches(option, col.Key, term))
                 || (parentCategory is not null && ParentName(parentCategory, option.ParentCode).Contains(term, StringComparison.OrdinalIgnoreCase)));
 
         return ShowInactive
             ? filtered.OrderByDescending(option => option.IsActive).ToList()
             : filtered.ToList();
+    }
+
+    private static bool MetaMatches(MasterOptionDto option, string key, string term) =>
+        ParseMeta(option.MetadataJson).TryGetValue(key, out var value)
+        && value?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// A sub-department created from the popup is already shown in its department's own row
+    /// (Sub Department Name / Short Name), so listing it again would read as a duplicate.
+    /// </summary>
+    private static bool IsShownOnParentRow(MasterOptionDto option, IEnumerable<MasterOptionDto> rows) =>
+        option.IsActive
+        && string.Equals(option.Category, MasterCategories.Department, StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(option.ParentCode)
+        && rows.Any(parent =>
+            parent.IsActive
+            && string.Equals(parent.Code, option.ParentCode, StringComparison.OrdinalIgnoreCase)
+            && DepartmentHierarchy.ReadSubDepartment(parent.MetadataJson) is { } sub
+            && string.Equals(option.Name.Trim(), sub.Name, StringComparison.OrdinalIgnoreCase)
+            && DepartmentHierarchy.IsLinkedChild(option.ParentCode, option.Code, option.Name, parent.Code, sub));
+
+    /// <summary>Heads saved before the dropdown existed may be a name; show that person when only one matches.</summary>
+    private string ResolveDepartmentHead(string stored)
+    {
+        if (string.IsNullOrWhiteSpace(stored))
+        {
+            return string.Empty;
+        }
+
+        var byNumber = DepartmentHeadOptions.FirstOrDefault(emp =>
+            string.Equals(emp.EmployeeNumber, stored, StringComparison.OrdinalIgnoreCase));
+        if (byNumber is not null)
+        {
+            return byNumber.EmployeeNumber;
+        }
+
+        var byName = DepartmentHeadOptions
+            .Where(emp => string.Equals(emp.DisplayName, stored, StringComparison.OrdinalIgnoreCase))
+            .Take(2)
+            .ToList();
+        return byName.Count == 1 ? byName[0].EmployeeNumber : stored;
     }
 
     private void ToggleSearch(string category)
@@ -771,6 +915,7 @@
     private void OpenNew(string category)
     {
         OverflowCategory = null;
+        StatusMenuOpen = false;
         SaveError = null;
         FieldErrors.Clear();
         var count = Values.TryGetValue(category, out var list) ? list.Count : 0;
@@ -789,6 +934,7 @@
     private void OpenEdit(MasterOptionDto option)
     {
         OverflowCategory = null;
+        StatusMenuOpen = false;
         SaveError = null;
         FieldErrors.Clear();
         Editor = Copy(option);
@@ -799,9 +945,27 @@
     private void CloseEditor()
     {
         if (IsSaving) return;
+        StatusMenuOpen = false;
         Editor = null;
         SaveError = null;
         FieldErrors.Clear();
+    }
+
+    private void SelectEditorStatus(bool isActive)
+    {
+        if (Editor is not null)
+        {
+            Editor.IsActive = isActive;
+        }
+        StatusMenuOpen = false;
+    }
+
+    private void OnParentCodeChanged(ChangeEventArgs e)
+    {
+        if (Editor is null) return;
+        Editor.ParentCode = NormalizeOptional(e.Value);
+        FieldErrors.Remove("parentCode");
+        if (FieldErrors.Count == 0) SaveError = null;
     }
 
     private void CloseDelete()
@@ -827,12 +991,27 @@
         if (FieldErrors.Count == 0) SaveError = null;
     }
 
+    private string NamePlaceholder(string? masterKey, string category) => (masterKey ?? string.Empty).ToLowerInvariant() switch
+    {
+        "department-sub-department" => "e.g., Information Technology",
+        "qualification" => "e.g., MBA",
+        "skills" => "e.g., Java Programming",
+        _ => $"Enter {ItemLabel(category).ToLowerInvariant()} name"
+    };
+
+    private static string DescriptionPlaceholder(string? masterKey) => (masterKey ?? string.Empty).ToLowerInvariant() switch
+    {
+        "qualification" => "e.g., Bachelor degree of Engineering description...",
+        "skills" => "e.g., Java Development...",
+        _ => "Optional notes or details"
+    };
+
     private static string CodePlaceholder(string? masterKey) => (masterKey ?? string.Empty).ToLowerInvariant() switch
     {
-        "department-sub-department" => "e.g., IT, HR, FIN",
+        "department-sub-department" => "e.g., IT",
         "gender" => "e.g., MALE, FEMALE",
-        "qualification" => "e.g., BTECH, MBA",
-        "skills" => "e.g., EXCEL, SALES",
+        "qualification" => "e.g., MBA",
+        "skills" => "e.g., JAVA",
         "education-level" => "e.g., UG, PG",
         "religion" => "e.g., HINDU, SIKH",
         "nationality" => "e.g., IND, USA",
@@ -889,9 +1068,27 @@
             }
         }
 
-        foreach (var (k, msg) in MasterFormHelper.ValidateMasterMeta(MasterKey, EditorMeta))
+        if (string.Equals(MasterKey, "skills", StringComparison.OrdinalIgnoreCase) &&
+            string.IsNullOrWhiteSpace(editor.ParentCode))
         {
-            FieldErrors[k] = msg;
+            FieldErrors["parentCode"] = "Please select a category.";
+        }
+
+        var isDepartment = string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase);
+        if (!isDepartment || string.IsNullOrWhiteSpace(editor.ParentCode))
+        {
+            foreach (var (k, msg) in MasterFormHelper.ValidateMasterMeta(MasterKey, EditorMeta))
+            {
+                FieldErrors[k] = msg;
+            }
+
+            if (isDepartment
+                && !FieldErrors.ContainsKey("subDeptName")
+                && !FieldErrors.ContainsKey("subDeptShort")
+                && DepartmentHierarchy.ReadSubDepartment(JsonSerializer.Serialize(EditorMeta)) is null)
+            {
+                FieldErrors["subDeptShort"] = "Use at least one letter or number.";
+            }
         }
 
         if (FieldErrors.Count > 0)
@@ -960,9 +1157,27 @@
         }
     }
 
-    private void AskDelete(MasterOptionDto option) => PendingDelete = option;
+    private string? DeleteBlocked;
 
-    private async Task ConfirmDeleteAsync()
+    private void AskDelete(MasterOptionDto option)
+    {
+        DeleteBlocked = null;
+        PendingDelete = option;
+    }
+
+    private Task ConfirmDeleteAsync() => RemoveAsync(
+        doomed => MasterDataService.DeleteAsync(_resolvedTenantKey, doomed.Id, CancellationToken.None), "deleted");
+
+    private Task DeactivateAsync() => RemoveAsync(
+        doomed =>
+        {
+            var retired = Copy(doomed);
+            retired.IsActive = false;
+            return MasterDataService.SaveAsync(retired, CancellationToken.None);
+        },
+        "marked inactive");
+
+    private async Task RemoveAsync(Func<MasterOptionDto, Task> remove, string outcome)
     {
         if (PendingDelete is not { } doomed || IsSaving)
         {
@@ -973,19 +1188,22 @@
 
         try
         {
-            var retired = Copy(doomed);
-            retired.IsActive = false;
-            await MasterDataService.SaveAsync(retired, CancellationToken.None);
+            await remove(doomed);
+            PendingDelete = null;
             await LoadAsync();
-            Toast.Success($"{CardTitle(doomed.Category)} \"{doomed.Name}\" deleted.");
+            Toast.Success($"{ItemLabel(doomed.Category)} \"{doomed.Name}\" {outcome}.");
+        }
+        catch (MasterInUseException ex)
+        {
+            DeleteBlocked = ex.Message;
         }
         catch (Exception ex)
         {
+            PendingDelete = null;
             ListError = ex.Message;
         }
         finally
         {
-            PendingDelete = null;
             IsSaving = false;
         }
     }
@@ -994,7 +1212,8 @@
     {
         OverflowCategory = null;
         SearchCategory = null;
-        OrderDraft = (Values.TryGetValue(category, out var list) ? list : []).ToList();
+        var all = Values.TryGetValue(category, out var list) ? list : [];
+        OrderDraft = all.Where(option => !IsShownOnParentRow(option, all)).ToList();
         OrderingCategory = category;
     }
 
@@ -1146,13 +1365,42 @@
         _ => "Basic Information"
     };
 
-    private static string CodeLabel(string key) => (key ?? string.Empty).ToLowerInvariant() switch
+    private static string CodeLabel(string? key) => (key ?? string.Empty).ToLowerInvariant() switch
     {
         "department-sub-department" => "Department Short Name",
         "grade" => "Grade Short Name",
         "division-office-location" => "Division Short Name",
         _ => "Code"
     };
+
+    private static string ModalCodeLabel(string? key) => (key ?? string.Empty).ToLowerInvariant() switch
+    {
+        "qualification" => "Qualification Code",
+        _ => CodeLabel(key)
+    };
+
+    private string OrderEntityLabel() =>
+        string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase)
+            ? "Department"
+            : (OrderingCategory is null ? "Item" : (Entry?.Title ?? OrderingCategory));
+
+    private string? OrderColumnHeader() =>
+        string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase)
+            ? "Department Name / Sub Department"
+            : null;
+
+    private string OrderRowLabel(MasterOptionDto option)
+    {
+        if (string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase))
+        {
+            var map = ParseMeta(option.MetadataJson);
+            if (map.TryGetValue("subDeptName", out var subDept) && !string.IsNullOrWhiteSpace(subDept))
+            {
+                return $"{option.Name} - {subDept}";
+            }
+        }
+        return option.Name;
+    }
 
     private string BackLink() =>
         string.IsNullOrWhiteSpace(TenantKey) ? "/hr/settings" : $"/hr/{TenantKey}/settings";

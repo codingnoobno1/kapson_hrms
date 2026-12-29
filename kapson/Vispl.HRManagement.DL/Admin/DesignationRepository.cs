@@ -42,6 +42,9 @@ public sealed class DesignationRepository(HrManagementDbContext dbContext) : IDe
         return entity.Id;
     }
 
+    public Task<int> CountEmployeesAsync(string tenantKey, string name, CancellationToken cancellationToken = default) =>
+        dbContext.Employees.CountAsync(item => item.TenantKey == tenantKey && item.JobTitle == name, cancellationToken);
+
     public async Task<bool> DeleteAsync(
         string tenantKey, long designationId, CancellationToken cancellationToken = default)
     {
@@ -53,6 +56,7 @@ public sealed class DesignationRepository(HrManagementDbContext dbContext) : IDe
             return false;
         }
 
+        await dbContext.RememberDeletedAsync(entity.TenantKey, SeedDeletions.Designation, entity.Code, cancellationToken);
         dbContext.Designations.Remove(entity);
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;

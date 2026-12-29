@@ -1,6 +1,7 @@
 @page "/hr/recruitment"
 @page "/hr/{TenantKey}/recruitment"
 @attribute [Authorize(Policy = "HrPortal")]
+@using System.Globalization
 @using System.Text.RegularExpressions
 @using Vispl.HRManagement.BM.ITF.Admin
 @using Vispl.HRManagement.BM.ITF.Mobile
@@ -31,6 +32,21 @@
                 @foreach (var stage in ApplicationStages.All)
                 {
                     <option value="@stage">@Spaced(stage)</option>
+                }
+            </select>
+        </label>
+
+        <label>
+            Position
+            <select value="@(OpeningId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty)" @onchange="ChangeOpening">
+                <option value="">Every position</option>
+                @if (OpeningId is { } chosen && OpeningTitle() is null)
+                {
+                    <option value="@chosen.ToString(CultureInfo.InvariantCulture)">Selected position</option>
+                }
+                @foreach (var opening in Pipeline?.Openings ?? [])
+                {
+                    <option value="@opening.JobOpeningId">@opening.Title@(string.IsNullOrWhiteSpace(opening.Location) ? "" : $" — {opening.Location}")</option>
                 }
             </select>
         </label>
@@ -398,6 +414,9 @@
 @code {
     [Parameter] public string? TenantKey { get; set; }
 
+    /// <summary>The position to open on, e.g. from the dashboard's "Applicants by open position" links.</summary>
+    [SupplyParameterFromQuery(Name = "opening")] public string? OpeningQuery { get; set; }
+
     private OpeningPipelineDto? Pipeline;
     private IReadOnlyList<ApplicationListItemDto>? Applicants;
     private IReadOnlyList<EmployeeExplorerRowDto> DirectoryEmployees = [];
@@ -413,6 +432,8 @@
 
     private string Stage = string.Empty;
     private string Search = string.Empty;
+    private long? OpeningId;
+    private string? _appliedOpeningQuery;
 
     private string? LoadError;
     private string? PipelineError;
@@ -439,8 +460,38 @@
     {
         CanManage = await PortalCaller.HasAsync("RECRUITMENT.MANAGE");
         CanCreateEmployees = await PortalCaller.HasAsync("EMPLOYEES.CREATE");
+        ApplyOpeningQuery();
         await LoadAsync();
+        _isInitialized = true;
     }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Following another position link while already on this page reuses the component.
+        if (_isInitialized && !string.Equals(_appliedOpeningQuery, OpeningQuery, StringComparison.Ordinal))
+        {
+            ApplyOpeningQuery();
+            await LoadAsync();
+        }
+    }
+
+    private bool _isInitialized;
+
+    private void ApplyOpeningQuery()
+    {
+        _appliedOpeningQuery = OpeningQuery;
+        OpeningId = ParseOpening(OpeningQuery);
+    }
+
+    private static long? ParseOpening(string? value) =>
+        long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
+
+    private void ChangeOpening(ChangeEventArgs args) => OpeningId = ParseOpening(args.Value?.ToString());
+
+    private string? OpeningTitle() =>
+        OpeningId is { } id
+            ? Pipeline?.Openings.FirstOrDefault(o => o.JobOpeningId == id.ToString(CultureInfo.InvariantCulture))?.Title
+            : null;
 
     private void ChangeStage(ChangeEventArgs args) => Stage = args.Value?.ToString() ?? string.Empty;
 
@@ -493,6 +544,11 @@
                     string.IsNullOrWhiteSpace(Stage) ? null : Stage,
                     string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(),
                     CancellationToken.None);
+
+                if (OpeningId is { } openingId)
+                {
+                    Applicants = Applicants.Where(item => item.JobOpeningId == openingId).ToList();
+                }
             }
             catch (Exception ex)
             {
@@ -744,6 +800,11 @@
     private string ApplicationsMeta()
     {
         var parts = new List<string>();
+
+        if (OpeningId is not null)
+        {
+            parts.Add(OpeningTitle() ?? Applicants?.FirstOrDefault()?.JobTitle ?? "Selected position");
+        }
 
         if (!string.IsNullOrWhiteSpace(Stage))
         {

@@ -14,7 +14,8 @@
             <h2>Leave Type</h2>
             <div class="hr-crud-tools">
                 <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
-                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search" aria-label="Search" @onclick="ToggleSearch"><HrIcon Name="search" /></button>
+                <HrInlineSearch IsOpen="@ShowSearch" @bind-Value="Search" OnToggle="ToggleSearch"
+                                Placeholder="Search leave type by name or code" />
                 @if (CanManage)
                 {
                     <button class="hr-button small" type="button" data-master-add="true"
@@ -24,11 +25,6 @@
                 }
             </div>
         </div>
-
-        @if (ShowSearch)
-        {
-            <input class="hr-crud-search" type="search" placeholder="Search leave type by name or code" @bind="Search" @bind:event="oninput" />
-        }
 
         @if (ListError is not null) { <div class="hr-alert error compact">@ListError</div> }
 
@@ -177,12 +173,37 @@
 
                 <h3 class="hr-modal-section-title">Status</h3>
                 <div class="hr-form-grid">
-                    <label>Status<span class="hr-req">*</span>
-                        <select @bind="StatusValue">
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                        </select>
-                    </label>
+                    <div class="hr-field-block">
+                        <span class="hr-field-label">Status<span class="hr-req">*</span></span>
+                        <div class="hr-up-select @(StatusMenuOpen ? "open" : null)">
+                            <button type="button" class="hr-up-select-trigger" aria-haspopup="listbox" aria-label="Status: @StatusValue"
+                                    aria-expanded="@(StatusMenuOpen ? "true" : "false")"
+                                    @onclick="() => StatusMenuOpen = !StatusMenuOpen">
+                                <span>@StatusValue</span>
+                                <span class="hr-up-select-caret" aria-hidden="true">▾</span>
+                            </button>
+                            @if (StatusMenuOpen)
+                            {
+                                <div class="hr-up-select-backdrop" @onclick="() => StatusMenuOpen = false" aria-hidden="true"></div>
+                                <div class="hr-up-select-menu" role="listbox" aria-label="Status">
+                                    <button type="button" role="option"
+                                            aria-selected="@(StatusValue == "Active" ? "true" : "false")"
+                                            class="hr-up-select-opt @(StatusValue == "Active" ? "selected" : null)"
+                                            @onclick='() => SelectStatus("Active")'>
+                                        <span>Active</span>
+                                        @if (StatusValue == "Active") { <span class="hr-up-select-check" aria-hidden="true">✓</span> }
+                                    </button>
+                                    <button type="button" role="option"
+                                            aria-selected="@(StatusValue == "Inactive" ? "true" : "false")"
+                                            class="hr-up-select-opt @(StatusValue == "Inactive" ? "selected" : null)"
+                                            @onclick='() => SelectStatus("Inactive")'>
+                                        <span>Inactive</span>
+                                        @if (StatusValue == "Inactive") { <span class="hr-up-select-check" aria-hidden="true">✓</span> }
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
                 </div>
 
                 <div class="hr-tip-box">
@@ -233,6 +254,7 @@
     private string ApplicableGender = "Both";
     private string RequiresApproval = "Yes";
     private string StatusValue = "Active";
+    private bool StatusMenuOpen;
 
     private List<LeavePolicyAdminDto> Filtered => Items
         .Where(p => string.IsNullOrWhiteSpace(Search) ||
@@ -303,6 +325,7 @@
         ApplicableGender = "Both";
         RequiresApproval = "Yes";
         StatusValue = "Active";
+        StatusMenuOpen = false;
         Editor = new LeavePolicyAdminDto { TenantKey = EffectiveTenant, AnnualEntitlement = 12, Unit = "Days", AccrualMode = "Annual", IsActive = true };
         _focusEditorPending = true;
     }
@@ -315,6 +338,7 @@
         ApplicableGender = string.IsNullOrWhiteSpace(p.EligibilityText) ? "Both" : p.EligibilityText;
         RequiresApproval = "Yes";
         StatusValue = p.IsActive ? "Active" : "Inactive";
+        StatusMenuOpen = false;
         Editor = new LeavePolicyAdminDto
         {
             Id = p.Id, TenantKey = p.TenantKey, Code = p.Code, Name = p.Name, ToneKey = p.ToneKey, Emoji = p.Emoji,
@@ -327,9 +351,16 @@
         _focusEditorPending = true;
     }
 
+    private void SelectStatus(string value)
+    {
+        StatusValue = value;
+        StatusMenuOpen = false;
+    }
+
     private void CloseEditor()
     {
         if (IsSaving) return;
+        StatusMenuOpen = false;
         Editor = null;
         SaveError = null;
         FieldErrors.Clear();

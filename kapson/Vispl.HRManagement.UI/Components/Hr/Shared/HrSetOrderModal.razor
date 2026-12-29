@@ -11,7 +11,7 @@
         </div>
 
         <div class="hr-order-modal-body">
-            <div class="hr-order-col-bar">@EntityLabel</div>
+            <div class="hr-order-col-bar">@(string.IsNullOrWhiteSpace(ColumnHeader) ? EntityLabel : ColumnHeader)</div>
 
             <div class="hr-order-list" role="list">
                 @for (var i = 0; i < Items.Count; i++)
@@ -56,6 +56,7 @@
 @code {
     [Parameter] public bool IsOpen { get; set; }
     [Parameter, EditorRequired] public string EntityLabel { get; set; } = "Item";
+    [Parameter] public string? ColumnHeader { get; set; }
     [Parameter, EditorRequired] public List<TItem> Items { get; set; } = [];
     [Parameter, EditorRequired] public Func<TItem, string> LabelSelector { get; set; } = item => item?.ToString() ?? string.Empty;
     [Parameter] public bool IsSaving { get; set; }

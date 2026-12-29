@@ -17,10 +17,8 @@
                         @onclick="LoadAsync" disabled="@IsBusy">
                     <HrIcon Name="refresh" />
                 </button>
-                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button"
-                        title="Search" aria-label="Search" @onclick="ToggleSearch">
-                    <HrIcon Name="search" />
-                </button>
+                <HrInlineSearch IsOpen="@ShowSearch" @bind-Value="Search" OnToggle="ToggleSearch"
+                                Placeholder="Search allowance or deduction..." />
                 <div class="hr-overflow">
                     <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
                             title="More options" aria-label="More options"
@@ -31,13 +29,23 @@
                     @if (ShowOverflow)
                     {
                         var inactiveCount = AllItems.Count(o => !o.IsActive);
-                        <div class="hr-popover-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
+                        var inactiveDisabled = inactiveCount == 0 && !ShowInactive;
+                        <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
                         <div class="hr-overflow-menu" role="menu">
-                            <label class="hr-check">
-                                <input type="checkbox" checked="@ShowInactive"
+                            <label class="hr-overflow-option @(inactiveDisabled ? "is-disabled" : null)"
+                                   title="@(inactiveDisabled ? "No inactive items to display" : "Include inactive items in this table")">
+                                <input type="checkbox"
+                                       class="hr-overflow-checkbox"
+                                       checked="@ShowInactive"
+                                       disabled="@inactiveDisabled"
                                        @onchange="e => OnToggleInactive(e, inactiveCount)" />
-                                <span>Show inactive (@inactiveCount)</span>
+                                <span class="hr-overflow-label">Show inactive</span>
+                                <span class="hr-overflow-count @(inactiveCount > 0 ? "has-items" : null)">@inactiveCount</span>
                             </label>
+                            @if (inactiveDisabled)
+                            {
+                                <span class="hr-overflow-note">No inactive records</span>
+                            }
                         </div>
                     }
                 </div>
@@ -53,12 +61,6 @@
                 }
             </div>
         </div>
-
-        @if (ShowSearch)
-        {
-            <input class="hr-crud-search" type="search" placeholder="Search allowance or deduction..."
-                   value="@Search" @oninput="e => Search = e.Value?.ToString() ?? string.Empty" />
-        }
 
         @if (ListError is not null)
         {
@@ -124,7 +126,7 @@
                                                 <HrIcon Name="edit" Size="17" />
                                             </button>
                                             <button class="hr-action-icon danger" type="button" title="Delete" aria-label="Delete @item.Name"
-                                                    disabled="@(!item.IsActive)" @onclick="() => AskDelete(item)">
+                                                    @onclick="() => AskDelete(item)">
                                                 <HrIcon Name="trash" Size="17" />
                                             </button>
                                         </td>
@@ -251,22 +253,8 @@
 
 @if (PendingDelete is { } target)
 {
-    <div class="hr-modal-backdrop" @onclick="() => PendingDelete = null"></div>
-    <div class="hr-modal" role="dialog" aria-modal="true" aria-label="Delete Allowance/Deduction">
-        <div class="hr-modal-head">
-            <h2>Deactivate Allowance / Deduction</h2>
-            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="() => PendingDelete = null">✕</button>
-        </div>
-        <div class="hr-modal-body">
-            <p>Mark <strong>@target.Name</strong> as inactive? Existing payroll records remain untouched.</p>
-        </div>
-        <div class="hr-order-modal-foot">
-            <button type="button" class="hr-order-btn cancel" @onclick="() => PendingDelete = null" disabled="@IsSaving">✕ Cancel</button>
-            <button type="button" class="hr-button small danger" @onclick="ConfirmDeleteAsync" disabled="@IsSaving">
-                @(IsSaving ? "Deleting..." : "Delete")
-            </button>
-        </div>
-    </div>
+    <HrDeletePopup Name="@target.Name" Blocked="@DeleteBlocked" IsBusy="@IsSaving" OnCancel="CloseDelete"
+                   OnDelete="ConfirmDeleteAsync" OnDeactivate="@(target.IsActive ? EventCallback.Factory.Create(this, DeactivateAsync) : default)" />
 }
 
 @if (IsOrderOpen)
@@ -539,23 +527,58 @@
         }
     }
 
-    private void AskDelete(MasterOptionDto item) => PendingDelete = item;
+    private string? DeleteBlocked;
 
-    private async Task ConfirmDeleteAsync()
+    private void AskDelete(MasterOptionDto item)
     {
-        if (PendingDelete is null) return;
+        DeleteBlocked = null;
+        PendingDelete = item;
+    }
+
+    private void CloseDelete()
+    {
+        if (!IsSaving) PendingDelete = null;
+    }
+
+    private Task ConfirmDeleteAsync() => RemoveAsync(
+        doomed => MasterDataService.DeleteAsync(_tenantKey, doomed.Id, CancellationToken.None), "deleted");
+
+    private Task DeactivateAsync() => RemoveAsync(
+        doomed =>
+        {
+            var retired = new MasterOptionDto
+            {
+                Id = doomed.Id, TenantKey = _tenantKey, Category = doomed.Category, Code = doomed.Code, Name = doomed.Name,
+                SortOrder = doomed.SortOrder, ParentCode = doomed.ParentCode, Description = doomed.Description, MetadataJson = doomed.MetadataJson
+            };
+            retired.IsActive = false;
+            return MasterDataService.SaveAsync(retired, CancellationToken.None);
+        },
+        "marked inactive");
+
+    private async Task RemoveAsync(Func<MasterOptionDto, Task> remove, string outcome)
+    {
+        if (PendingDelete is not { } doomed || IsSaving)
+        {
+            return;
+        }
+
         IsSaving = true;
+
         try
         {
-            PendingDelete.TenantKey = _tenantKey;
-            PendingDelete.IsActive = false;
-            await MasterDataService.SaveAsync(PendingDelete, CancellationToken.None);
+            await remove(doomed);
             PendingDelete = null;
             await LoadAsync();
-            Toast.Success("Item marked inactive.");
+            Toast.Success($"{MasterCategories.DisplayName(doomed.Category)} \"{doomed.Name}\" {outcome}.");
+        }
+        catch (MasterInUseException ex)
+        {
+            DeleteBlocked = ex.Message;
         }
         catch (Exception ex)
         {
+            PendingDelete = null;
             ListError = ex.Message;
         }
         finally

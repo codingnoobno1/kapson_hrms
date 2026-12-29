@@ -113,13 +113,20 @@ public sealed class PublicCareersApiTests
         public Task InviteAsync(string tenantKey, string email, string fullName, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 
+        public Task<InterviewInviteDispatchResult> SendInterviewInviteAsync(
+            string tenantKey, string email, string candidateName, string jobTitle, string roundLabel,
+            string formattedDate, string formattedTime, int durationMinutes, string mode,
+            string? locationOrLink, string? instructions, string? phone = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new InterviewInviteDispatchResult(email, true));
+
         public Task<CandidateOnboardingCredentials> IssueTemporaryOnboardingAccessAsync(
             string tenantKey,
             long candidateId,
             string email,
             string fullName,
             string jobTitle,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            string? phone = null) =>
             Task.FromResult(new CandidateOnboardingCredentials(
                 $"KAP-ONB-{candidateId:D4}",
                 email,

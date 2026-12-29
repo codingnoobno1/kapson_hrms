@@ -13,6 +13,7 @@ public sealed partial class HrManagementDbContext(DbContextOptions<HrManagementD
     public DbSet<MailSettingsEntity> MailSettings => Set<MailSettingsEntity>();
     public DbSet<TenantEntity> Tenants => Set<TenantEntity>();
     public DbSet<MasterOptionEntity> MasterOptions => Set<MasterOptionEntity>();
+    public DbSet<DeletedMasterOptionEntity> DeletedMasterOptions => Set<DeletedMasterOptionEntity>();
     public DbSet<PolicyEntity> Policies => Set<PolicyEntity>();
     public DbSet<PolicyAcknowledgementEntity> PolicyAcknowledgements => Set<PolicyAcknowledgementEntity>();
     public DbSet<DesignationEntity> Designations => Set<DesignationEntity>();
@@ -130,6 +131,16 @@ public sealed partial class HrManagementDbContext(DbContextOptions<HrManagementD
             entity.Property(item => item.ParentCode).HasMaxLength(80);
             entity.Property(item => item.Description).HasMaxLength(500);
             entity.Property(item => item.RowVersion).IsRowVersion();
+        });
+
+        modelBuilder.Entity<DeletedMasterOptionEntity>(entity =>
+        {
+            entity.ToTable("DeletedMasterOptions", "platform");
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.TenantKey, item.Category, item.Code }).IsUnique();
+            entity.Property(item => item.TenantKey).HasMaxLength(80).IsRequired();
+            entity.Property(item => item.Category).HasMaxLength(80).IsRequired();
+            entity.Property(item => item.Code).HasMaxLength(80).IsRequired();
         });
 
         modelBuilder.Entity<UserThemePreferenceEntity>(entity =>

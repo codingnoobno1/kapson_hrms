@@ -1,4 +1,5 @@
 using Vispl.HRManagement.BM.Admin;
+using Vispl.HRManagement.BM.ITF.Admin;
 using Vispl.HRManagement.Contracts.Admin;
 using Vispl.HRManagement.DL.Admin;
 using Vispl.HRManagement.DL.ITF.Admin;
@@ -308,9 +309,107 @@ public sealed class MasterFormHelperTests
         Assert.True(savedId > 0);
     }
 
+    private static MasterOptionDto Dept(string code, string name, string subName, string subShort, long id = 0) => new()
+    {
+        Id = id, TenantKey = "kapson", Category = MasterCategories.Department, Code = code, Name = name, IsActive = true,
+        MetadataJson = $$"""{"subDeptName":"{{subName}}","subDeptShort":"{{subShort}}"}"""
+    };
+
+    [Fact]
+    public async Task MasterDataService_CreatesLinkedSubDepartmentFromDepartmentPopup()
+    {
+        var svc = new MasterDataService(new InMemoryMasterOptionRepo([]));
+
+        var id = await svc.SaveAsync(Dept("IT", "Information Technology", "Development", "dev"));
+
+        var child = Assert.Single(await svc.GetAllAsync("kapson"), o => o.ParentCode == "IT");
+        Assert.Equal("IT_DEV", child.Code);
+        Assert.Equal("Development", child.Name);
+        Assert.True(child.IsActive);
+
+        // Saving again changes nothing; renaming follows through; a new short name adds a second one.
+        await svc.SaveAsync(Dept("IT", "Information Technology", "Development", "dev", id));
+        Assert.Single(await svc.GetAllAsync("kapson"), o => o.ParentCode == "IT");
+
+        await svc.SaveAsync(Dept("IT", "Information Technology", "Engineering", "dev", id));
+        Assert.Equal("Engineering", Assert.Single(await svc.GetAllAsync("kapson"), o => o.ParentCode == "IT").Name);
+
+        await svc.SaveAsync(Dept("IT", "Information Technology", "Testing", "QA", id));
+        Assert.Equal(["IT_DEV", "IT_QA"], (await svc.GetAllAsync("kapson")).Where(o => o.ParentCode == "IT").Select(o => o.Code).Order());
+    }
+
+    [Fact]
+    public async Task MasterDataService_ResavingDepartmentKeepsRemovedSubDepartmentRemoved()
+    {
+        var svc = new MasterDataService(new InMemoryMasterOptionRepo([]));
+        var id = await svc.SaveAsync(Dept("IT", "Information Technology", "Development", "DEV"));
+
+        var child = (await svc.GetAllAsync("kapson")).Single(o => o.Code == "IT_DEV");
+        child.IsActive = false;
+        await svc.SaveAsync(child);
+        await svc.SaveAsync(Dept("IT", "Information Technology", "Development", "DEV", id));
+
+        Assert.False((await svc.GetAllAsync("kapson")).Single(o => o.Code == "IT_DEV").IsActive);
+    }
+
+    [Fact]
+    public async Task MasterDataService_RejectsSubDepartmentCodeOwnedByAnotherDepartmentBeforeSaving()
+    {
+        var svc = new MasterDataService(new InMemoryMasterOptionRepo(
+        [
+            new() { Id = 1, TenantKey = "kapson", Category = MasterCategories.Department, Code = "IT_DEV", Name = "Devices", IsActive = true }
+        ]));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.SaveAsync(Dept("IT", "Information Technology", "Development", "DEV")));
+        Assert.Single(await svc.GetAllAsync("kapson"));
+    }
+
+    [Fact]
+    public async Task MasterDataService_DeleteErasesDepartmentAndItsPopupSubDepartment()
+    {
+        var svc = new MasterDataService(new InMemoryMasterOptionRepo([]));
+        var id = await svc.SaveAsync(Dept("IT", "Information Technology", "Development", "DEV"));
+
+        await svc.DeleteAsync("kapson", id);
+
+        Assert.Empty(await svc.GetAllAsync("kapson"));
+    }
+
+    [Fact]
+    public async Task MasterDataService_DeleteRefusesValuesInUseAndChangesNothing()
+    {
+        var repo = new InMemoryMasterOptionRepo([]);
+        var svc = new MasterDataService(repo);
+        var id = await svc.SaveAsync(Dept("IT", "Information Technology", "Development", "DEV"));
+
+        // Used only through the sub-department that would be erased with it.
+        repo.EmployeesByCode["IT_DEV"] = 2;
+        var inUse = await Assert.ThrowsAsync<MasterInUseException>(() => svc.DeleteAsync("kapson", id));
+        Assert.Equal("In use by 2 employees.", inUse.Message);
+
+        // A separate sub-department blocks too.
+        repo.EmployeesByCode.Clear();
+        await svc.SaveAsync(new MasterOptionDto { TenantKey = "kapson", Category = MasterCategories.Department, Code = "IT_NET", Name = "Networks", ParentCode = "IT" });
+        inUse = await Assert.ThrowsAsync<MasterInUseException>(() => svc.DeleteAsync("kapson", id));
+        Assert.Equal("In use by 1 sub-department.", inUse.Message);
+        Assert.Equal(3, (await svc.GetAllAsync("kapson")).Count);
+    }
+
     private sealed class InMemoryMasterOptionRepo(List<MasterOptionRecord> seed) : IMasterOptionRepository
     {
         private long _nextId = seed.Count + 1;
+
+        public Dictionary<string, int> EmployeesByCode { get; } = [];
+
+        public Task<IReadOnlyList<(string Kind, int Count)>> GetUsageAsync(MasterOptionRecord option, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<(string Kind, int Count)>>(
+                EmployeesByCode.TryGetValue(option.Code, out var count) ? [("employee", count)] : []);
+
+        public Task DeleteAsync(string tenantKey, IReadOnlyCollection<long> ids, CancellationToken cancellationToken = default)
+        {
+            seed.RemoveAll(x => x.TenantKey == tenantKey && ids.Contains(x.Id));
+            return Task.CompletedTask;
+        }
 
         public Task<IReadOnlyList<MasterOptionRecord>> GetAllAsync(string tenantKey, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<MasterOptionRecord>>(seed.Where(x => x.TenantKey == tenantKey).ToList());

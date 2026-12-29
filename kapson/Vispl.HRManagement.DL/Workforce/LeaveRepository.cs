@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Vispl.HRManagement.DL.ITF.Workforce;
+using Vispl.HRManagement.DL.Admin;
 using Vispl.HRManagement.DL.Shared;
 using Vispl.HRManagement.VO.Workforce;
 
@@ -427,6 +428,8 @@ public sealed class LeaveRepository(HrManagementDbContext dbContext) : ILeaveRep
             return;
         }
 
+        await dbContext.RememberDeletedAsync(
+            entity.TenantKey, SeedDeletions.Holiday, SeedDeletions.HolidayCode(entity.Date, entity.LocationCode), cancellationToken);
         dbContext.LeaveHolidays.Remove(entity);
         await dbContext.SaveChangesAsync(cancellationToken);
     }

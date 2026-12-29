@@ -282,6 +282,8 @@ public sealed class CandidateProvisioningTests
         public Task<IReadOnlyList<EmployeeTimelineRecord>> GetTimelineAsync(string tenantKey, long employeeId, string? eventType, DateOnly? from, DateOnly? to, CancellationToken ct = default) => throw new NotSupportedException();
         public Task AddTimelineAsync(EmployeeTimelineRecord entry, CancellationToken ct = default) => Task.CompletedTask;
         public Task<long> AddChangeRequestAsync(EmployeeChangeRequestRecord request, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<EmployeeSkillRecord>> GetSkillsAsync(string tenantKey, long employeeId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task ReplaceSkillsAsync(string tenantKey, long employeeId, IReadOnlyList<EmployeeSkillRecord> skills, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<EmployeeChangeRequestRecord?> GetChangeRequestAsync(string tenantKey, long changeRequestId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<EmployeeChangeRequestRecord>> QueryChangeRequestsAsync(string tenantKey, string? status, CancellationToken ct = default) => throw new NotSupportedException();
         public Task UpdateChangeRequestStatusAsync(string tenantKey, long changeRequestId, string status, string? decisionReason, string? decidedBy, DateTimeOffset decidedUtc, CancellationToken ct = default) => throw new NotSupportedException();
@@ -310,6 +312,9 @@ public sealed class CandidateProvisioningTests
 
     private sealed class FakeMasters : IMasterOptionRepository
     {
+        public Task<IReadOnlyList<(string Kind, int Count)>> GetUsageAsync(MasterOptionRecord option, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task DeleteAsync(string tenantKey, IReadOnlyCollection<long> ids, CancellationToken ct = default) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<MasterOptionRecord>> GetAllAsync(string tenantKey, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<MasterOptionRecord>>([
                 Opt(MasterCategories.Department, "RETAIL", "Retail Operations"),

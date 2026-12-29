@@ -192,6 +192,40 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Vispl.HRManagement.DL.Admin.DeletedMasterOptionEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTimeOffset>("DeletedUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantKey", "Category", "Code")
+                        .IsUnique();
+
+                    b.ToTable("DeletedMasterOptions", "platform");
+                });
+
             modelBuilder.Entity("Vispl.HRManagement.DL.Admin.DesignationEntity", b =>
                 {
                     b.Property<long>("Id")

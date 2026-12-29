@@ -37,10 +37,8 @@
                             @onclick="LoadAsync" disabled="@IsBusy">
                         <HrIcon Name="refresh" />
                     </button>
-                    <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button"
-                            title="Search" aria-label="Search" @onclick="ToggleSearch">
-                        <HrIcon Name="search" />
-                    </button>
+                    <HrInlineSearch IsOpen="@ShowSearch" @bind-Value="Search" OnToggle="ToggleSearch"
+                                    Placeholder="Search by grade name, short name, or holiday benefit..." />
                     <div class="hr-overflow">
                         <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
                                 title="More options" aria-label="More options"
@@ -51,13 +49,23 @@
                         @if (ShowOverflow)
                         {
                             var inactiveGrades = AllGrades.Count(g => !g.IsActive);
-                            <div class="hr-popover-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
+                            var inactiveDisabled = inactiveGrades == 0 && !ShowInactive;
+                            <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
                             <div class="hr-overflow-menu" role="menu">
-                                <label class="hr-check">
-                                    <input type="checkbox" checked="@ShowInactive"
+                                <label class="hr-overflow-option @(inactiveDisabled ? "is-disabled" : null)"
+                                       title="@(inactiveDisabled ? "No inactive grades to display" : "Include inactive grades in this table")">
+                                    <input type="checkbox"
+                                           class="hr-overflow-checkbox"
+                                           checked="@ShowInactive"
+                                           disabled="@inactiveDisabled"
                                            @onchange="e => OnToggleInactive(e, inactiveGrades)" />
-                                    <span>Show inactive (@inactiveGrades)</span>
+                                    <span class="hr-overflow-label">Show inactive</span>
+                                    <span class="hr-overflow-count @(inactiveGrades > 0 ? "has-items" : null)">@inactiveGrades</span>
                                 </label>
+                                @if (inactiveDisabled)
+                                {
+                                    <span class="hr-overflow-note">No inactive records</span>
+                                }
                             </div>
                         }
                     </div>
@@ -74,12 +82,6 @@
                 </div>
             </div>
         </div>
-
-        @if (ShowSearch)
-        {
-            <input class="hr-crud-search" type="search" placeholder="Search by grade name, short name, or holiday benefit..."
-                   value="@Search" @oninput="e => Search = e.Value?.ToString() ?? string.Empty" />
-        }
 
         @if (ListError is not null)
         {
@@ -559,28 +561,8 @@
 @* ---- Delete Grade Confirmation Modal ---- *@
 @if (PendingDelete is { } doomed)
 {
-    <div class="hr-modal-backdrop" @onclick="CloseDelete"></div>
-
-    <div class="hr-modal hr-modal-small" role="dialog" aria-modal="true" aria-label="Delete Grade">
-        <div class="hr-modal-head">
-            <h2>Delete Grade</h2>
-            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseDelete">✕</button>
-        </div>
-        <div class="hr-modal-body">
-            <p>
-                Delete <strong>@doomed.Name</strong> (@GradeMetadataHelper.ShortNameOf(doomed))?
-                Existing employee and payroll records remain untouched; the grade is marked inactive and can be viewed via “Show inactive”.
-            </p>
-        </div>
-        <div class="hr-order-modal-foot hr-grade-modal-foot">
-            <button type="button" class="hr-order-btn cancel" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseDelete">
-                <span aria-hidden="true">✕</span> Cancel
-            </button>
-            <button type="button" class="hr-button small danger" disabled="@IsSaving" @onclick="ConfirmDeleteAsync">
-                @(IsSaving ? "Deleting…" : "Delete")
-            </button>
-        </div>
-    </div>
+    <HrDeletePopup Name="@doomed.Name" Blocked="@DeleteBlocked" IsBusy="@IsSaving" OnCancel="CloseDelete"
+                   OnDelete="ConfirmDeleteAsync" OnDeactivate="@(doomed.IsActive ? EventCallback.Factory.Create(this, DeactivateAsync) : default)" />
 }
 
 <HrSetOrderModal TItem="MasterOptionDto"
@@ -928,30 +910,55 @@
         }
     }
 
-    private void AskDelete(MasterOptionDto option) => PendingDelete = option;
+    private string? DeleteBlocked;
+
+    private void AskDelete(MasterOptionDto option)
+    {
+        DeleteBlocked = null;
+        PendingDelete = option;
+    }
 
     private void CloseDelete()
     {
         if (!IsSaving) PendingDelete = null;
     }
 
-    private async Task ConfirmDeleteAsync()
-    {
-        if (PendingDelete is not { } doomed || IsSaving) return;
+    private Task ConfirmDeleteAsync() => RemoveAsync(
+        doomed => MasterDataService.DeleteAsync(_resolvedTenantKey, doomed.Id, CancellationToken.None), "deleted");
 
-        IsSaving = true;
-        try
+    private Task DeactivateAsync() => RemoveAsync(
+        doomed =>
         {
             var retired = Copy(doomed);
             retired.IsActive = false;
-            await MasterDataService.SaveAsync(retired, CancellationToken.None);
-            if (SelectedGradeId == doomed.Id) SelectedGradeId = null;
+            return MasterDataService.SaveAsync(retired, CancellationToken.None);
+        },
+        "marked inactive");
+
+    private async Task RemoveAsync(Func<MasterOptionDto, Task> remove, string outcome)
+    {
+        if (PendingDelete is not { } doomed || IsSaving)
+        {
+            return;
+        }
+
+        IsSaving = true;
+
+        try
+        {
+            await remove(doomed);
             PendingDelete = null;
+            if (SelectedGradeId == doomed.Id) SelectedGradeId = null;
             await LoadAsync();
-            Toast.Success($"Grade \"{doomed.Name}\" deleted.");
+            Toast.Success($"Grade \"{doomed.Name}\" {outcome}.");
+        }
+        catch (MasterInUseException ex)
+        {
+            DeleteBlocked = ex.Message;
         }
         catch (Exception ex)
         {
+            PendingDelete = null;
             ListError = ex.Message;
         }
         finally

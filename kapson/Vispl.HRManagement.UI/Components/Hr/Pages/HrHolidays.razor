@@ -20,7 +20,8 @@
                     }
                 </select>
                 <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
-                <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button" title="Search" aria-label="Search" @onclick="ToggleSearch"><HrIcon Name="search" /></button>
+                <HrInlineSearch IsOpen="@ShowSearch" @bind-Value="Search" OnToggle="ToggleSearch"
+                                Placeholder="Search holiday by name" />
                 @if (CanManage)
                 {
                     <button class="hr-button small" type="button" data-master-add="true"
@@ -34,11 +35,6 @@
                 }
             </div>
         </div>
-
-        @if (ShowSearch)
-        {
-            <input class="hr-crud-search" type="search" placeholder="Search holiday by name" @bind="Search" @bind:event="oninput" />
-        }
 
         @if (ListError is not null) { <div class="hr-alert error compact">@ListError</div> }
 
@@ -176,25 +172,7 @@
 
 @if (PendingDelete is { } doomed)
 {
-    <div class="hr-modal-backdrop" @onclick="CloseDelete"></div>
-
-    <div class="hr-modal hr-modal-small" role="dialog" aria-modal="true" aria-label="Delete Holiday">
-        <div class="hr-modal-head">
-            <h2>Delete Holiday</h2>
-            <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseDelete">✕</button>
-        </div>
-        <div class="hr-modal-body">
-            <p>Delete <strong>@doomed.Name</strong> (@doomed.Date.ToString("dd-MMM-yyyy"))? This cannot be undone.</p>
-        </div>
-        <div class="hr-modal-foot">
-            <div class="hr-modal-actions">
-                <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseDelete">Cancel</button>
-                <button type="button" class="hr-button small danger" disabled="@IsSaving" @onclick="ConfirmDeleteAsync">
-                    @(IsSaving ? "Deleting…" : "Delete")
-                </button>
-            </div>
-        </div>
-    </div>
+    <HrDeletePopup Name="@doomed.Name" IsBusy="@IsSaving" OnCancel="CloseDelete" OnDelete="ConfirmDeleteAsync" />
 }
 
 @code {

@@ -20,6 +20,10 @@
             {
                 <span class="hr-count">@total</span>
             }
+            @if (!string.IsNullOrWhiteSpace(ActionHref) && !string.IsNullOrWhiteSpace(ActionLabel))
+            {
+                <a class="hr-link-inline" href="@ActionHref">@ActionLabel</a>
+            }
         </div>
     </div>
 
@@ -76,6 +80,8 @@
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter] public string? Meta { get; set; }
     [Parameter] public int? Total { get; set; }
+    [Parameter] public string? ActionHref { get; set; }
+    [Parameter] public string? ActionLabel { get; set; }
     [Parameter] public string? Caveat { get; set; }
     [Parameter] public string? Error { get; set; }
     [Parameter] public bool IsLoading { get; set; }

@@ -1,0 +1,40 @@
+@* The one small delete confirmation used by the master screens. *@
+<div class="hr-modal-backdrop" @onclick="CancelAsync"></div>
+<div class="hr-modal hr-delete-popup" role="alertdialog" aria-modal="true" aria-label="Delete @Name">
+    @if (Blocked is null)
+    {
+        <h2><HrIcon Name="alert" Size="18" /> Warning</h2>
+        <p>Are you sure you want to delete <strong>@Name</strong>?</p>
+    }
+    else
+    {
+        <p><strong>@Name</strong> can't be deleted.</p>
+        <small>@Blocked</small>
+    }
+    <div class="hr-delete-popup-actions">
+        <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsBusy" @onclick="CancelAsync">@(Blocked is null ? "No" : "Close")</button>
+        @if (Blocked is null)
+        {
+            <button type="button" class="hr-button small danger" disabled="@IsBusy" @onclick="OnDelete">@(IsBusy ? "Deleting…" : "Yes")</button>
+        }
+        else if (OnDeactivate.HasDelegate)
+        {
+            <button type="button" class="hr-button small" disabled="@IsBusy" @onclick="OnDeactivate">@(IsBusy ? "Saving…" : "Mark inactive")</button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+
+    /// <summary>Why the value cannot be erased, e.g. "In use by 3 employees."</summary>
+    [Parameter] public string? Blocked { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+
+    /// <summary>Offered instead of Delete once a value turns out to be in use.</summary>
+    [Parameter] public EventCallback OnDeactivate { get; set; }
+
+    private Task CancelAsync() => IsBusy ? Task.CompletedTask : OnCancel.InvokeAsync();
+}

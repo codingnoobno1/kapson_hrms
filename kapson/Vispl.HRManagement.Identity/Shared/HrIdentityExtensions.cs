@@ -347,6 +347,21 @@ public static class HrIdentityExtensions
         return services;
     }
 
+    /// <summary>
+    /// Stamps this login and re-issues the cookie, so LAST LOGIN carries the previous visit
+    /// (BUG-1405). RefreshSignInAsync cannot do this: during the login request itself the browser
+    /// has not sent the cookie back yet, so Identity treats the user as signed out and skips it.
+    /// </summary>
+    private static async Task RecordLoginAsync(
+        AdminUser user, UserManager<AdminUser> userManager, SignInManager<AdminUser> signInManager)
+    {
+        user.PreviousLoginUtc = user.LastLoginUtc;
+        user.LastLoginUtc = DateTimeOffset.UtcNow;
+        user.UpdatedUtc = DateTimeOffset.UtcNow;
+        await userManager.UpdateAsync(user);
+        await signInManager.SignInWithClaimsAsync(user, isPersistent: true, [new Claim("amr", "pwd")]);
+    }
+
     public static IEndpointRouteBuilder MapHrIdentityEndpoints(
         this IEndpointRouteBuilder endpoints)
     {
@@ -376,11 +391,7 @@ public static class HrIdentityExtensions
                 return Results.Redirect(result.IsLockedOut ? "/admin?error=locked" : "/admin?error=invalid");
             }
 
-            user.PreviousLoginUtc = user.LastLoginUtc;
-            user.LastLoginUtc = DateTimeOffset.UtcNow;
-            user.UpdatedUtc = DateTimeOffset.UtcNow;
-            await userManager.UpdateAsync(user);
-            await signInManager.RefreshSignInAsync(user);
+            await RecordLoginAsync(user, userManager, signInManager);
 
             if (user.MustChangePassword)
             {
@@ -559,11 +570,7 @@ public static class HrIdentityExtensions
                     result.IsLockedOut ? $"{basePath}?error=locked" : $"{basePath}?error=invalid");
             }
 
-            user.PreviousLoginUtc = user.LastLoginUtc;
-            user.LastLoginUtc = DateTimeOffset.UtcNow;
-            user.UpdatedUtc = DateTimeOffset.UtcNow;
-            await userManager.UpdateAsync(user);
-            await signInManager.RefreshSignInAsync(user);
+            await RecordLoginAsync(user, userManager, signInManager);
 
             // From here the client comes from the account, not from the address: a signed-in
             // user belongs to exactly one client and that is the portal they land in.

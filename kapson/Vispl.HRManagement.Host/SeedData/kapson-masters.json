@@ -46,11 +46,11 @@
   { "tenantKey": "kapson", "category": "WorkMode", "code": "FIELD", "name": "Field Based", "sortOrder": 4, "isActive": true },
 
   
-  { "tenantKey": "kapson", "category": "Gender", "code": "MALE", "name": "Male", "sortOrder": 1, "isActive": true },
-  { "tenantKey": "kapson", "category": "Gender", "code": "FEMALE", "name": "Female", "sortOrder": 2, "isActive": true },
-  { "tenantKey": "kapson", "category": "Gender", "code": "TRANSGENDER", "name": "Transgender", "sortOrder": 3, "isActive": true },
-  { "tenantKey": "kapson", "category": "Gender", "code": "NON_BINARY", "name": "Non-Binary", "sortOrder": 4, "isActive": true },
-  { "tenantKey": "kapson", "category": "Gender", "code": "OTHER", "name": "Other", "sortOrder": 5, "isActive": true },
+  { "tenantKey": "kapson", "category": "Gender", "code": "MALE", "name": "Male", "description": "Male Employees", "sortOrder": 1, "isActive": true },
+  { "tenantKey": "kapson", "category": "Gender", "code": "FEMALE", "name": "Female", "description": "Female Employees", "sortOrder": 2, "isActive": true },
+  { "tenantKey": "kapson", "category": "Gender", "code": "TRANSGENDER", "name": "Transgender", "description": "Transgender Employees", "sortOrder": 3, "isActive": true },
+  { "tenantKey": "kapson", "category": "Gender", "code": "NON_BINARY", "name": "Non-Binary", "description": "Non-Binary Employees", "sortOrder": 4, "isActive": true },
+  { "tenantKey": "kapson", "category": "Gender", "code": "OTHER", "name": "Other", "description": "Other Gender Identities", "sortOrder": 5, "isActive": true },
 
   
   { "tenantKey": "kapson", "category": "MaritalStatus", "code": "SINGLE", "name": "Single", "sortOrder": 1, "isActive": true },

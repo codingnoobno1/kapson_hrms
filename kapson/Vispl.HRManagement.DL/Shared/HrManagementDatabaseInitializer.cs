@@ -78,6 +78,12 @@ public sealed class HrManagementDatabaseInitializer(
             .Select(x => $"{x.TenantKey}:{x.Category}:{x.Code}")
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // ...except the ones HR deleted: those are missing on purpose.
+        existingSet.UnionWith((await dbContext.DeletedMasterOptions
+                .Select(m => new { m.TenantKey, m.Category, m.Code })
+                .ToListAsync(cancellationToken))
+            .Select(x => $"{x.TenantKey}:{x.Category}:{x.Code}"));
+
         var toAdd = seedOptions
             .Where(item => !existingSet.Contains($"{item.TenantKey}:{item.Category}:{item.Code}"))
             .Select(item => new MasterOptionEntity
@@ -160,6 +166,9 @@ public sealed class HrManagementDatabaseInitializer(
                 .ToListAsync(cancellationToken))
             .Select(item => $"{item.TenantKey}:{item.Code}")
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        existingDesignationKeys.UnionWith((await dbContext.GetDeletedAsync(SeedDeletions.Designation, cancellationToken))
+            .Select(item => $"{item.TenantKey}:{item.Code}"));
 
         var designationsToAdd = seedDesignations
             .Where(item => !existingDesignationKeys.Contains($"{item.TenantKey}:{item.Code}"))
@@ -350,7 +359,13 @@ public sealed class HrManagementDatabaseInitializer(
             .Select(item => $"{item.TenantKey}:{item.Date:yyyy-MM-dd}:{item.LocationCode}")
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        var deletedHolidays = (await dbContext.GetDeletedAsync(SeedDeletions.Holiday, cancellationToken))
+            .Select(item => $"{item.TenantKey}:{item.Code}")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         dbContext.LeaveHolidays.AddRange(holidays
+            .Where(item => !deletedHolidays.Contains(
+                $"{item.TenantKey}:{SeedDeletions.HolidayCode(item.Date, item.LocationCode)}"))
             .Where(item => !existingHolidays.Contains(
                 $"{item.TenantKey}:{item.Date:yyyy-MM-dd}:{item.LocationCode}"))
             .Select(item => new Workforce.LeaveHolidayEntity
@@ -579,7 +594,23 @@ public sealed class HrManagementDatabaseInitializer(
             return 0;
         }
 
-        var changes = ApplyMasterDataIntegrityRepairs(rows, entity => dbContext.MasterOptions.Add(entity), DateTimeOffset.UtcNow);
+        var deletedLocations = (await dbContext.DeletedMasterOptions
+                .Where(m => m.Category == MasterCategories.Location)
+                .Select(m => new { m.TenantKey, m.Code })
+                .ToListAsync(cancellationToken))
+            .Select(m => $"{m.TenantKey}:{m.Code}")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var changes = ApplyMasterDataIntegrityRepairs(
+            rows,
+            entity =>
+            {
+                if (!deletedLocations.Contains($"{entity.TenantKey}:{entity.Code}"))
+                {
+                    dbContext.MasterOptions.Add(entity);
+                }
+            },
+            DateTimeOffset.UtcNow);
 
         if (changes > 0)
         {

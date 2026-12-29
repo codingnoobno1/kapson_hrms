@@ -71,10 +71,8 @@
                                 @onclick="() => LoadAsync(SelectedGradeCode)" disabled="@IsLoading">
                             <HrIcon Name="refresh" />
                         </button>
-                        <button class="hr-icon-button @(ShowSearch ? "active" : "")" type="button"
-                                title="Search" aria-label="Search" @onclick="ToggleSearch">
-                            <HrIcon Name="search" />
-                        </button>
+                        <HrInlineSearch IsOpen="@ShowSearch" @bind-Value="Search" OnToggle="ToggleSearch"
+                                        Placeholder="Search allowances or deductions..." />
                         <div class="hr-overflow">
                             <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
                                     title="More options" aria-label="More options"
@@ -84,12 +82,14 @@
                             </button>
                             @if (ShowOverflow)
                             {
-                                <div class="hr-popover-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
+                                <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
                                 <div class="hr-overflow-menu" role="menu">
-                                    <label class="hr-check">
-                                        <input type="checkbox" checked="@ShowPreviewPanel"
+                                    <label class="hr-overflow-option">
+                                        <input type="checkbox"
+                                               class="hr-overflow-checkbox"
+                                               checked="@ShowPreviewPanel"
                                                @onchange="e => { ShowPreviewPanel = e.Value is true; ShowOverflow = false; }" />
-                                        <span>Show Basic &amp; Salary Preview</span>
+                                        <span class="hr-overflow-label">Show Basic &amp; Salary Preview</span>
                                     </label>
                                 </div>
                             }
@@ -108,12 +108,6 @@
                         }
                     </div>
                 </div>
-
-                @if (ShowSearch)
-                {
-                    <input class="hr-crud-search" type="search" placeholder="Search allowances or deductions..."
-                           value="@Search" @oninput="e => Search = e.Value?.ToString() ?? string.Empty" />
-                }
 
                 @if (SaveError is not null)
                 {

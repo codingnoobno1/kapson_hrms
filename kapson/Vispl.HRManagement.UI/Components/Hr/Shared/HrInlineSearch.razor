@@ -1,0 +1,27 @@
+@*
+    Toolbar search shared by the master screens: the round search icon grows into a field in the
+    same row, so opening it never pushes the table down.
+*@
+<div class="hr-inline-search @(IsOpen ? "open" : null)" role="search">
+    @if (IsOpen)
+    {
+        <span class="hr-inline-search-icon" aria-hidden="true"><HrIcon Name="search" /></span>
+        <input class="hr-crud-search" type="search" autocomplete="off" placeholder="@Placeholder" title="@Placeholder" aria-label="@Placeholder"
+               value="@Value" @oninput="args => ValueChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty)" />
+        <button class="hr-inline-search-close" type="button" title="Close search (Esc)" aria-label="Close search" @onclick="OnToggle">✕</button>
+    }
+    else
+    {
+        <button class="hr-icon-button" type="button" title="Search" aria-label="Search" @onclick="OnToggle"><HrIcon Name="search" /></button>
+    }
+</div>
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string Value { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "Search";
+
+    /// <summary>Opens the field, or closes it and clears the term — the page owns both.</summary>
+    [Parameter] public EventCallback OnToggle { get; set; }
+}

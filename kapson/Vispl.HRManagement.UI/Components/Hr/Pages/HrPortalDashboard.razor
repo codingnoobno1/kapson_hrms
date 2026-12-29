@@ -746,6 +746,8 @@
                          Title="Applicants by open position"
                          Meta="@OpeningsMeta()"
                          Total="Pipeline?.Openings.Count"
+                         ActionHref="@Path("recruitment")"
+                         ActionLabel="View All ›"
                          Error="@TableError"
                          IsLoading="TablesLoading"
                          EmptyMessage="No vacancies are open."
@@ -758,7 +760,7 @@
                 </Header>
                 <Row Context="row">
                     <td>
-                        @row.Title
+                        <a class="hr-link-inline" href="@($"{Path("recruitment")}?opening={Uri.EscapeDataString(row.JobOpeningId)}")">@row.Title</a>
                         @if (!row.IsPublished)
                         {
                             <span class="hr-tag">DRAFT</span>

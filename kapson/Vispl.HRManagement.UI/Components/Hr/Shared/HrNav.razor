@@ -1,7 +1,9 @@
 @using System.Globalization
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.DependencyInjection
 @using Microsoft.Extensions.Options
+@using Microsoft.Extensions.Logging
 @using Microsoft.JSInterop
 @using Vispl.HRManagement.BM.ITF.Admin
 @using Vispl.HRManagement.BM.ITF.Mobile
@@ -9,14 +11,12 @@
 @using Vispl.HRManagement.Contracts.Admin
 @using Vispl.HRManagement.Contracts.Mobile.Home
 @inject AuthenticationStateProvider Authentication
-@inject HrPortalCaller PortalCaller
-@inject IMobileNotificationService Notifications
-@inject ITenantClock Clock
+@inject IServiceScopeFactory ScopeFactory
 @inject NavigationManager Navigation
 @inject IOptions<EnterpriseSsoOptions> SsoOptions
-@inject IUserThemePreferenceService UserThemes
 @inject IJSRuntime JS
 @inject HrToastService Toast
+@inject ILogger<HrNav> Logger
 @implements IAsyncDisposable
 
 @*
@@ -37,6 +37,14 @@
     private const string TabSalaryManagement = "salary-management";
     private const string TabEmployeeReport = "employee-report";
     private const string TabTheme = "theme";
+
+    // The frame loads at the same moment as the page inside it. A shared scope would put both on one
+    // DbContext, which refuses overlapping queries — so the frame's data comes from its own scope.
+    private AsyncServiceScope? _scope;
+    private HrPortalCaller PortalCaller = default!;
+    private IMobileNotificationService Notifications = default!;
+    private ITenantClock Clock = default!;
+    private IUserThemePreferenceService UserThemes = default!;
 
     private bool _menuOpen;
     private bool _userMenuOpen;
@@ -110,10 +118,27 @@
     protected override async Task OnInitializedAsync()
     {
         Navigation.LocationChanged += HandleLocationChanged;
+
+        var scope = ScopeFactory.CreateAsyncScope();
+        _scope = scope;
+        Notifications = scope.ServiceProvider.GetRequiredService<IMobileNotificationService>();
+        Clock = scope.ServiceProvider.GetRequiredService<ITenantClock>();
+        UserThemes = scope.ServiceProvider.GetRequiredService<IUserThemePreferenceService>();
+
+        // The signed-in user belongs to this circuit, so only the account lookup is taken from the new scope.
+        PortalCaller = new HrPortalCaller(Authentication, scope.ServiceProvider.GetRequiredService<IAccessAccountService>());
+
         try
         {
             var state = await Authentication.GetAuthenticationStateAsync();
             var user = state.User;
+
+            // Name, role and last login come from the sign-in itself, so nothing below can blank them.
+            _displayName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "HR user";
+
+            var role = user.FindAll(ClaimTypes.Role).Select(claim => claim.Value).FirstOrDefault();
+            _roleLabel = role is null ? "HR Portal" : Pretty(role);
+            ShowLastLogin(user);
 
             // Fetch the signed-in account's saved theme FIRST on load.
             _themeTenantKey = user.FindFirst("tenant_key")?.Value
@@ -133,13 +158,11 @@
                     _savedCustomHex = savedTheme.CustomPrimaryHex;
                     _activeThemeKey = savedTheme.ThemeKey;
                     _activeCustomHex = savedTheme.CustomPrimaryHex;
+
+                    // The first render may already have applied the default; apply the saved one next.
+                    _themeAppliedToDom = false;
                 }
             }
-
-            _displayName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "HR user";
-
-            var role = user.FindAll(ClaimTypes.Role).Select(claim => claim.Value).FirstOrDefault();
-            _roleLabel = role is null ? "HR Portal" : Pretty(role);
 
             if (user.HasClaim("auth_method", "enterprise_oidc") &&
                 !string.IsNullOrWhiteSpace(SsoOptions.Value.Authority))
@@ -151,22 +174,29 @@
             _tenantZone = await Clock.ResolveZoneAsync(caller.TenantKey);
             _today = (await Clock.TodayAsync(caller.TenantKey)).ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
 
-            var loginClaim = user.FindFirst("previous_login_utc")?.Value
-                             ?? user.FindFirst("last_login_utc")?.Value;
-            if (DateTimeOffset.TryParse(loginClaim, CultureInfo.InvariantCulture,
-                    DateTimeStyles.RoundtripKind, out var loginUtc))
-            {
-                _lastLogin = TimeZoneInfo.ConvertTime(loginUtc, _tenantZone)
-                    .ToString("MMM d, yyyy, h:mm tt", CultureInfo.InvariantCulture);
-            }
+            ShowLastLogin(user);
 
             var unread = await Notifications.ListAsync(
                 caller, new NotificationListQuery { UnreadOnly = true, PageSize = 1 }, CancellationToken.None);
             _unread = unread.ApproximateTotal ?? unread.Items.Count;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // The frame never blocks a page: a count that cannot be read shows no badge.
+            Logger.LogWarning(ex, "The HR portal header could not load all of its data.");
+        }
+    }
+
+    /// <summary>The visit before this one; on a first ever login, this one. In the client's own time zone.</summary>
+    private void ShowLastLogin(ClaimsPrincipal user)
+    {
+        var loginClaim = user.FindFirst("previous_login_utc")?.Value
+                         ?? user.FindFirst("last_login_utc")?.Value;
+        if (DateTimeOffset.TryParse(loginClaim, CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind, out var loginUtc))
+        {
+            _lastLogin = TimeZoneInfo.ConvertTime(loginUtc, _tenantZone)
+                .ToString("MMM d, yyyy, h:mm tt", CultureInfo.InvariantCulture);
         }
     }
 
@@ -372,6 +402,11 @@
             }
         }
         _dotNetRef?.Dispose();
+        if (_scope is { } scope)
+        {
+            _scope = null;
+            await scope.DisposeAsync();
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

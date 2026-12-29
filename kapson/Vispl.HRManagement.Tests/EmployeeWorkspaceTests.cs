@@ -214,6 +214,9 @@ public sealed class EmployeeWorkspaceTests
 
     private sealed class FakeMasters : IMasterOptionRepository
     {
+        public Task<IReadOnlyList<(string Kind, int Count)>> GetUsageAsync(MasterOptionRecord option, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task DeleteAsync(string tenantKey, IReadOnlyCollection<long> ids, CancellationToken ct = default) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<MasterOptionRecord>> GetAllAsync(string tenantKey, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<MasterOptionRecord>>([
                 new MasterOptionRecord { Id = 1, TenantKey = tenantKey, Category = MasterCategories.Location, Code = "HQ", Name = "Head Office", IsActive = true },

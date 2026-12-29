@@ -90,9 +90,23 @@ public sealed class DesignationService(
     }
 
     public async Task<bool> DeleteAsync(
-        string tenantKey, string designationId, CancellationToken cancellationToken = default) =>
-        long.TryParse(designationId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
-        && await repository.DeleteAsync(Normalize(tenantKey), id, cancellationToken);
+        string tenantKey, string designationId, CancellationToken cancellationToken = default)
+    {
+        var tenant = Normalize(tenantKey);
+        if (!long.TryParse(designationId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+            || (await repository.GetAllAsync(tenant, cancellationToken)).FirstOrDefault(item => item.Id == id) is not { } current)
+        {
+            return false;
+        }
+
+        var employees = await repository.CountEmployeesAsync(tenant, current.Name, cancellationToken);
+        if (employees > 0)
+        {
+            throw new MasterInUseException($"{employees} employee{(employees == 1 ? "" : "s")}");
+        }
+
+        return await repository.DeleteAsync(tenant, id, cancellationToken);
+    }
 
     public async Task ReorderAsync(
         string tenantKey, IReadOnlyList<string> orderedIds, CancellationToken cancellationToken = default)

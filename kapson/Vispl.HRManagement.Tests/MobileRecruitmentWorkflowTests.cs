@@ -69,7 +69,7 @@ public sealed class MobileRecruitmentWorkflowTests
     }
 
     [Fact]
-    public async Task DecideAsync_shortlist_starts_onboarding_and_returns_temp_credentials()
+    public async Task DecideAsync_shortlist_waits_for_interview_before_onboarding()
     {
         var apps = new StubApplicationRepository();
         var openings = new StubJobOpeningRepository();
@@ -92,6 +92,35 @@ public sealed class MobileRecruitmentWorkflowTests
 
         Assert.Equal(ApplicationStages.Shortlisted, result.State);
         Assert.Equal(ApplicationStages.Shortlisted, apps.StoredApplication.Stage);
+        Assert.False(onboarding.StartedForShortlist);
+        Assert.NotNull(result.Details);
+        Assert.DoesNotContain("temporaryPassword", result.Details.Keys);
+    }
+
+    [Fact]
+    public async Task DecideAsync_accept_starts_onboarding_and_returns_temp_credentials()
+    {
+        var apps = new StubApplicationRepository();
+        var openings = new StubJobOpeningRepository();
+        var onboarding = new StubOnboardingService();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<ICandidateInvitation>(new StubCandidateInvitation());
+        var sp = services.BuildServiceProvider();
+
+        var service = new MobileApplicationService(apps, openings, onboarding, sp);
+        var result = await service.DecideAsync(
+            HrCaller,
+            "101",
+            new ApplicationDecisionRequest
+            {
+                Decision = "accept",
+                Reason = "Strong portfolio"
+            },
+            CancellationToken.None);
+
+        Assert.Equal(ApplicationStages.Offered, result.State);
+        Assert.Equal(ApplicationStages.Offered, apps.StoredApplication.Stage);
         Assert.True(onboarding.StartedForShortlist);
         Assert.NotNull(result.Details);
         Assert.Equal("KAP-ONB-0042", result.Details["loginId"]);
@@ -238,6 +267,15 @@ public sealed class MobileRecruitmentWorkflowTests
             Task.FromResult<OnboardingTaskRecord?>(null);
         public Task AddOnboardingTasksAsync(IReadOnlyList<OnboardingTaskRecord> tasks, CancellationToken ct = default) => Task.CompletedTask;
         public Task UpdateOnboardingTaskAsync(OnboardingTaskRecord task, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<long> AddFeedbackAsync(ApplicationFeedbackRecord record, CancellationToken ct = default) => Task.FromResult(1L);
+        public Task<IReadOnlyList<ApplicationFeedbackRecord>> GetFeedbackAsync(string tenantKey, long applicationId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ApplicationFeedbackRecord>>([]);
+        public Task<long> UpsertOfferAsync(OnboardingOfferRecord offer, CancellationToken ct = default) => Task.FromResult(1L);
+        public Task<OnboardingOfferRecord?> GetOfferAsync(string tenantKey, long applicationId, CancellationToken ct = default) =>
+            Task.FromResult<OnboardingOfferRecord?>(null);
+        public Task<OnboardingWizardDraftRecord?> GetWizardDraftAsync(string tenantKey, long candidateId, CancellationToken ct = default) =>
+            Task.FromResult<OnboardingWizardDraftRecord?>(null);
+        public Task<long> UpsertWizardDraftAsync(OnboardingWizardDraftRecord draft, CancellationToken ct = default) => Task.FromResult(1L);
     }
 
     private sealed class StubOnboardingService : IOnboardingService
@@ -268,6 +306,10 @@ public sealed class MobileRecruitmentWorkflowTests
             Task.CompletedTask;
         public Task CompleteHrTaskAsync(string tenantKey, long onboardingId, long taskId, IReadOnlyDictionary<string, string> values, string? actorId, CancellationToken ct = default) =>
             Task.CompletedTask;
+        public Task<OnboardingWizardDraftDto?> GetWizardDraftAsync(string tenantKey, long candidateId, CancellationToken ct = default) =>
+            Task.FromResult<OnboardingWizardDraftDto?>(null);
+        public Task<OnboardingWizardDraftDto> SaveWizardDraftAsync(string tenantKey, long candidateId, SaveOnboardingWizardDraftRequest request, CancellationToken ct = default) =>
+            throw new NotImplementedException();
         public Task DecideTaskAsync(string tenantKey, long taskId, OnboardingTaskDecisionRequest request, string? actorId, CancellationToken ct = default) =>
             Task.CompletedTask;
     }
@@ -277,8 +319,14 @@ public sealed class MobileRecruitmentWorkflowTests
         public Task InviteAsync(string tenantKey, string email, string fullName, CancellationToken ct = default) =>
             Task.CompletedTask;
 
+        public Task<InterviewInviteDispatchResult> SendInterviewInviteAsync(
+            string tenantKey, string email, string candidateName, string jobTitle, string roundLabel,
+            string formattedDate, string formattedTime, int durationMinutes, string mode,
+            string? locationOrLink, string? instructions, string? phone = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new InterviewInviteDispatchResult(email, true));
+
         public Task<CandidateOnboardingCredentials> IssueTemporaryOnboardingAccessAsync(
-            string tenantKey, long candidateId, string email, string fullName, string jobTitle, CancellationToken ct = default) =>
+            string tenantKey, long candidateId, string email, string fullName, string jobTitle, CancellationToken ct = default, string? phone = null) =>
             Task.FromResult(new CandidateOnboardingCredentials(
                 $"KAP-ONB-{candidateId:D4}",
                 email,
