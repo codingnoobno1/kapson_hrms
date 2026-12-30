@@ -110,6 +110,26 @@ public sealed class LeaveConfigurationService(ILeaveRepository repository) : ILe
         return await repository.UpsertPolicyAsync(record, cancellationToken);
     }
 
+    public async Task DeletePolicyAsync(
+        string tenantKey, long policyId, CancellationToken cancellationToken = default)
+    {
+        var key = Normalize(tenantKey);
+        var current = await repository.GetPolicyAsync(key, policyId, cancellationToken);
+        if (current is null)
+        {
+            return;
+        }
+
+        var refCount = await repository.CountReferencesForPolicyAsync(key, policyId, cancellationToken);
+        if (refCount > 0)
+        {
+            throw new InvalidOperationException(
+                $"In use by {refCount} employee leave record{(refCount == 1 ? string.Empty : "s")}. Mark it inactive instead.");
+        }
+
+        await repository.DeletePolicyAsync(key, policyId, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<LeaveHolidayAdminDto>> GetHolidaysAsync(
         string tenantKey, int year, CancellationToken cancellationToken = default)
     {

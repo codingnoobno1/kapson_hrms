@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Vispl.HRManagement.DL.Admin;
 using Vispl.HRManagement.DL.ITF.Workforce;
 using Vispl.HRManagement.DL.Shared;
 using Vispl.HRManagement.VO.Workforce;
@@ -96,6 +97,28 @@ public sealed class ShiftRepository(HrManagementDbContext dbContext) : IShiftRep
         }
 
         return entity.Id;
+    }
+
+    public Task<int> CountAssignmentsForDefinitionAsync(
+        string tenantKey, long definitionId, CancellationToken cancellationToken = default) =>
+        dbContext.ShiftAssignments
+            .AsNoTracking()
+            .CountAsync(item => item.TenantKey == tenantKey && item.ShiftDefinitionId == definitionId, cancellationToken);
+
+    public async Task<bool> DeleteDefinitionAsync(
+        string tenantKey, long definitionId, CancellationToken cancellationToken = default)
+    {
+        var entity = await dbContext.ShiftDefinitions.FirstOrDefaultAsync(
+            item => item.TenantKey == tenantKey && item.Id == definitionId, cancellationToken);
+        if (entity is null)
+        {
+            return false;
+        }
+
+        await dbContext.RememberDeletedAsync(entity.TenantKey, SeedDeletions.Shift, entity.Code, cancellationToken);
+        dbContext.ShiftDefinitions.Remove(entity);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     public async Task<IReadOnlyList<ShiftAssignmentRecord>> GetAssignmentsAsync(

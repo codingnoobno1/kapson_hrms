@@ -1,10 +1,14 @@
-@* The one small delete confirmation used by the master screens. *@
+@* The one small delete/unlink confirmation used consistently across every master screen. *@
 <div class="hr-modal-backdrop" @onclick="CancelAsync"></div>
-<div class="hr-modal hr-delete-popup" role="alertdialog" aria-modal="true" aria-label="Delete @Name">
+<div class="hr-modal hr-delete-popup" role="alertdialog" aria-modal="true" aria-label="@($"{AriaLabelPrefix} {Name}")">
+    <h2><HrIcon Name="alert" Size="18" /> Warning</h2>
     @if (Blocked is null)
     {
-        <h2><HrIcon Name="alert" Size="18" /> Warning</h2>
-        <p>Are you sure you want to delete <strong>@Name</strong>?</p>
+        <p>Are you sure you want to @ActionVerb <strong>@Name</strong>?</p>
+        @if (!string.IsNullOrWhiteSpace(Note))
+        {
+            <small>@Note</small>
+        }
     }
     else
     {
@@ -15,7 +19,7 @@
         <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsBusy" @onclick="CancelAsync">@(Blocked is null ? "No" : "Close")</button>
         @if (Blocked is null)
         {
-            <button type="button" class="hr-button small danger" disabled="@IsBusy" @onclick="OnDelete">@(IsBusy ? "Deleting…" : "Yes")</button>
+            <button type="button" class="hr-button small danger" disabled="@IsBusy" @onclick="OnDelete">@(IsBusy ? ResolvedBusyLabel : "Yes")</button>
         }
         else if (OnDeactivate.HasDelegate)
         {
@@ -27,6 +31,15 @@
 @code {
     [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
 
+    /// <summary>Verb shown in "Are you sure you want to {ActionVerb} {Name}?" — defaults to "delete".</summary>
+    [Parameter] public string ActionVerb { get; set; } = "delete";
+
+    /// <summary>Optional short clarification rendered beneath the prompt.</summary>
+    [Parameter] public string? Note { get; set; }
+
+    /// <summary>Optional busy label for the Yes button while the action runs.</summary>
+    [Parameter] public string? BusyLabel { get; set; }
+
     /// <summary>Why the value cannot be erased, e.g. "In use by 3 employees."</summary>
     [Parameter] public string? Blocked { get; set; }
     [Parameter] public bool IsBusy { get; set; }
@@ -35,6 +48,19 @@
 
     /// <summary>Offered instead of Delete once a value turns out to be in use.</summary>
     [Parameter] public EventCallback OnDeactivate { get; set; }
+
+    private string AriaLabelPrefix => string.IsNullOrWhiteSpace(ActionVerb)
+        ? "Delete"
+        : char.ToUpperInvariant(ActionVerb[0]) + ActionVerb[1..];
+
+    private string ResolvedBusyLabel => !string.IsNullOrWhiteSpace(BusyLabel)
+        ? BusyLabel
+        : ActionVerb.ToLowerInvariant() switch
+        {
+            "unlink" => "Unlinking…",
+            "remove" => "Removing…",
+            _ => "Deleting…"
+        };
 
     private Task CancelAsync() => IsBusy ? Task.CompletedTask : OnCancel.InvokeAsync();
 }

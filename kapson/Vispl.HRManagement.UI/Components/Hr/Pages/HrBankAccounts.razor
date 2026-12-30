@@ -91,7 +91,7 @@
                                 </button>
                                 @if (row.Account is not null)
                                 {
-                                    <button class="hr-button small ghost" type="button" @onclick="() => PendingRemoval = row">Remove</button>
+                                    <button class="hr-button small ghost" type="button" @onclick="() => AskRemoval(row)">Remove</button>
                                 }
                             </span>
                         }
@@ -130,7 +130,7 @@
                         {
                             <span class="hr-action-row">
                                 <button class="hr-button small ghost" type="button" @onclick="() => EditCompany(account)">Edit</button>
-                                <button class="hr-button small ghost" type="button" @onclick="() => PendingDelete = account">Delete</button>
+                                <button class="hr-button small ghost" type="button" @onclick="() => AskDelete(account)">Delete</button>
                             </span>
                         }
                     </td>
@@ -267,58 +267,24 @@
 
 @if (PendingRemoval is { } removal)
 {
-    <div class="hr-modal-backdrop" @onclick="() => PendingRemoval = null"></div>
-
-    <div class="hr-modal hr-modal-small" role="dialog" aria-modal="true" aria-label="Remove salary account">
-        <div class="hr-modal-head">
-            <h2>Remove salary account</h2>
-            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="() => PendingRemoval = null">✕</button>
-        </div>
-        <div class="hr-modal-body">
-            @if (SaveError is not null)
-            {
-                <div class="hr-alert error compact">@SaveError</div>
-            }
-            <p>Remove <strong>@removal.DisplayName</strong>'s salary account (@removal.Account?.MaskedAccountNumber)? They cannot be paid by bank transfer until a new one is added.</p>
-        </div>
-        <div class="hr-modal-foot">
-            <span></span>
-            <div class="hr-modal-actions">
-                <button type="button" class="hr-button small ghost" @onclick="() => PendingRemoval = null">Cancel</button>
-                <button type="button" class="hr-button small danger" disabled="@IsSaving" @onclick="ConfirmRemovalAsync">
-                    @(IsSaving ? "Removing…" : "Remove")
-                </button>
-            </div>
-        </div>
-    </div>
+    <HrDeletePopup Name="@($"{removal.DisplayName}'s salary account")"
+                   ActionVerb="remove"
+                   Note="@(removal.Account?.MaskedAccountNumber is { } mask ? $"{mask} — they cannot be paid by bank transfer until a new one is added." : null)"
+                   Blocked="@SaveError"
+                   IsBusy="@IsSaving"
+                   OnCancel="CloseDeletePopups"
+                   OnDelete="ConfirmRemovalAsync" />
 }
 
 @if (PendingDelete is { } doomed)
 {
-    <div class="hr-modal-backdrop" @onclick="() => PendingDelete = null"></div>
-
-    <div class="hr-modal hr-modal-small" role="dialog" aria-modal="true" aria-label="Delete company bank account">
-        <div class="hr-modal-head">
-            <h2>Delete company bank account</h2>
-            <button type="button" class="hr-modal-close" aria-label="Close" @onclick="() => PendingDelete = null">✕</button>
-        </div>
-        <div class="hr-modal-body">
-            @if (SaveError is not null)
-            {
-                <div class="hr-alert error compact">@SaveError</div>
-            }
-            <p>Delete <strong>@doomed.AccountLabel</strong> (@doomed.MaskedAccountNumber)? Mark it inactive instead if past transfers should still name it.</p>
-        </div>
-        <div class="hr-modal-foot">
-            <span></span>
-            <div class="hr-modal-actions">
-                <button type="button" class="hr-button small ghost" @onclick="() => PendingDelete = null">Cancel</button>
-                <button type="button" class="hr-button small danger" disabled="@IsSaving" @onclick="ConfirmDeleteAsync">
-                    @(IsSaving ? "Deleting…" : "Delete")
-                </button>
-            </div>
-        </div>
-    </div>
+    <HrDeletePopup Name="@doomed.AccountLabel"
+                   Note="@($"{doomed.MaskedAccountNumber} — mark it inactive instead if past transfers should still name it.")"
+                   Blocked="@SaveError"
+                   IsBusy="@IsSaving"
+                   OnCancel="CloseDeletePopups"
+                   OnDelete="ConfirmDeleteAsync"
+                   OnDeactivate="@(doomed.IsActive ? EventCallback.Factory.Create(this, DeactivateCompanyAsync) : default)" />
 }
 
 @code {
@@ -442,6 +408,28 @@
         return $"Saved company account {CompanyEditor!.AccountLabel.Trim()}.";
     });
 
+    private void AskRemoval(EmployeeBankAccountRowDto row)
+    {
+        SaveError = null;
+        PendingDelete = null;
+        PendingRemoval = row;
+    }
+
+    private void AskDelete(CompanyBankAccountDto account)
+    {
+        SaveError = null;
+        PendingRemoval = null;
+        PendingDelete = account;
+    }
+
+    private void CloseDeletePopups()
+    {
+        if (IsSaving) return;
+        SaveError = null;
+        PendingRemoval = null;
+        PendingDelete = null;
+    }
+
     private Task ConfirmRemovalAsync() => RunAsync(async caller =>
     {
         var removal = PendingRemoval!;
@@ -454,6 +442,22 @@
         var doomed = PendingDelete!;
         await BankAccounts.DeleteCompanyAccountAsync(caller, doomed.Id);
         return $"Deleted company account {doomed.AccountLabel}.";
+    });
+
+    private Task DeactivateCompanyAsync() => RunAsync(async caller =>
+    {
+        var doomed = PendingDelete!;
+        await BankAccounts.SaveCompanyAccountAsync(caller, new SaveCompanyBankAccountRequest
+        {
+            Id = doomed.Id,
+            BankName = doomed.BankName,
+            AccountLabel = doomed.AccountLabel,
+            Ifsc = doomed.Ifsc,
+            BranchName = doomed.BranchName,
+            IsDefault = false,
+            IsActive = false
+        });
+        return $"Marked company account {doomed.AccountLabel} inactive.";
     });
 
     /// <summary>One save path for every write: close what was open, reload, and say what happened.</summary>

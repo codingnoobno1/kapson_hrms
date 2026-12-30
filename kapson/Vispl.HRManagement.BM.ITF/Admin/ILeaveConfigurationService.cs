@@ -13,6 +13,9 @@ public interface ILeaveConfigurationService
     Task<long> SavePolicyAsync(
         LeavePolicyAdminDto policy, CancellationToken cancellationToken = default);
 
+    Task DeletePolicyAsync(
+        string tenantKey, long policyId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<LeaveHolidayAdminDto>> GetHolidaysAsync(
         string tenantKey, int year, CancellationToken cancellationToken = default);
 

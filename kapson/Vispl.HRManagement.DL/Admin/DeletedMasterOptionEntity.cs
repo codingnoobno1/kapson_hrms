@@ -16,9 +16,11 @@ public sealed class DeletedMasterOptionEntity
 /// <summary>Records deletions of anything startup seeding would otherwise add again. The caller saves.</summary>
 internal static class SeedDeletions
 {
-    // Designations and holidays have tables of their own, so they are told apart by these names.
+    // Designations, holidays, shifts, and leave policies have tables of their own, so they are told apart by these names.
     public const string Designation = "Designation";
     public const string Holiday = "Holiday";
+    public const string Shift = "Shift";
+    public const string LeavePolicy = "LeavePolicy";
 
     public static string HolidayCode(DateOnly date, string? locationCode)
     {

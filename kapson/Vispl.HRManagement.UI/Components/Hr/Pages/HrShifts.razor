@@ -85,6 +85,8 @@
                                     <td class="hr-col-actions">
                                         <button class="hr-action-icon" type="button" title="Edit" aria-label="Edit @s.Name"
                                                 @onclick="() => OpenEdit(s)"><HrIcon Name="edit" Size="17" /></button>
+                                        <button class="hr-action-icon danger" type="button" title="Delete" aria-label="Delete @s.Name"
+                                                @onclick="() => AskDelete(s)"><HrIcon Name="trash" Size="17" /></button>
                                     </td>
                                 }
                             </tr>
@@ -259,6 +261,16 @@
     </div>
 }
 
+@if (PendingDelete is { } doomed)
+{
+    <HrDeletePopup Name="@doomed.Name"
+                   Blocked="@DeleteBlocked"
+                   IsBusy="@IsSaving"
+                   OnCancel="CloseDelete"
+                   OnDelete="ConfirmDeleteAsync"
+                   OnDeactivate="@(doomed.IsActive && !doomed.IsDefault ? EventCallback.Factory.Create(this, DeactivateAsync) : default)" />
+}
+
 @code {
     [Parameter] public string? TenantKey { get; set; }
 
@@ -274,6 +286,8 @@
 
     private List<ShiftDefinitionAdminDto> Items = [];
     private ShiftDefinitionAdminDto? Editor;
+    private ShiftDefinitionAdminDto? PendingDelete;
+    private string? DeleteBlocked;
     private readonly Dictionary<string, string> FieldErrors = new(StringComparer.OrdinalIgnoreCase);
     private bool _codeManuallyEdited;
     private bool _focusEditorPending;
@@ -408,6 +422,69 @@
         Editor = null;
         SaveError = null;
         FieldErrors.Clear();
+    }
+
+    private void AskDelete(ShiftDefinitionAdminDto shift)
+    {
+        DeleteBlocked = null;
+        PendingDelete = shift;
+    }
+
+    private void CloseDelete()
+    {
+        if (IsSaving) return;
+        PendingDelete = null;
+        DeleteBlocked = null;
+    }
+
+    private Task ConfirmDeleteAsync() =>
+        RemoveAsync(doomed => Shifts.DeleteDefinitionAsync(EffectiveTenant, doomed.Id), "deleted");
+
+    private Task DeactivateAsync() => RemoveAsync(doomed => Shifts.SaveDefinitionAsync(new ShiftDefinitionAdminDto
+    {
+        Id = doomed.Id,
+        TenantKey = doomed.TenantKey,
+        Code = doomed.Code,
+        Name = doomed.Name,
+        StartTime = doomed.StartTime,
+        EndTime = doomed.EndTime,
+        BreakMinutes = doomed.BreakMinutes,
+        GraceMinutes = doomed.GraceMinutes,
+        Monday = doomed.Monday,
+        Tuesday = doomed.Tuesday,
+        Wednesday = doomed.Wednesday,
+        Thursday = doomed.Thursday,
+        Friday = doomed.Friday,
+        Saturday = doomed.Saturday,
+        Sunday = doomed.Sunday,
+        CrossesMidnight = doomed.CrossesMidnight,
+        IsDefault = doomed.IsDefault,
+        IsActive = false
+    }), "marked inactive");
+
+    private async Task RemoveAsync(Func<ShiftDefinitionAdminDto, Task> remove, string outcome)
+    {
+        if (PendingDelete is not { } doomed || IsSaving) return;
+        IsSaving = true;
+        ListError = null;
+        DeleteBlocked = null;
+        try
+        {
+            await remove(doomed);
+            PendingDelete = null;
+            Toast.Success($"{doomed.Name} {outcome}.");
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            DeleteBlocked = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            ListError = ex.Message;
+            PendingDelete = null;
+        }
+        finally { IsSaving = false; }
     }
 
     private void OnNameInput(ChangeEventArgs e)

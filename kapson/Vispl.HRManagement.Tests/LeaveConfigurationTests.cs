@@ -196,15 +196,38 @@ public sealed class LeaveConfigurationTests
         Assert.False(listed[0].IsActive);
     }
 
+    [Fact]
+    public async Task Delete_policy_removes_unused_leave_type_and_blocks_in_use_policy()
+    {
+        var repository = new FakeLeaveRepository();
+        repository.Policies.Add(new LeavePolicyRecord(
+            11, "kapson", "COMP", "Comp Off", "Days", "1", 5, "Annual", 0, 1, null,
+            true, false, false, "Both", "", "", "", "[]", IsActive: true));
+        repository.Policies.Add(new LeavePolicyRecord(
+            12, "kapson", "AL", "Annual Leave", "Days", "1", 12, "Annual", 5, 2, null,
+            true, false, false, "Both", "", "", "", "[]", IsActive: true));
+        repository.PolicyReferences[12] = 4;
+
+        var service = new LeaveConfigurationService(repository);
+
+        await service.DeletePolicyAsync("kapson", 11);
+        Assert.Equal(11L, repository.DeletedPolicyId);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeletePolicyAsync("kapson", 12));
+        Assert.Contains("In use by 4 employee leave records", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>In-memory stand-in: these tests are about the rules, not about storage.</summary>
     private sealed class FakeLeaveRepository : ILeaveRepository
     {
         public List<LeavePolicyRecord> Policies { get; } = [];
         public List<LeaveHolidayRecord> Holidays { get; } = [];
         public Dictionary<long, int> OpenRequests { get; } = [];
+        public Dictionary<long, int> PolicyReferences { get; } = [];
         public LeavePolicyRecord? LastSavedPolicy { get; private set; }
         public LeaveHolidayRecord? LastSavedHoliday { get; private set; }
         public long? DeletedHolidayId { get; private set; }
+        public long? DeletedPolicyId { get; private set; }
 
         public Task<IReadOnlyList<LeavePolicyRecord>> GetPoliciesAsync(
             string tenantKey, bool activeOnly = true, CancellationToken cancellationToken = default) =>
@@ -224,6 +247,17 @@ public sealed class LeaveConfigurationTests
         {
             LastSavedPolicy = policy;
             return Task.FromResult(policy.Id == 0 ? 1L : policy.Id);
+        }
+
+        public Task<int> CountReferencesForPolicyAsync(
+            string tenantKey, long policyId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(PolicyReferences.GetValueOrDefault(policyId));
+
+        public Task<bool> DeletePolicyAsync(
+            string tenantKey, long policyId, CancellationToken cancellationToken = default)
+        {
+            DeletedPolicyId = policyId;
+            return Task.FromResult(true);
         }
 
         public Task<IReadOnlyDictionary<long, int>> CountOpenRequestsByPolicyAsync(

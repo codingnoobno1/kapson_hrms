@@ -89,6 +89,37 @@ public sealed class LeaveRepository(HrManagementDbContext dbContext) : ILeaveRep
         return entity.Id;
     }
 
+    public async Task<int> CountReferencesForPolicyAsync(
+        string tenantKey, long policyId, CancellationToken cancellationToken = default)
+    {
+        var balances = await dbContext.LeaveBalances
+            .AsNoTracking()
+            .CountAsync(item => item.TenantKey == tenantKey && item.PolicyId == policyId, cancellationToken);
+        var requests = await dbContext.LeaveRequests
+            .AsNoTracking()
+            .CountAsync(item => item.TenantKey == tenantKey && item.PolicyId == policyId, cancellationToken);
+        var credits = await dbContext.LeaveCredits
+            .AsNoTracking()
+            .CountAsync(item => item.TenantKey == tenantKey && item.PolicyId == policyId, cancellationToken);
+        return balances + requests + credits;
+    }
+
+    public async Task<bool> DeletePolicyAsync(
+        string tenantKey, long policyId, CancellationToken cancellationToken = default)
+    {
+        var entity = await dbContext.LeavePolicies.FirstOrDefaultAsync(
+            item => item.TenantKey == tenantKey && item.Id == policyId, cancellationToken);
+        if (entity is null)
+        {
+            return false;
+        }
+
+        await dbContext.RememberDeletedAsync(entity.TenantKey, SeedDeletions.LeavePolicy, entity.Code, cancellationToken);
+        dbContext.LeavePolicies.Remove(entity);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     // ---- Balances ---------------------------------------------------------
 
     public async Task<IReadOnlyList<LeaveBalanceRecord>> GetBalancesAsync(

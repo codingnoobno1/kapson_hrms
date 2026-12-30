@@ -16,6 +16,9 @@ public interface IShiftConfigurationService
     Task<long> SaveDefinitionAsync(
         ShiftDefinitionAdminDto definition, CancellationToken cancellationToken = default);
 
+    Task DeleteDefinitionAsync(
+        string tenantKey, long definitionId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<ShiftAssignmentAdminDto>> GetAssignmentsAsync(
         string tenantKey, CancellationToken cancellationToken = default);
 

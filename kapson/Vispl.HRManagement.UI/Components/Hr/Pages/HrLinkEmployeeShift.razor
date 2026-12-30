@@ -23,7 +23,7 @@
                     + Link Filtered &gt; Shift
                 </button>
                 <span style="font-size:.78rem;color:var(--hr-text-muted);">Select a shift on the right, then use these buttons to bulk link/unlink</span>
-                <button class="hr-button small danger" type="button" disabled="@(SelectedShiftId == 0 || LinkedEmployees.Count == 0 || IsSaving)" @onclick="UnlinkAllFromShiftAsync">
+                <button class="hr-button small danger" type="button" disabled="@(SelectedShiftId == 0 || LinkedEmployees.Count == 0 || IsSaving)" @onclick="AskUnlinkAll">
                     ✕ Unlink All From Shift
                 </button>
             </div>
@@ -57,7 +57,7 @@
                                 </span>
                                 @if (isInSelected)
                                 {
-                                    <button type="button" class="hr-action-icon danger" title="Unlink from shift" @onclick="() => UnlinkOneAsync(e.Id)">✕</button>
+                                    <button type="button" class="hr-action-icon danger" title="Unlink from shift" disabled="@IsSaving" @onclick="() => AskUnlinkOne(e)">✕</button>
                                 }
                                 else
                                 {
@@ -98,7 +98,7 @@
                                     <strong>@e.Name</strong>
                                     <small>ID #@e.Id · @(e.DepartmentCode ?? "General")</small>
                                 </div>
-                                <button type="button" class="hr-action-icon danger" title="Remove from shift" disabled="@IsSaving" @onclick="() => UnlinkOneAsync(e.Id)">✕</button>
+                                <button type="button" class="hr-action-icon danger" title="Remove from shift" disabled="@IsSaving" @onclick="() => AskUnlinkOne(e)">✕</button>
                             </div>
                         }
                     </div>
@@ -107,6 +107,15 @@
         </div>
     </section>
 </HrSettingsPage>
+
+@if (PendingUnlinkEmployee is not null || PendingUnlinkAll)
+{
+    <HrDeletePopup Name="@PendingUnlinkLabel"
+                   ActionVerb="unlink"
+                   IsBusy="@IsSaving"
+                   OnCancel="CloseUnlink"
+                   OnDelete="ConfirmUnlinkAsync" />
+}
 
 @code {
     [Parameter] public string? TenantKey { get; set; }
@@ -185,6 +194,48 @@
         }
         catch (Exception ex) { ListError = ex.Message; }
         finally { IsSaving = false; }
+    }
+
+    private AssignableEmployeeDto? PendingUnlinkEmployee;
+    private bool PendingUnlinkAll;
+
+    private string PendingUnlinkLabel => PendingUnlinkAll
+        ? $"all {LinkedEmployees.Count} employee(s) from {SelectedShift?.Name}"
+        : PendingUnlinkEmployee is { } emp
+            ? $"{emp.Name} from {SelectedShift?.Name}"
+            : string.Empty;
+
+    private void AskUnlinkOne(AssignableEmployeeDto employee)
+    {
+        PendingUnlinkAll = false;
+        PendingUnlinkEmployee = employee;
+    }
+
+    private void AskUnlinkAll()
+    {
+        PendingUnlinkEmployee = null;
+        PendingUnlinkAll = true;
+    }
+
+    private void CloseUnlink()
+    {
+        if (IsSaving) return;
+        PendingUnlinkEmployee = null;
+        PendingUnlinkAll = false;
+    }
+
+    private async Task ConfirmUnlinkAsync()
+    {
+        if (PendingUnlinkAll)
+        {
+            await UnlinkAllFromShiftAsync();
+        }
+        else if (PendingUnlinkEmployee is { } emp)
+        {
+            await UnlinkOneAsync(emp.Id);
+        }
+        PendingUnlinkEmployee = null;
+        PendingUnlinkAll = false;
     }
 
     private async Task UnlinkOneAsync(long employeeId)

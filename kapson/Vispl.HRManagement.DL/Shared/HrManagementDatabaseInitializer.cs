@@ -302,6 +302,9 @@ public sealed class HrManagementDatabaseInitializer(
             .Select(item => $"{item.TenantKey}:{item.Code}")
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        existingPolicies.UnionWith((await dbContext.GetDeletedAsync(SeedDeletions.LeavePolicy, cancellationToken))
+            .Select(item => $"{item.TenantKey}:{item.Code}"));
+
         dbContext.LeavePolicies.AddRange(policies
             .Where(item => !existingPolicies.Contains($"{item.TenantKey}:{item.Code}"))
             .Select(item => new Workforce.LeavePolicyEntity
@@ -391,6 +394,9 @@ public sealed class HrManagementDatabaseInitializer(
                 .ToListAsync(cancellationToken))
             .Select(item => $"{item.TenantKey}:{item.Code}")
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        existing.UnionWith((await dbContext.GetDeletedAsync(SeedDeletions.Shift, cancellationToken))
+            .Select(item => $"{item.TenantKey}:{item.Code}"));
 
         var tenantsWithDefault = (await dbContext.ShiftDefinitions
                 .Where(item => item.IsDefault)

@@ -114,6 +114,32 @@ public sealed class ShiftConfigurationService(
         return await shifts.UpsertDefinitionAsync(record, cancellationToken);
     }
 
+    public async Task DeleteDefinitionAsync(
+        string tenantKey, long definitionId, CancellationToken cancellationToken = default)
+    {
+        var key = Normalize(tenantKey);
+        var current = await shifts.GetDefinitionAsync(key, definitionId, cancellationToken);
+        if (current is null)
+        {
+            return;
+        }
+
+        if (current.IsDefault)
+        {
+            throw new InvalidOperationException(
+                "This is the default shift. Make another shift the default before deleting it.");
+        }
+
+        var assignedCount = await shifts.CountAssignmentsForDefinitionAsync(key, definitionId, cancellationToken);
+        if (assignedCount > 0)
+        {
+            throw new InvalidOperationException(
+                $"In use by {assignedCount} shift assignment{(assignedCount == 1 ? string.Empty : "s")}. Mark it inactive instead.");
+        }
+
+        await shifts.DeleteDefinitionAsync(key, definitionId, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<ShiftAssignmentAdminDto>> GetAssignmentsAsync(
         string tenantKey, CancellationToken cancellationToken = default)
     {

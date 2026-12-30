@@ -60,7 +60,7 @@
                             @if (CanManage)
                             {
                                 <td class="hr-col-actions">
-                                    <button class="hr-action-icon danger" type="button" title="Unlink" aria-label="Unlink @city.Name" @onclick="() => UnlinkCityAsync(city)"><HrIcon Name="trash" Size="17" /></button>
+                                    <button class="hr-action-icon danger" type="button" title="Unlink" aria-label="Unlink @city.Name" @onclick="() => AskUnlink(city)"><HrIcon Name="trash" Size="17" /></button>
                                 </td>
                             }
                         </tr>
@@ -309,18 +309,37 @@
         finally { IsSaving = false; }
     }
 
-    private async Task UnlinkCityAsync(MasterOptionDto city)
+    private MasterOptionDto? PendingUnlink;
+
+    private string PendingUnlinkLabel => PendingUnlink is { } city
+        ? $"{(States.FirstOrDefault(s => string.Equals(s.Code, city.ParentCode, StringComparison.OrdinalIgnoreCase))?.Name ?? city.ParentCode)} — {city.Name}"
+        : string.Empty;
+
+    private void AskUnlink(MasterOptionDto city) => PendingUnlink = city;
+
+    private void CloseUnlink()
     {
         if (IsSaving) return;
+        PendingUnlink = null;
+    }
+
+    private async Task ConfirmUnlinkAsync()
+    {
+        if (PendingUnlink is not { } city || IsSaving) return;
         try
         {
             IsSaving = true;
             city.ParentCode = null;
             await Masters.SaveAsync(city);
+            PendingUnlink = null;
             Toast.Success($"Unlinked '{city.Name}'.");
             await LoadAsync();
         }
-        catch (Exception ex) { ListError = ex.Message; }
+        catch (Exception ex)
+        {
+            ListError = ex.Message;
+            PendingUnlink = null;
+        }
         finally { IsSaving = false; }
     }
 
@@ -361,6 +380,15 @@
         catch (Exception ex) { ListError = ex.Message; }
         finally { IsSaving = false; }
     }
+}
+
+@if (PendingUnlink is not null)
+{
+    <HrDeletePopup Name="@PendingUnlinkLabel"
+                   ActionVerb="unlink"
+                   IsBusy="@IsSaving"
+                   OnCancel="CloseUnlink"
+                   OnDelete="ConfirmUnlinkAsync" />
 }
 
 @if (IsOrderOpen)

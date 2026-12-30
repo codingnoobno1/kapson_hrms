@@ -20,6 +20,12 @@ public interface IShiftRepository
     Task<long> UpsertDefinitionAsync(
         ShiftDefinitionRecord definition, CancellationToken cancellationToken = default);
 
+    Task<int> CountAssignmentsForDefinitionAsync(
+        string tenantKey, long definitionId, CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteDefinitionAsync(
+        string tenantKey, long definitionId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<ShiftAssignmentRecord>> GetAssignmentsAsync(
         string tenantKey, IReadOnlyList<long> employeeIds, DateOnly from, DateOnly to,
         CancellationToken cancellationToken = default);

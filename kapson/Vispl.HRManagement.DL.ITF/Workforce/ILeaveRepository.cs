@@ -16,6 +16,12 @@ public interface ILeaveRepository
 
     Task<long> UpsertPolicyAsync(LeavePolicyRecord policy, CancellationToken cancellationToken = default);
 
+    Task<int> CountReferencesForPolicyAsync(
+        string tenantKey, long policyId, CancellationToken cancellationToken = default);
+
+    Task<bool> DeletePolicyAsync(
+        string tenantKey, long policyId, CancellationToken cancellationToken = default);
+
     // Balances
     Task<IReadOnlyList<LeaveBalanceRecord>> GetBalancesAsync(
         string tenantKey, long employeeId, int year, CancellationToken cancellationToken = default);

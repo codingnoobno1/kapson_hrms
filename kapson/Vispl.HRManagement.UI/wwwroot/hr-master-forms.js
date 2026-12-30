@@ -14,7 +14,7 @@
 window.hrForms = (function () {
     'use strict';
 
-    const MODAL_SELECTOR = '.hr-modal[role="dialog"], .hr-order-modal[role="dialog"]';
+    const MODAL_SELECTOR = '.hr-modal[role="dialog"], .hr-modal[role="alertdialog"], .hr-order-modal[role="dialog"]';
     const FORM_SCOPE_SELECTOR = MODAL_SELECTOR + ', [data-master-form="true"]';
     const EDITABLE_FIELD_SELECTOR = [
         'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([disabled]):not([readonly])',
@@ -106,7 +106,14 @@ window.hrForms = (function () {
         const fields = getEditableFields(container);
         if (fields.length > 0) return fields[0];
 
-        // Confirmation dialogs with no inputs (e.g. Delete modal): focus the primary/confirm or cancel action.
+        // Destructive alertdialogs (e.g. Delete popup): safely focus the Cancel/No button first
+        // so accidental Enter/Space never confirms a deletion.
+        if (container.getAttribute && container.getAttribute('role') === 'alertdialog') {
+            const safeCancel = container.querySelector('[data-master-cancel]:not([disabled])');
+            if (isButtonVisible(safeCancel)) return safeCancel;
+        }
+
+        // Confirmation dialogs with no inputs: focus the primary/confirm or cancel action.
         const fallbackBtn = container.querySelector('[data-master-save]:not([disabled]), button.danger:not([disabled]), button[type="submit"]:not([disabled]), .hr-modal-actions button:not([disabled])');
         return isButtonVisible(fallbackBtn) ? fallbackBtn : null;
     }
@@ -278,6 +285,9 @@ window.hrForms = (function () {
             }
             return;
         }
+
+        // Never trigger form save/next-field shortcuts inside destructive alertdialogs (Escape & Tab still work above).
+        if (scope.getAttribute && scope.getAttribute('role') === 'alertdialog') return;
 
         // Ctrl+Enter / Cmd+Enter saves immediately; Ctrl+Shift+Enter triggers Save & New.
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {

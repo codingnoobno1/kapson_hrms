@@ -191,7 +191,7 @@
                                                     <HrIcon Name="edit" Size="17" />
                                                 </button>
                                                 <button class="hr-action-icon danger" type="button" title="Delete" aria-label="Delete @ComponentLabel(row)"
-                                                        @onclick="() => RemoveAndSaveAsync(row)">
+                                                        @onclick="() => AskDelete(row)">
                                                     <HrIcon Name="trash" Size="17" />
                                                 </button>
                                             </td>
@@ -333,6 +333,14 @@
             </div>
         </form>
     </div>
+}
+
+@if (PendingDelete is { } doomed)
+{
+    <HrDeletePopup Name="@ComponentLabel(doomed)"
+                   IsBusy="@IsSaving"
+                   OnCancel="CloseDelete"
+                   OnDelete="ConfirmDeleteAsync" />
 }
 
 <HrSetOrderModal TItem="GradeSalaryComponentDto"
@@ -714,11 +722,23 @@
         }
     }
 
-    private async Task RemoveAndSaveAsync(GradeSalaryComponentDto row)
+    private GradeSalaryComponentDto? PendingDelete;
+
+    private void AskDelete(GradeSalaryComponentDto row) => PendingDelete = row;
+
+    private void CloseDelete()
     {
-        if (Editing is null || IsSaving) return;
+        if (IsSaving) return;
+        PendingDelete = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (Editing is null || PendingDelete is not { } row || IsSaving) return;
         Editing.Components.Remove(row);
-        await PersistEditingAsync($"{ComponentLabel(row)} removed from grade.", closeModal: false);
+        var label = ComponentLabel(row);
+        PendingDelete = null;
+        await PersistEditingAsync($"{label} removed from grade.", closeModal: false);
     }
 
     private async Task SetBasicAndSaveAsync(ChangeEventArgs args)
