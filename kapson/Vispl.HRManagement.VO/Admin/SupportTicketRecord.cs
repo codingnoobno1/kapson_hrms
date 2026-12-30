@@ -4,7 +4,7 @@ public sealed record SupportTicketRecord(
     long Id,
     string TenantKey,
     string TicketNumber,
-    long EmployeeId,
+    long? EmployeeId,
     string Category,
     string Subject,
     string Description,

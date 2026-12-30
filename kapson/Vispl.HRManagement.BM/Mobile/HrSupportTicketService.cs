@@ -21,7 +21,9 @@ public sealed class HrSupportTicketService(
         MobileCallerContext caller, CreateHrSupportTicketRequest request, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var empId = request.EmployeeId ?? (long.TryParse(caller.EmployeeId, out var callerEmpId) ? callerEmpId : 0L);
+        long? empId = request.EmployeeId is > 0
+            ? request.EmployeeId
+            : (long.TryParse(caller.EmployeeId, out var callerEmpId) && callerEmpId > 0 ? callerEmpId : null);
         var ticketNo = $"TKT-{now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
         var record = new SupportTicketRecord(
             0, caller.TenantKey, ticketNo, empId,

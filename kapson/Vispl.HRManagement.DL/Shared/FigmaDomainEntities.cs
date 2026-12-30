@@ -115,7 +115,7 @@ public sealed class SupportTicketEntity
     public long Id { get; set; }
     public string TenantKey { get; set; } = string.Empty;
     public string TicketNumber { get; set; } = string.Empty;
-    public long EmployeeId { get; set; }
+    public long? EmployeeId { get; set; }
     public string Category { get; set; } = "General";
     public string Subject { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;

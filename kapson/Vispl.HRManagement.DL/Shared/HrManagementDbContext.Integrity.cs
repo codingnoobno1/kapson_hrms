@@ -169,10 +169,14 @@ public sealed partial class HrManagementDbContext
         EmployeeKey<EmployeeTimelineEntity>(modelBuilder, item => item.EmployeeId);
         EmployeeKey<EmployeeBankAccountEntity>(modelBuilder, item => item.EmployeeId);
         EmployeeKey<EmployeeChangeRequestEntity>(modelBuilder, item => item.EmployeeId);
+        EmployeeKey<EmployeeSkillEntity>(modelBuilder, item => item.EmployeeId);
         EmployeeKey<PayrollLineEntity>(modelBuilder, item => item.EmployeeId);
         EmployeeKey<LoanEntity>(modelBuilder, item => item.EmployeeId);
         EmployeeKey<LeaveBalanceEntity>(modelBuilder, item => item.EmployeeId);
         EmployeeKey<LeaveRequestEntity>(modelBuilder, item => item.EmployeeId);
+        EmployeeKey<LeaveRequestDayEntity>(modelBuilder, item => item.EmployeeId);
+        EmployeeKey<LeaveCreditEntity>(modelBuilder, item => item.EmployeeId);
+        EmployeeKey<LeaveAdjustmentEntity>(modelBuilder, item => item.EmployeeId);
         EmployeeKey<AttendanceDayEntity>(modelBuilder, item => item.EmployeeId);
         EmployeeKey<AttendancePunchEntity>(modelBuilder, item => item.EmployeeId);
         EmployeeKey<AttendanceCorrectionEntity>(modelBuilder, item => item.EmployeeId);
@@ -181,32 +185,53 @@ public sealed partial class HrManagementDbContext
         EmployeeKey<MovementRecordEntity>(modelBuilder, item => item.EmployeeId);
         EmployeeKey<GatePassEntity>(modelBuilder, item => item.EmployeeId);
         EmployeeKey<OnDutyRequestEntity>(modelBuilder, item => item.EmployeeId);
+        EmployeeKey<SupportTicketEntity>(modelBuilder, item => item.EmployeeId);
+        EmployeeKey<OnboardingOfferEntity>(modelBuilder, item => item.LinkedEmployeeId);
+        EmployeeKey<OnboardingOfferEntity>(modelBuilder, item => item.ReportingManagerEmployeeId);
+        EmployeeKey<OnboardingWizardDraftEntity>(modelBuilder, item => item.EmployeeId);
+        EmployeeKey<ApplicationFeedbackRecordEntity>(modelBuilder, item => item.AssignedHrEmployeeId);
 
         modelBuilder.Entity<EmployeeEntity>()
             .HasOne<EmployeeEntity>().WithMany().HasForeignKey(item => item.ManagerEmployeeId).OnDelete(DeleteBehavior.Restrict);
 
         // ---- Foreign keys: other parent/child pairs --------------------------------------------
+        Key<EmployeeEntity, CandidateEntity>(modelBuilder, item => item.CandidateId);
         Key<PayrollLineEntity, PayrollRunEntity>(modelBuilder, item => item.RunId);
         Key<LoanRepaymentEntity, LoanEntity>(modelBuilder, item => item.LoanId);
+        Key<LoanSuretyEntity, LoanEntity>(modelBuilder, item => item.LoanId);
+        Key<LoanApprovalActionEntity, LoanEntity>(modelBuilder, item => item.LoanId);
+        Key<LoanClearanceRecordEntity, LoanEntity>(modelBuilder, item => item.LoanId);
         Key<LeaveBalanceEntity, LeavePolicyEntity>(modelBuilder, item => item.PolicyId);
         Key<LeaveRequestEntity, LeavePolicyEntity>(modelBuilder, item => item.PolicyId);
         Key<LeaveRequestDayEntity, LeaveRequestEntity>(modelBuilder, item => item.RequestId);
+        Key<LeaveRequestCommentEntity, LeaveRequestEntity>(modelBuilder, item => item.RequestId);
+        Key<LeaveCreditEntity, LeavePolicyEntity>(modelBuilder, item => item.PolicyId);
+        Key<LeaveCreditEntity, LeaveAdjustmentEntity>(modelBuilder, item => item.ConsumedByAdjustmentId);
         Key<ShiftAssignmentEntity, ShiftDefinitionEntity>(modelBuilder, item => item.ShiftDefinitionId);
         Key<GatePassScanEntity, GatePassEntity>(modelBuilder, item => item.GatePassId);
         Key<ApplicationEntity, CandidateEntity>(modelBuilder, item => item.CandidateId);
         Key<ApplicationEntity, JobOpeningEntity>(modelBuilder, item => item.JobOpeningId);
         Key<ApplicationEventEntity, ApplicationEntity>(modelBuilder, item => item.ApplicationId);
+        Key<ApplicationDocumentEntity, ApplicationEntity>(modelBuilder, item => item.ApplicationId);
+        Key<ApplicationFeedbackRecordEntity, ApplicationEntity>(modelBuilder, item => item.ApplicationId);
         Key<OnboardingEntity, ApplicationEntity>(modelBuilder, item => item.ApplicationId);
         Key<OnboardingTaskEntity, OnboardingEntity>(modelBuilder, item => item.OnboardingId);
+        Key<OnboardingOfferEntity, ApplicationEntity>(modelBuilder, item => item.ApplicationId);
+        Key<OnboardingOfferEntity, CandidateEntity>(modelBuilder, item => item.CandidateId);
+        Key<OnboardingWizardDraftEntity, ApplicationEntity>(modelBuilder, item => item.ApplicationId);
+        Key<OnboardingWizardDraftEntity, CandidateEntity>(modelBuilder, item => item.CandidateId);
         Key<InterviewEntity, ApplicationEntity>(modelBuilder, item => item.ApplicationId);
         Key<InterviewPanelistEntity, InterviewEntity>(modelBuilder, item => item.InterviewId);
         Key<InterviewEvaluationEntity, InterviewEntity>(modelBuilder, item => item.InterviewId);
+        Key<PolicyAcknowledgementEntity, PolicyEntity>(modelBuilder, item => item.PolicyId);
 
         // ---- CHECK constraints -----------------------------------------------------------------
         Check<EmployeeEntity>(modelBuilder, "Employees", "employee",
             ("CK_Employees_ProbationAfterJoining", "[ProbationEndsOn] IS NULL OR [ProbationEndsOn] >= [JoinedOn]"),
             ("CK_Employees_LeavingAfterJoining", "[LeavingOn] IS NULL OR [LeavingOn] >= [JoinedOn]"),
             ("CK_Employees_NotOwnManager", "[ManagerEmployeeId] IS NULL OR [ManagerEmployeeId] <> [Id]"));
+        Check<EmployeeSkillEntity>(modelBuilder, "EmployeeSkills", "employee",
+            ("CK_EmployeeSkills_YearsExperience", "[YearsExperience] IS NULL OR [YearsExperience] >= 0"));
         Check<EmployeeBankAccountEntity>(modelBuilder, "EmployeeBankAccounts", "employee",
             ("CK_EmployeeBankAccounts_Ifsc", $"[Ifsc] LIKE '{Ifsc}'"),
             ("CK_EmployeeBankAccounts_Last4", $"[AccountLast4] LIKE '{Last4}'"));
@@ -215,9 +240,29 @@ public sealed partial class HrManagementDbContext
             ("CK_CompanyBankAccounts_Last4", $"[AccountLast4] LIKE '{Last4}'"));
         Check<GradeSalaryEntity>(modelBuilder, "GradeSalaryStructures", "platform",
             ("CK_GradeSalaryStructures_Basic", "[BasicMonthly] >= 0"));
+        Check<SupportTicketEntity>(modelBuilder, "SupportTickets", "platform",
+            ("CK_SupportTickets_Status", "[Status] IN ('Open', 'In Progress', 'InProgress', 'Resolved', 'Closed')"));
+        Check<LeavePolicyEntity>(modelBuilder, "LeavePolicies", "workforce",
+            ("CK_LeavePolicies_Entitlement", "[AnnualEntitlement] >= 0"),
+            ("CK_LeavePolicies_CarryForward", "[CarryForwardCap] >= 0"));
+        Check<LeaveBalanceEntity>(modelBuilder, "LeaveBalances", "workforce",
+            ("CK_LeaveBalances_Entitled", "[Entitled] >= 0"));
         Check<LeaveRequestEntity>(modelBuilder, "LeaveRequests", "workforce",
             ("CK_LeaveRequests_Dates", "[ToDate] >= [FromDate]"),
             ("CK_LeaveRequests_Days", "[Days] > 0"));
+        Check<LeaveRequestDayEntity>(modelBuilder, "LeaveRequestDays", "workforce",
+            ("CK_LeaveRequestDays_Portion", "[Portion] > 0 AND [Portion] <= 1"));
+        Check<LeaveCreditEntity>(modelBuilder, "LeaveCredits", "workforce",
+            ("CK_LeaveCredits_Days", "[Days] > 0"),
+            ("CK_LeaveCredits_Dates", "[ExpiresOn] >= [EarnedOn]"));
+        Check<LeaveAdjustmentEntity>(modelBuilder, "LeaveAdjustments", "workforce",
+            ("CK_LeaveAdjustments_Days", "[Days] > 0"));
+        Check<GatePassEntity>(modelBuilder, "GatePasses", "workforce",
+            ("CK_GatePasses_Dates", "[ToDate] >= [FromDate]"));
+        Check<OnDutyRequestEntity>(modelBuilder, "OnDutyRequests", "workforce",
+            ("CK_OnDutyRequests_Dates", "[ToDate] >= [FromDate]"));
+        Check<ShiftDefinitionEntity>(modelBuilder, "ShiftDefinitions", "workforce",
+            ("CK_ShiftDefinitions_Minutes", "[BreakMinutes] >= 0 AND [GraceMinutes] >= 0"));
         Check<ShiftAssignmentEntity>(modelBuilder, "ShiftAssignments", "workforce",
             ("CK_ShiftAssignments_Dates", "[EffectiveTo] IS NULL OR [EffectiveTo] >= [EffectiveFrom]"));
         Check<PayrollRunEntity>(modelBuilder, "PayrollRuns", "payroll",
@@ -233,11 +278,23 @@ public sealed partial class HrManagementDbContext
         Check<LoanRepaymentEntity>(modelBuilder, "LoanRepayments", "payroll",
             ("CK_LoanRepayments_Amount", "[Amount] > 0"),
             ("CK_LoanRepayments_Month", "[Month] BETWEEN 1 AND 12"));
+        Check<LoanApprovalActionEntity>(modelBuilder, "LoanApprovalActions", "payroll",
+            ("CK_LoanApprovalActions_StepOrder", "[StepOrder] >= 1"));
+        Check<LoanClearanceRecordEntity>(modelBuilder, "LoanClearanceRecords", "payroll",
+            ("CK_LoanClearanceRecords_Amount", "[AmountPaid] > 0"));
         Check<JobOpeningEntity>(modelBuilder, "JobOpenings", "recruitment",
             ("CK_JobOpenings_SalaryBand", "[SalaryMinimum] IS NULL OR [SalaryMaximum] IS NULL OR [SalaryMaximum] >= [SalaryMinimum]"));
         Check<ApplicationEntity>(modelBuilder, "Applications", "recruitment",
             ("CK_Applications_ExpectedCtc", "[ExpectedCtc] IS NULL OR [ExpectedCtc] >= 0"),
             ("CK_Applications_Rating", "[Rating] IS NULL OR [Rating] BETWEEN 0 AND 5"));
+        Check<ApplicationDocumentEntity>(modelBuilder, "ApplicationDocuments", "recruitment",
+            ("CK_ApplicationDocuments_Size", "[SizeBytes] >= 0"));
+        Check<ApplicationFeedbackRecordEntity>(modelBuilder, "ApplicationFeedbackRecords", "recruitment",
+            ("CK_ApplicationFeedbackRecords_Rating", "[Rating] IS NULL OR [Rating] BETWEEN 0 AND 5"));
+        Check<OnboardingOfferEntity>(modelBuilder, "OnboardingOffers", "recruitment",
+            ("CK_OnboardingOffers_AnnualCtc", "[AnnualCtc] >= 0"));
+        Check<OnboardingWizardDraftEntity>(modelBuilder, "OnboardingWizardDrafts", "recruitment",
+            ("CK_OnboardingWizardDrafts_Step", "[CurrentStep] BETWEEN 1 AND 9"));
         Check<CandidateEntity>(modelBuilder, "Candidates", "recruitment",
             ("CK_Candidates_Experience", "[TotalExperienceYears] BETWEEN 0 AND 60"));
     }

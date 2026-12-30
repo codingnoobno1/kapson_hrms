@@ -5,7 +5,7 @@ namespace Vispl.HRManagement.Contracts.Mobile.Operations;
 public sealed record HrSupportTicketDto(
     string Id,
     string TicketNumber,
-    long EmployeeId,
+    long? EmployeeId,
     string Category,
     string Subject,
     string Description,

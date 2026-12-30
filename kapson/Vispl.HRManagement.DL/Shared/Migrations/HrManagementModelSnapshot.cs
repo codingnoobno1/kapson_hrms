@@ -1084,6 +1084,8 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("PolicyId");
+
                     b.HasIndex("TenantKey", "EmployeeId", "PolicyId")
                         .IsUnique();
 
@@ -2323,9 +2325,14 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ApplicationId");
+
                     b.HasIndex("TenantKey", "ApplicationId");
 
-                    b.ToTable("ApplicationDocuments", "recruitment");
+                    b.ToTable("ApplicationDocuments", "recruitment", t =>
+                        {
+                            t.HasCheckConstraint("CK_ApplicationDocuments_Size", "[SizeBytes] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Recruitment.ApplicationEntity", b =>
@@ -3090,9 +3097,16 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("AssignedHrEmployeeId");
+
                     b.HasIndex("TenantKey", "ApplicationId", "ActionType");
 
-                    b.ToTable("ApplicationFeedbackRecords", "recruitment");
+                    b.ToTable("ApplicationFeedbackRecords", "recruitment", t =>
+                        {
+                            t.HasCheckConstraint("CK_ApplicationFeedbackRecords_Rating", "[Rating] IS NULL OR [Rating] BETWEEN 0 AND 5");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Shared.EmployeeSkillEntity", b =>
@@ -3135,10 +3149,15 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EmployeeId");
+
                     b.HasIndex("TenantKey", "EmployeeId", "SkillCode")
                         .IsUnique();
 
-                    b.ToTable("EmployeeSkills", "employee");
+                    b.ToTable("EmployeeSkills", "employee", t =>
+                        {
+                            t.HasCheckConstraint("CK_EmployeeSkills_YearsExperience", "[YearsExperience] IS NULL OR [YearsExperience] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Shared.HrAuditLogEntity", b =>
@@ -3245,9 +3264,14 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("LoanId");
+
                     b.HasIndex("TenantKey", "LoanId", "StepOrder");
 
-                    b.ToTable("LoanApprovalActions", "payroll");
+                    b.ToTable("LoanApprovalActions", "payroll", t =>
+                        {
+                            t.HasCheckConstraint("CK_LoanApprovalActions_StepOrder", "[StepOrder] >= 1");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Shared.LoanClearanceRecordEntity", b =>
@@ -3295,9 +3319,14 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("LoanId");
+
                     b.HasIndex("TenantKey", "LoanId");
 
-                    b.ToTable("LoanClearanceRecords", "payroll");
+                    b.ToTable("LoanClearanceRecords", "payroll", t =>
+                        {
+                            t.HasCheckConstraint("CK_LoanClearanceRecords_Amount", "[AmountPaid] > 0");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Shared.LoanSuretyEntity", b =>
@@ -3340,6 +3369,8 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                         .HasColumnType("nvarchar(80)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LoanId");
 
                     b.HasIndex("TenantKey", "LoanId");
 
@@ -3477,11 +3508,22 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("CandidateId");
+
+                    b.HasIndex("LinkedEmployeeId");
+
+                    b.HasIndex("ReportingManagerEmployeeId");
+
                     b.HasIndex("TenantKey", "ApplicationId");
 
                     b.HasIndex("TenantKey", "OfferStatus");
 
-                    b.ToTable("OnboardingOffers", "recruitment");
+                    b.ToTable("OnboardingOffers", "recruitment", t =>
+                        {
+                            t.HasCheckConstraint("CK_OnboardingOffers_AnnualCtc", "[AnnualCtc] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Shared.OnboardingWizardDraftEntity", b =>
@@ -3524,11 +3566,20 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("CandidateId");
+
+                    b.HasIndex("EmployeeId");
+
                     b.HasIndex("TenantKey", "CandidateId");
 
                     b.HasIndex("TenantKey", "EmployeeId");
 
-                    b.ToTable("OnboardingWizardDrafts", "recruitment");
+                    b.ToTable("OnboardingWizardDrafts", "recruitment", t =>
+                        {
+                            t.HasCheckConstraint("CK_OnboardingWizardDrafts_Step", "[CurrentStep] BETWEEN 1 AND 9");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Shared.SupportTicketEntity", b =>
@@ -3556,7 +3607,7 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
 
-                    b.Property<long>("EmployeeId")
+                    b.Property<long?>("EmployeeId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Priority")
@@ -3593,12 +3644,17 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EmployeeId");
+
                     b.HasIndex("TenantKey", "TicketNumber")
                         .IsUnique();
 
                     b.HasIndex("TenantKey", "EmployeeId", "Status");
 
-                    b.ToTable("SupportTickets", "platform");
+                    b.ToTable("SupportTickets", "platform", t =>
+                        {
+                            t.HasCheckConstraint("CK_SupportTickets_Status", "[Status] IN ('Open', 'In Progress', 'InProgress', 'Resolved', 'Closed')");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.AttendanceCorrectionEntity", b =>
@@ -3978,7 +4034,10 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasIndex("TenantKey", "EmployeeId", "FromDate");
 
-                    b.ToTable("GatePasses", "workforce");
+                    b.ToTable("GatePasses", "workforce", t =>
+                        {
+                            t.HasCheckConstraint("CK_GatePasses_Dates", "[ToDate] >= [FromDate]");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.GatePassScanEntity", b =>
@@ -4076,9 +4135,14 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EmployeeId");
+
                     b.HasIndex("TenantKey", "EmployeeId", "State");
 
-                    b.ToTable("LeaveAdjustments", "workforce");
+                    b.ToTable("LeaveAdjustments", "workforce", t =>
+                        {
+                            t.HasCheckConstraint("CK_LeaveAdjustments_Days", "[Days] > 0");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.LeaveBalanceEntity", b =>
@@ -4131,7 +4195,10 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                     b.HasIndex("TenantKey", "EmployeeId", "PolicyId", "Year")
                         .IsUnique();
 
-                    b.ToTable("LeaveBalances", "workforce");
+                    b.ToTable("LeaveBalances", "workforce", t =>
+                        {
+                            t.HasCheckConstraint("CK_LeaveBalances_Entitled", "[Entitled] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.LeaveCreditEntity", b =>
@@ -4184,9 +4251,20 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ConsumedByAdjustmentId");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("PolicyId");
+
                     b.HasIndex("TenantKey", "EmployeeId", "ExpiresOn");
 
-                    b.ToTable("LeaveCredits", "workforce");
+                    b.ToTable("LeaveCredits", "workforce", t =>
+                        {
+                            t.HasCheckConstraint("CK_LeaveCredits_Dates", "[ExpiresOn] >= [EarnedOn]");
+
+                            t.HasCheckConstraint("CK_LeaveCredits_Days", "[Days] > 0");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.LeaveHolidayEntity", b =>
@@ -4337,7 +4415,12 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                     b.HasIndex("TenantKey", "Code")
                         .IsUnique();
 
-                    b.ToTable("LeavePolicies", "workforce");
+                    b.ToTable("LeavePolicies", "workforce", t =>
+                        {
+                            t.HasCheckConstraint("CK_LeavePolicies_CarryForward", "[CarryForwardCap] >= 0");
+
+                            t.HasCheckConstraint("CK_LeavePolicies_Entitlement", "[AnnualEntitlement] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.LeaveRequestCommentEntity", b =>
@@ -4379,6 +4462,8 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("RequestId");
+
                     b.HasIndex("TenantKey", "RequestId");
 
                     b.ToTable("LeaveRequestComments", "workforce");
@@ -4412,13 +4497,18 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EmployeeId");
+
                     b.HasIndex("RequestId");
 
                     b.HasIndex("TenantKey", "RequestId");
 
                     b.HasIndex("TenantKey", "EmployeeId", "Date");
 
-                    b.ToTable("LeaveRequestDays", "workforce");
+                    b.ToTable("LeaveRequestDays", "workforce", t =>
+                        {
+                            t.HasCheckConstraint("CK_LeaveRequestDays_Portion", "[Portion] > 0 AND [Portion] <= 1");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.LeaveRequestEntity", b =>
@@ -4662,7 +4752,10 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
                     b.HasIndex("TenantKey", "EmployeeId", "FromDate");
 
-                    b.ToTable("OnDutyRequests", "workforce");
+                    b.ToTable("OnDutyRequests", "workforce", t =>
+                        {
+                            t.HasCheckConstraint("CK_OnDutyRequests_Dates", "[ToDate] >= [FromDate]");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.ShiftAssignmentEntity", b =>
@@ -4780,7 +4873,10 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                     b.HasIndex("TenantKey", "Code")
                         .IsUnique();
 
-                    b.ToTable("ShiftDefinitions", "workforce");
+                    b.ToTable("ShiftDefinitions", "workforce", t =>
+                        {
+                            t.HasCheckConstraint("CK_ShiftDefinitions_Minutes", "[BreakMinutes] >= 0 AND [GraceMinutes] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Admin.EmployeeBankAccountEntity", b =>
@@ -4821,6 +4917,15 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                     b.HasOne("Vispl.HRManagement.DL.Admin.PayrollRunEntity", null)
                         .WithMany()
                         .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vispl.HRManagement.DL.Admin.PolicyAcknowledgementEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Admin.PolicyEntity", null)
+                        .WithMany()
+                        .HasForeignKey("PolicyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -4881,6 +4986,11 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
 
             modelBuilder.Entity("Vispl.HRManagement.DL.Employee.EmployeeEntity", b =>
                 {
+                    b.HasOne("Vispl.HRManagement.DL.Recruitment.CandidateEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CandidateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
                         .WithMany()
                         .HasForeignKey("ManagerEmployeeId")
@@ -4928,6 +5038,15 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                     b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
                         .WithMany()
                         .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vispl.HRManagement.DL.Recruitment.ApplicationDocumentEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Recruitment.ApplicationEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -5001,6 +5120,107 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Vispl.HRManagement.DL.Shared.ApplicationFeedbackRecordEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Recruitment.ApplicationEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedHrEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Vispl.HRManagement.DL.Shared.EmployeeSkillEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vispl.HRManagement.DL.Shared.LoanApprovalActionEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Admin.LoanEntity", null)
+                        .WithMany()
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vispl.HRManagement.DL.Shared.LoanClearanceRecordEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Admin.LoanEntity", null)
+                        .WithMany()
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vispl.HRManagement.DL.Shared.LoanSuretyEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Admin.LoanEntity", null)
+                        .WithMany()
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vispl.HRManagement.DL.Shared.OnboardingOfferEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Recruitment.ApplicationEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Vispl.HRManagement.DL.Recruitment.CandidateEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CandidateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
+                        .WithMany()
+                        .HasForeignKey("LinkedEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ReportingManagerEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Vispl.HRManagement.DL.Shared.OnboardingWizardDraftEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Recruitment.ApplicationEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Vispl.HRManagement.DL.Recruitment.CandidateEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CandidateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Vispl.HRManagement.DL.Shared.SupportTicketEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.AttendanceCorrectionEntity", b =>
                 {
                     b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
@@ -5055,6 +5275,15 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.LeaveAdjustmentEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.LeaveBalanceEntity", b =>
                 {
                     b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
@@ -5070,8 +5299,43 @@ namespace Vispl.HRManagement.DL.Shared.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.LeaveCreditEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Workforce.LeaveAdjustmentEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ConsumedByAdjustmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Vispl.HRManagement.DL.Workforce.LeavePolicyEntity", null)
+                        .WithMany()
+                        .HasForeignKey("PolicyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.LeaveRequestCommentEntity", b =>
+                {
+                    b.HasOne("Vispl.HRManagement.DL.Workforce.LeaveRequestEntity", null)
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Vispl.HRManagement.DL.Workforce.LeaveRequestDayEntity", b =>
                 {
+                    b.HasOne("Vispl.HRManagement.DL.Employee.EmployeeEntity", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Vispl.HRManagement.DL.Workforce.LeaveRequestEntity", null)
                         .WithMany()
                         .HasForeignKey("RequestId")
