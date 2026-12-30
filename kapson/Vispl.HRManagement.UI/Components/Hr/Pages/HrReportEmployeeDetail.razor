@@ -84,8 +84,8 @@
 
     <section class="hr-panel hr-crud-card" style="margin-top:16px;">
         <div class="hr-crud-head" style="margin-bottom:12px;">
-            <h2 style="font-size:.86rem;letter-spacing:.04em;text-transform:uppercase;color:#1f2937;">EMPLOYEE RECORDS</h2>
-            <span style="font-size:.8rem;color:#64748b;">@FilteredRows().Count record(s)</span>
+            <h2 style="font-size:.86rem;letter-spacing:.04em;text-transform:uppercase;color:var(--hr-text);">EMPLOYEE RECORDS</h2>
+            <span style="font-size:.8rem;color:var(--hr-text-muted);">@FilteredRows().Count record(s)</span>
         </div>
 
         @if (IsLoading)
@@ -138,7 +138,7 @@
                                     <td>@(string.IsNullOrWhiteSpace(row.LocationName) ? "—" : row.LocationName)</td>
                                     <td style="font-family:ui-monospace,Consolas,monospace;font-size:.82rem;">@row.EmployeeNumber</td>
                                     <td>@ShortId(row.EmployeeNumber)</td>
-                                    <td style="font-weight:600;color:#111827;">@row.DisplayName</td>
+                                    <td style="font-weight:600;color:var(--hr-text);">@row.DisplayName</td>
                                     <td>@row.JoinedOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</td>
                                     <td>@(string.IsNullOrWhiteSpace(row.DepartmentName) ? "—" : row.DepartmentName)</td>
                                     <td>@(string.IsNullOrWhiteSpace(row.DivisionName) ? "-" : row.DivisionName)</td>

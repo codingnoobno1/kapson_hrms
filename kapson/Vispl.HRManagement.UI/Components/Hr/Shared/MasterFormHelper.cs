@@ -177,6 +177,86 @@ public static partial class MasterFormHelper
         return $"{slug}-{stamp}.csv";
     }
 
+    /// <summary>
+    /// Computes clean alphanumeric avatar initials from a display name, skipping punctuation tokens
+    /// such as "&amp;" (e.g. "HR &amp; Payroll Manager" -> "HP", never "H&amp;" — BUG-1527).
+    /// </summary>
+    public static string ComputeInitials(string? displayName)
+    {
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            return "HR";
+        }
+
+        var tokens = displayName
+            .Split([' ', '\t', '-', '/', '.', ','], StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => new string(part.Where(char.IsLetterOrDigit).ToArray()))
+            .Where(clean => clean.Length > 0)
+            .ToList();
+
+        if (tokens.Count == 0)
+        {
+            return "HR";
+        }
+
+        if (tokens.Count == 1)
+        {
+            var single = tokens[0];
+            return single.Length >= 2
+                ? single[..2].ToUpperInvariant()
+                : single.ToUpperInvariant();
+        }
+
+        return string.Concat(char.ToUpperInvariant(tokens[0][0]), char.ToUpperInvariant(tokens[1][0]));
+    }
+
+    /// <summary>
+    /// Strips technical namespace segments (e.g. "Tenant::Kapson::Hr::HR_ADMINISTRATOR") and formats
+    /// role labels in clean human-readable English (e.g. "HR Administrator" — BUG-1527).
+    /// </summary>
+    public static string FormatRoleLabel(string? rawRole)
+    {
+        if (string.IsNullOrWhiteSpace(rawRole))
+        {
+            return "HR Portal";
+        }
+
+        var leaf = rawRole
+            .Split(["::", ":", "/"], StringSplitOptions.RemoveEmptyEntries)
+            .LastOrDefault()?.Trim() ?? rawRole.Trim();
+
+        if (string.IsNullOrWhiteSpace(leaf))
+        {
+            return "HR Portal";
+        }
+
+        var words = leaf
+            .Replace('_', ' ')
+            .Replace('-', ' ')
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        var formatted = words.Select(w =>
+        {
+            var start = 0;
+            while (start < w.Length && !char.IsLetterOrDigit(w[start])) start++;
+            var end = w.Length - 1;
+            while (end >= start && !char.IsLetterOrDigit(w[end])) end--;
+            if (start > end) return w;
+
+            var prefix = w[..start];
+            var core = w[start..(end + 1)];
+            var suffix = w[(end + 1)..];
+            var upper = core.ToUpperInvariant();
+            if (upper is "HR" or "IT" or "CEO" or "CFO" or "CTO" or "MD" or "VP" or "ERP" or "POS" or "HOD")
+            {
+                return $"{prefix}{upper}{suffix}";
+            }
+            return $"{prefix}{CultureInfo.InvariantCulture.TextInfo.ToTitleCase(core.ToLowerInvariant())}{suffix}";
+        });
+
+        return string.Join(' ', formatted);
+    }
+
     private static void AppendCsvRow(StringBuilder sb, IReadOnlyList<string?> cells)
     {
         for (var i = 0; i < cells.Count; i++)

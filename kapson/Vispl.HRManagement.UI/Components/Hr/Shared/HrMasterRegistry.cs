@@ -117,7 +117,8 @@ public static class HrMasterRegistry
             .WithColumns("Qualification", description: true),
         HrMasterEntry.Generic("skills", "Skills", "Manage employee skills", "⭐", EmployeeMasters, MasterCategories.Skill)
             .WithColumns("Skill", parentLabel: "Category", description: true),
-        HrMasterEntry.Generic("education-level", "Education Level", "Configure education levels & certifications", "🎓", EmployeeMasters, MasterCategories.EducationLevel),
+        HrMasterEntry.Generic("education-level", "Education Level", "Configure education levels & certifications", "🎓", EmployeeMasters, MasterCategories.EducationLevel)
+            .WithColumns("Education Level", description: true),
         HrMasterEntry.Generic("religion", "Religion", "Manage religion classifications", "🕉️", EmployeeMasters, MasterCategories.Religion),
         HrMasterEntry.Generic("nationality", "Nationality", "Manage nationalities and countries", "🌍", EmployeeMasters, MasterCategories.Nationality),
         HrMasterEntry.Generic("blood-group", "Blood Group", "Manage blood groups and health info", "🩸", EmployeeMasters, MasterCategories.BloodGroup),

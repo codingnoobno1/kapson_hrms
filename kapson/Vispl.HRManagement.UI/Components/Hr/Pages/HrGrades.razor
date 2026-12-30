@@ -56,10 +56,10 @@
                                         class="hr-overflow-action"
                                         role="menuitem"
                                         disabled="@(VisibleRows.Count == 0)"
-                                        title="@(VisibleRows.Count == 0 ? "No records to export" : "Export Grades to CSV")"
+                                        title="@(VisibleRows.Count == 0 ? "No records to export" : "Download currently displayed grades as CSV")"
                                         @onclick="ExportAsync">
                                     <HrIcon Name="download" Size="14" />
-                                    <span>Export</span>
+                                    <span>Export CSV</span>
                                 </button>
                                 <div class="hr-overflow-divider" role="separator"></div>
                                 <label class="hr-overflow-option @(inactiveDisabled ? "is-disabled" : null)"
@@ -70,7 +70,7 @@
                                            disabled="@inactiveDisabled"
                                            @onchange="e => OnToggleInactive(e, inactiveGrades)" />
                                     <span class="hr-overflow-label">Show inactive</span>
-                                    <span class="hr-overflow-count @(inactiveGrades > 0 ? "has-items" : null)">@inactiveGrades</span>
+                                    <span class="hr-overflow-count @(inactiveGrades > 0 ? "has-items" : null)">@inactiveGrades inactive</span>
                                 </label>
                                 @if (inactiveDisabled)
                                 {

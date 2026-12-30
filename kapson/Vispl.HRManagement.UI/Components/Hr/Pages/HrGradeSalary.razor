@@ -88,10 +88,10 @@
                                             class="hr-overflow-action"
                                             role="menuitem"
                                             disabled="@(VisibleComponents().Count == 0)"
-                                            title="@(VisibleComponents().Count == 0 ? "No records to export" : "Export linked components to CSV")"
+                                            title="@(VisibleComponents().Count == 0 ? "No records to export" : "Download currently displayed linked components as CSV")"
                                             @onclick="ExportAsync">
                                         <HrIcon Name="download" Size="14" />
-                                        <span>Export</span>
+                                        <span>Export CSV</span>
                                     </button>
                                     <div class="hr-overflow-divider" role="separator"></div>
                                     <label class="hr-overflow-option">
@@ -180,7 +180,7 @@
                                     var idx = i;
                                     <tr>
                                         <td class="hr-col-narrow">@(idx + 1)</td>
-                                        <td style="font-weight:700;color:#111827;">@ComponentLabel(row)</td>
+                                        <td style="font-weight:700;color:var(--hr-text);">@ComponentLabel(row)</td>
                                         <td>@CalculationLabel(row)</td>
                                         <td>@(GetVaryOnDays(row) ? "Yes" : "No")</td>
                                         @if (CanManage)

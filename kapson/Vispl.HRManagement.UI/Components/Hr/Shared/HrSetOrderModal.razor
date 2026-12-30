@@ -11,7 +11,11 @@
         </div>
 
         <div class="hr-order-modal-body">
-            <div class="hr-order-col-bar">@(string.IsNullOrWhiteSpace(ColumnHeader) ? EntityLabel : ColumnHeader)</div>
+            <p class="hr-order-hint">
+                @(string.IsNullOrWhiteSpace(ColumnHeader)
+                    ? "Drag rows up or down to change their display order."
+                    : $"{ColumnHeader} — drag rows up or down to change their display order.")
+            </p>
 
             <div class="hr-order-list" role="list">
                 @for (var i = 0; i < Items.Count; i++)

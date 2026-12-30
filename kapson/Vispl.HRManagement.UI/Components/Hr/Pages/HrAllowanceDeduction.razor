@@ -37,10 +37,10 @@
                                     class="hr-overflow-action"
                                     role="menuitem"
                                     disabled="@(VisibleItems().Count == 0)"
-                                    title="@(VisibleItems().Count == 0 ? "No records to export" : "Export Allowance / Deduction to CSV")"
+                                    title="@(VisibleItems().Count == 0 ? "No records to export" : "Download currently displayed allowance/deduction rows as CSV")"
                                     @onclick="ExportAsync">
                                 <HrIcon Name="download" Size="14" />
-                                <span>Export</span>
+                                <span>Export CSV</span>
                             </button>
                             <div class="hr-overflow-divider" role="separator"></div>
                             <label class="hr-overflow-option @(inactiveDisabled ? "is-disabled" : null)"
@@ -51,7 +51,7 @@
                                        disabled="@inactiveDisabled"
                                        @onchange="e => OnToggleInactive(e, inactiveCount)" />
                                 <span class="hr-overflow-label">Show inactive</span>
-                                <span class="hr-overflow-count @(inactiveCount > 0 ? "has-items" : null)">@inactiveCount</span>
+                                <span class="hr-overflow-count @(inactiveCount > 0 ? "has-items" : null)">@inactiveCount inactive</span>
                             </label>
                             @if (inactiveDisabled)
                             {
@@ -124,7 +124,7 @@
                                 var item = visible[i];
                                 <tr>
                                     <td class="hr-col-narrow">@(i + 1)</td>
-                                    <td style="font-weight:700;color:#111827;">@item.Name.ToUpperInvariant()</td>
+                                    <td style="font-weight:700;color:var(--hr-text);">@item.Name.ToUpperInvariant()</td>
                                     <td>@AccountTypeCode(item)</td>
                                     <td>@MetaOrDefault(item, "roundingMode", "Normal Rounding")</td>
                                     <td>@ApplyMaxLimitDisplay(item)</td>

@@ -420,6 +420,37 @@ public sealed class MasterFormHelperTests
         Assert.Equal("department-sub-department-2026-12-29.csv", name);
     }
 
+    [Theory]
+    [InlineData("HR & Payroll Manager", "HP")]
+    [InlineData("Simran Kaur", "SK")]
+    [InlineData("Admin", "AD")]
+    [InlineData("A", "A")]
+    [InlineData("", "HR")]
+    [InlineData("  & - ! ", "HR")]
+    public void ComputeInitials_SkipsSymbolsAndProducesCleanAlphanumericInitials(string? displayName, string expected)
+    {
+        Assert.Equal(expected, MasterFormHelper.ComputeInitials(displayName));
+    }
+
+    [Theory]
+    [InlineData("Tenant::Kapson::Hr::Hr Administrator", "HR Administrator")]
+    [InlineData("HR_MANAGER", "HR Manager")]
+    [InlineData("hr-executive", "HR Executive")]
+    [InlineData("Team Manager (IT)", "Team Manager (IT)")]
+    [InlineData("", "HR Portal")]
+    public void FormatRoleLabel_StripsNamespacePrefixesAndFormatsAcronyms(string? rawRole, string expected)
+    {
+        Assert.Equal(expected, MasterFormHelper.FormatRoleLabel(rawRole));
+    }
+
+    [Fact]
+    public void HrMasterRegistry_EducationLevelEnablesDescriptionPerFigma()
+    {
+        var edu = HrMasterRegistry.Find("education-level");
+        Assert.NotNull(edu);
+        Assert.True(edu!.ShowDescription);
+    }
+
     private sealed class InMemoryMasterOptionRepo(List<MasterOptionRecord> seed) : IMasterOptionRepository
     {
         private long _nextId = seed.Count + 1;

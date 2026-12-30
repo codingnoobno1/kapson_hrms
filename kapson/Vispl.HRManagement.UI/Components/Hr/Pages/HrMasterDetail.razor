@@ -69,10 +69,10 @@
                                             class="hr-overflow-action"
                                             role="menuitem"
                                             disabled="@(rows.Count == 0)"
-                                            title="@(rows.Count == 0 ? "No records to export" : $"Export {label} to CSV")"
+                                            title="@(rows.Count == 0 ? "No records to export" : $"Download currently displayed {label.ToLowerInvariant()} rows as CSV")"
                                             @onclick="() => ExportCategoryAsync(category, label, rows, parentCategory, extraCols, showDescription, showStatusCol)">
                                         <HrIcon Name="download" Size="14" />
-                                        <span>Export</span>
+                                        <span>Export CSV</span>
                                     </button>
                                     <div class="hr-overflow-divider" role="separator"></div>
                                     <label class="hr-overflow-option @(inactiveDisabled ? "is-disabled" : null)"
@@ -83,7 +83,7 @@
                                                disabled="@inactiveDisabled"
                                                @onchange="args => ToggleInactive(args, inactiveCount, label)" />
                                         <span class="hr-overflow-label">Show inactive</span>
-                                        <span class="hr-overflow-count @(inactiveCount > 0 ? "has-items" : null)">@inactiveCount</span>
+                                        <span class="hr-overflow-count @(inactiveCount > 0 ? "has-items" : null)">@inactiveCount inactive</span>
                                     </label>
                                     @if (inactiveDisabled)
                                     {
@@ -170,7 +170,7 @@
 
                                     <tr>
                                         <td class="hr-col-narrow">@(rowIndex + 1)</td>
-                                        <td style="@(isDeptScreen ? "font-weight:600;color:#111827;" : null)">@option.Name</td>
+                                        <td style="@(isDeptScreen ? "font-weight:600;color:var(--hr-text);" : null)">@option.Name</td>
                                         <td>@option.Code</td>
                                         @if (parentCategory is not null)
                                         {
@@ -223,13 +223,15 @@
 {
     var isDeptEditor = string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase);
     var isSkillsEditor = string.Equals(MasterKey, "skills", StringComparison.OrdinalIgnoreCase);
+    var isEduLevelEditor = string.Equals(MasterKey, "education-level", StringComparison.OrdinalIgnoreCase);
     // A sub-department row has no sub-department of its own, so it is edited by name only.
     var isSubDeptEditor = isDeptEditor && !string.IsNullOrWhiteSpace(editor.ParentCode);
     var editorTitle = isDeptEditor
         ? (editor.Id == 0 ? "Add New Department" : isSubDeptEditor ? "Edit Sub Department" : "Edit Department")
         : $"{(editor.Id == 0 ? "Add" : "Edit")} {CardTitle(editor.Category)}";
     var showStatusSection = !isDeptEditor || (editor.Id != 0 && !editor.IsActive);
-    var showSaveAndNew = editor.Id == 0 && !isDeptEditor;
+    var showSaveAndNew = editor.Id == 0 && !isDeptEditor && !isEduLevelEditor;
+    var isCodeLocked = editor.Id != 0;
 
     <div class="hr-modal-backdrop" @onclick="CloseEditor"></div>
 
@@ -239,7 +241,7 @@
             <button type="button" class="hr-modal-close" tabindex="-1" aria-label="Close" disabled="@IsSaving" @onclick="CloseEditor">✕</button>
         </div>
 
-        <form @onsubmit="() => SaveAsync(addAnother: false)" @onsubmit:preventDefault novalidate class="hr-modal-form">
+        <form @key="_editorGeneration" @onsubmit="() => SaveAsync(addAnother: false)" @onsubmit:preventDefault novalidate class="hr-modal-form">
             <div class="hr-modal-body">
                 @if (SaveError is not null)
                 {
@@ -249,7 +251,7 @@
                 <h3 class="hr-modal-section-title">@PrimarySectionTitle(MasterKey)</h3>
                 <div class="hr-form-grid">
                     <label>
-                        @ItemLabel(editor.Category) Name<span class="hr-req">*</span>
+                        @ModalNameLabel(MasterKey, editor.Category)<span class="hr-req">*</span>
                         <input type="text"
                                data-autofocus="true"
                                value="@editor.Name"
@@ -263,20 +265,29 @@
                     </label>
                     <label>
                         @ModalCodeLabel(MasterKey)<span class="hr-req">*</span>
-                        <input type="text"
-                               value="@editor.Code"
-                               @oninput="OnCodeInput"
-                               maxlength="50"
-                               autocomplete="off"
-                               placeholder="@CodePlaceholder(MasterKey)"
-                               disabled="@(editor.Id != 0)"
-                               class="@InvalidClass("code")"
-                               aria-invalid="@HasErrorAttr("code")" />
+                        <div class="@(isCodeLocked ? "hr-locked-input-wrap" : null)">
+                            <input type="text"
+                                   value="@editor.Code"
+                                   @oninput="OnCodeInput"
+                                   maxlength="50"
+                                   autocomplete="off"
+                                   placeholder="@CodePlaceholder(MasterKey)"
+                                   disabled="@isCodeLocked"
+                                   readonly="@isCodeLocked"
+                                   class="@LockedInputClass("code", isCodeLocked)"
+                                   aria-invalid="@HasErrorAttr("code")" />
+                            @if (isCodeLocked)
+                            {
+                                <span class="hr-locked-icon" title="Locked once created" aria-hidden="true">
+                                    <HrIcon Name="lock" Size="14" />
+                                </span>
+                            }
+                        </div>
                         @if (FieldError("code") is { } codeErr)
                         {
                             <small class="hr-field-err">@codeErr</small>
                         }
-                        else if (editor.Id != 0)
+                        else if (isCodeLocked)
                         {
                             <small class="hr-hint">Locked once created to protect existing records.</small>
                         }
@@ -561,9 +572,21 @@
                     <div class="hr-form-grid">
                         <label class="hr-form-wide">
                             Description
-                            <textarea rows="3" value="@(editor.Description ?? string.Empty)"
-                                      @oninput="e => editor.Description = NormalizeOptional(e.Value)"
-                                      placeholder="@DescriptionPlaceholder(MasterKey)"></textarea>
+                            @if (isEduLevelEditor)
+                            {
+                                <input type="text"
+                                       maxlength="500"
+                                       autocomplete="off"
+                                       value="@(editor.Description ?? string.Empty)"
+                                       @oninput="e => editor.Description = NormalizeOptional(e.Value)"
+                                       placeholder="@DescriptionPlaceholder(MasterKey)" />
+                            }
+                            else
+                            {
+                                <textarea rows="3" value="@(editor.Description ?? string.Empty)"
+                                          @oninput="e => editor.Description = NormalizeOptional(e.Value)"
+                                          placeholder="@DescriptionPlaceholder(MasterKey)"></textarea>
+                            }
                         </label>
                     </div>
                 }
@@ -627,7 +650,9 @@
 
             <div class="hr-modal-foot">
                 <div class="hr-modal-actions">
-                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">Cancel</button>
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">
+                        <HrIcon Name="x" Size="14" /> Cancel
+                    </button>
                     @if (showSaveAndNew)
                     {
                         <button type="button" class="hr-button small ghost" data-master-save-new="true" disabled="@IsSaving"
@@ -637,7 +662,7 @@
                         </button>
                     }
                     <button type="submit" class="hr-button small" data-master-save="true" disabled="@IsSaving">
-                        @(IsSaving ? "Saving…" : "Save")
+                        <HrIcon Name="save" Size="14" /> @(IsSaving ? "Saving…" : "Save")
                     </button>
                 </div>
             </div>
@@ -675,6 +700,7 @@
     private Dictionary<string, string> EditorMeta = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> FieldErrors = new(StringComparer.OrdinalIgnoreCase);
     private bool StatusMenuOpen;
+    private int _editorGeneration;
     private bool _focusEditorPending;
     private bool _focusInvalidPending;
     private bool _focusSearchPending;
@@ -1017,6 +1043,7 @@
 
     private void OpenNew(string category)
     {
+        _editorGeneration++;
         OverflowCategory = null;
         StatusMenuOpen = false;
         SaveError = null;
@@ -1036,6 +1063,7 @@
 
     private void OpenEdit(MasterOptionDto option)
     {
+        _editorGeneration++;
         OverflowCategory = null;
         StatusMenuOpen = false;
         SaveError = null;
@@ -1056,10 +1084,8 @@
 
     private void SelectEditorStatus(bool isActive)
     {
-        if (Editor is not null)
-        {
-            Editor.IsActive = isActive;
-        }
+        if (Editor is null || IsSaving) return;
+        Editor.IsActive = isActive;
         StatusMenuOpen = false;
     }
 
@@ -1099,6 +1125,7 @@
         "department-sub-department" => "e.g., Information Technology",
         "qualification" => "e.g., MBA",
         "skills" => "e.g., Java Programming",
+        "education-level" => "e.g., Bachelor",
         _ => $"Enter {ItemLabel(category).ToLowerInvariant()} name"
     };
 
@@ -1106,6 +1133,7 @@
     {
         "qualification" => "e.g., Bachelor degree of Engineering description...",
         "skills" => "e.g., Java Development...",
+        "education-level" => "e.g., Bachelor degree (4 years) description",
         _ => "Optional notes or details"
     };
 
@@ -1115,7 +1143,7 @@
         "gender" => "e.g., MALE, FEMALE",
         "qualification" => "e.g., MBA",
         "skills" => "e.g., JAVA",
-        "education-level" => "e.g., UG, PG",
+        "education-level" => "e.g., BACH",
         "religion" => "e.g., HINDU, SIKH",
         "nationality" => "e.g., IND, USA",
         "blood-group" => "e.g., O_POS, A_POS",
@@ -1139,10 +1167,12 @@
 
         var name = (editor.Name ?? string.Empty).Trim();
         var code = MasterFormHelper.NormalizeCode(editor.Code);
+        var nameLabel = ModalNameLabel(MasterKey, editor.Category);
+        var codeLabel = ModalCodeLabel(MasterKey);
 
         if (string.IsNullOrWhiteSpace(name))
         {
-            FieldErrors["name"] = $"{ItemLabel(editor.Category)} Name is required.";
+            FieldErrors["name"] = $"{nameLabel} is required.";
         }
         else if (Values.TryGetValue(editor.Category, out var existingByName) &&
                  existingByName.Any(item =>
@@ -1154,7 +1184,7 @@
 
         if (string.IsNullOrWhiteSpace(code))
         {
-            FieldErrors["code"] = $"{CodeLabel(MasterKey)} is required.";
+            FieldErrors["code"] = $"{codeLabel} is required.";
         }
         else if (!MasterFormHelper.IsValidCode(code))
         {
@@ -1167,7 +1197,7 @@
                 string.Equals(item.Code, code, StringComparison.OrdinalIgnoreCase));
             if (duplicate)
             {
-                FieldErrors["code"] = $"{CodeLabel(MasterKey)} '{code}' already exists in {CardTitle(editor.Category)}.";
+                FieldErrors["code"] = $"{codeLabel} '{code}' already exists in {CardTitle(editor.Category)}.";
             }
         }
 
@@ -1215,6 +1245,7 @@
             return;
         }
 
+        StatusMenuOpen = false;
         IsSaving = true;
         SaveError = null;
 
@@ -1412,6 +1443,13 @@
     private string? InvalidClass(string key) =>
         FieldErrors.ContainsKey(key) ? "hr-field-invalid" : null;
 
+    private string? LockedInputClass(string key, bool isLocked)
+    {
+        var inv = InvalidClass(key);
+        if (!isLocked) return inv;
+        return string.IsNullOrEmpty(inv) ? "hr-input-locked" : $"{inv} hr-input-locked";
+    }
+
     private string? HasErrorAttr(string key) =>
         FieldErrors.ContainsKey(key) ? "true" : null;
 
@@ -1476,9 +1514,16 @@
         _ => "Code"
     };
 
+    private string ModalNameLabel(string? key, string category) => (key ?? string.Empty).ToLowerInvariant() switch
+    {
+        "education-level" => "Level Name",
+        _ => $"{ItemLabel(category)} Name"
+    };
+
     private static string ModalCodeLabel(string? key) => (key ?? string.Empty).ToLowerInvariant() switch
     {
         "qualification" => "Qualification Code",
+        "education-level" => "Level Code",
         _ => CodeLabel(key)
     };
 

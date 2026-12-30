@@ -18,11 +18,11 @@
                     <span class="hr-shift-pill unlinked">⏳ Unlinked: @Employees.Count(e => string.IsNullOrWhiteSpace(e.CurrentShiftCode))</span>
                 </div>
             </div>
-            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#F8FAFD;padding:8px 12px;border:1px solid #E2E8F0;border-radius:8px;">
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--hr-surface-alt);padding:8px 12px;border:1px solid var(--hr-border);border-radius:8px;">
                 <button class="hr-button small" type="button" disabled="@(SelectedShiftId == 0 || IsSaving)" @onclick="LinkFilteredAsync">
                     + Link Filtered &gt; Shift
                 </button>
-                <span style="font-size:.78rem;color:#64748B;">Select a shift on the right, then use these buttons to bulk link/unlink</span>
+                <span style="font-size:.78rem;color:var(--hr-text-muted);">Select a shift on the right, then use these buttons to bulk link/unlink</span>
                 <button class="hr-button small danger" type="button" disabled="@(SelectedShiftId == 0 || LinkedEmployees.Count == 0 || IsSaving)" @onclick="UnlinkAllFromShiftAsync">
                     ✕ Unlink All From Shift
                 </button>

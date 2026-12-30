@@ -6,9 +6,10 @@
     @if (IsOpen)
     {
         <span class="hr-inline-search-icon" aria-hidden="true"><HrIcon Name="search" /></span>
-        <input class="hr-crud-search" type="search" autocomplete="off" placeholder="@Placeholder" title="@Placeholder" aria-label="@Placeholder"
+        <input class="hr-crud-search" type="text" autocomplete="off" placeholder="@Placeholder" title="@Placeholder" aria-label="@Placeholder"
                value="@Value" @oninput="args => ValueChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty)" />
-        <button class="hr-inline-search-close" type="button" title="Close search (Esc)" aria-label="Close search" @onclick="OnToggle">✕</button>
+        <button class="hr-inline-search-close" type="button" title="Close search (Esc)" aria-label="Close search"
+                @onclick="CloseSearchAsync" @onclick:stopPropagation="true">✕</button>
     }
     else
     {
@@ -24,4 +25,13 @@
 
     /// <summary>Opens the field, or closes it and clears the term — the page owns both.</summary>
     [Parameter] public EventCallback OnToggle { get; set; }
+
+    private async Task CloseSearchAsync()
+    {
+        if (!string.IsNullOrEmpty(Value))
+        {
+            await ValueChanged.InvokeAsync(string.Empty);
+        }
+        await OnToggle.InvokeAsync();
+    }
 }

@@ -227,11 +227,9 @@
     private string Path(string suffix) =>
         string.IsNullOrWhiteSpace(TenantKey) ? $"/hr/{suffix}" : $"/hr/{TenantKey}/{suffix}";
 
-    private static string Pretty(string role) =>
-        CultureInfo.InvariantCulture.TextInfo.ToTitleCase(role.Replace('_', ' ').ToLowerInvariant());
+    private static string Pretty(string role) => MasterFormHelper.FormatRoleLabel(role);
 
-    private static string Initials(string name) =>
-        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+    private static string Initials(string name) => MasterFormHelper.ComputeInitials(name);
 
     private void ToggleMenu()
     {
@@ -522,7 +520,7 @@
             <path d="M17 21c0-6.5 5-11 11.5-11H32v9.5C32 28.5 25.5 37 17 37z" fill="url(#hrTopbarLogo)" />
         </svg>
         <span class="hr-topbar-title">
-            <span><strong>HR</strong> Management, Dashboard</span>
+            <span><strong>HR</strong> @(string.Equals(ActivePage, "dashboard", StringComparison.OrdinalIgnoreCase) ? "Management, Dashboard" : "Management")</span>
             <small>Employee Leave Status, Attendance &amp; Milestone Tracking System</small>
         </span>
     </a>
@@ -691,8 +689,8 @@
                                OnSave="SaveThemeAsync"
                                OnReset="ResetDefaultThemeAsync" />
 
-                <section class="hr-panel" style="margin-top:20px;padding-top:16px;border-top:1px solid #e3e8f0;">
-                    <h3 style="margin:0 0 12px;font-size:.82rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;">
+                <section class="hr-panel" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--hr-border);">
+                    <h3 style="margin:0 0 12px;font-size:.82rem;font-weight:700;color:var(--hr-text-muted);text-transform:uppercase;letter-spacing:.04em;">
                         Portal &amp; App Utilities
                     </h3>
                     <div class="hr-master-grid">

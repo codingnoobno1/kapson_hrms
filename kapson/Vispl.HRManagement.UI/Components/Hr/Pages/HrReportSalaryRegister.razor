@@ -224,7 +224,7 @@
                                         <td>@monthName</td>
                                         <td>@row.EmployeeNumber</td>
                                         <td>@ShortId(row.EmployeeNumber)</td>
-                                        <td style="font-weight:600;color:#111827;">@row.DisplayName</td>
+                                        <td style="font-weight:600;color:var(--hr-text);">@row.DisplayName</td>
                                         <td>@row.DepartmentName</td>
                                         <td>@(string.IsNullOrWhiteSpace(row.DivisionName) ? "-" : row.DivisionName)</td>
                                         <td>@(row.Designation ?? "—")</td>
@@ -257,7 +257,7 @@
                             </tbody>
                         </table>
                     </div>
-                    <p style="margin:10px 0 0;font-size:.8rem;color:#64748b;">
+                    <p style="margin:10px 0 0;font-size:.8rem;color:var(--hr-text-muted);">
                         Showing 1 To @visible.Count Of @register.Rows.Count Records
                     </p>
                 }

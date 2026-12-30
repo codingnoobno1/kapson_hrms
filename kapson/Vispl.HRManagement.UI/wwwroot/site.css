@@ -843,6 +843,7 @@ a.hr-kpi-card:hover { box-shadow: 0 4px 14px rgba(15, 23, 42, .08); transform: t
 }
 .hr-modal-close:hover { opacity: .8; }
 .hr-modal-body { padding: 16px 22px 22px; overflow-y: auto; }
+.hr-modal-body:has(.hr-up-select.open) { padding-bottom: 108px; }
 .hr-modal-updated { margin: 0 0 14px; font-size: .76rem; color: #94a3b8; }
 .hr-modal-foot {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -850,6 +851,7 @@ a.hr-kpi-card:hover { box-shadow: 0 4px 14px rgba(15, 23, 42, .08); transform: t
 }
 .hr-modal-foot-note { font-size: .82rem; color: #2563eb; font-weight: 600; }
 .hr-modal-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.hr-modal-actions .hr-button { display: inline-flex; align-items: center; gap: 6px; }
 .hr-modal-small { width: min(440px, calc(100vw - 32px)); }
 .hr-modal-form { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .hr-delete-popup { width: min(300px, calc(100vw - 32px)); padding: 18px 18px 14px; border-radius: 12px; text-align: center; }
@@ -959,7 +961,8 @@ html[data-hr-dark="true"] .hr-overflow-action { color: var(--hr-text, #f1f5f9); 
 html[data-hr-dark="true"] .hr-overflow-action:hover:not(:disabled) { background: rgba(59, 130, 246, .16); color: #93c5fd; }
 html[data-hr-dark="true"] .hr-overflow-divider { background: var(--hr-border, #334155); }
 
-/* Upward-opening custom Status dropdown inside modals (BUG-1499: never overlaps modal footer buttons). */
+/* Custom Status dropdown inside modals (BUG-1521 + BUG-1499: opens downward cleanly below the trigger
+   while .hr-modal-body:has(.hr-up-select.open) reserves space so it never covers labels or footer buttons). */
 .hr-field-block { display: flex; flex-direction: column; gap: 5px; }
 .hr-field-label { display: block; font-size: .78rem; font-weight: 600; color: #475569; line-height: 1.35; }
 .hr-up-select { position: relative; }
@@ -980,7 +983,7 @@ html[data-hr-dark="true"] .hr-overflow-divider { background: var(--hr-border, #3
 .hr-up-select.open .hr-up-select-caret { transform: rotate(180deg); color: var(--hr-primary, #2563eb); }
 .hr-up-select-backdrop { position: fixed; inset: 0; z-index: 54; background: transparent; }
 .hr-up-select-menu {
-    position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; z-index: 55;
+    position: absolute; top: calc(100% + 6px); bottom: auto; left: 0; right: 0; z-index: 55;
     background: #fff; border: 1px solid #cbd5e1; border-radius: 9px; padding: 4px;
     box-shadow: 0 12px 28px rgba(15, 23, 42, .16);
     display: flex; flex-direction: column; gap: 2px;
@@ -1070,8 +1073,19 @@ html[data-hr-dark="true"] .hr-inline-search .hr-crud-search { color: var(--hr-te
     padding: 9px 11px; border: 1px solid #d5dce7; border-radius: 8px;
     font: inherit; font-size: .86rem; font-weight: 400; color: #16202f;
 }
-.hr-form-grid .hr-req { margin-left: 3px; color: #dc2626; font-weight: 700; }
+.hr-form-grid .hr-req { margin-left: 1px; color: #dc2626; font-weight: 700; }
 .hr-form-grid .hr-hint { display: block; margin-top: 4px; }
+.hr-locked-input-wrap { position: relative; margin-top: 6px; }
+.hr-locked-input-wrap input { margin-top: 0 !important; padding-right: 34px !important; }
+.hr-locked-icon {
+    position: absolute; right: 11px; top: 50%; transform: translateY(-50%);
+    display: inline-flex; align-items: center; color: #64748b; pointer-events: none;
+}
+.hr-form-grid input.hr-input-locked,
+.hr-form-grid input:disabled {
+    background: #f1f5f9; color: #64748b; border-color: #cbd5e1; border-style: dashed;
+    cursor: not-allowed; opacity: .92;
+}
 .hr-form-wide { grid-column: 1 / -1; }
 .hr-validation { margin: 0 0 12px; padding-left: 18px; color: #b91c1c; font-size: .8rem; }
 @media (max-width: 640px) { .hr-form-grid { grid-template-columns: 1fr; } }
@@ -3938,6 +3952,13 @@ html[data-hr-dark="true"] .pay-tile.lavender {
     gap: 10px;
 }
 
+.hr-order-hint {
+    margin: 0;
+    font-size: .82rem;
+    color: var(--hr-text-muted, #64748b);
+    line-height: 1.4;
+}
+
 .hr-order-col-bar {
     padding: 11px 14px;
     border-radius: 4px;
@@ -4899,4 +4920,311 @@ html[data-hr-dark="true"] .hr-grade-modal-foot {
 html[data-hr-dark="true"] .hr-grade-modal-table-wrap,
 html[data-hr-dark="true"] .hr-grade-assign-table-wrap {
     border-color: var(--hr-border, #243147);
+}
+
+/* ---- Dark & Noir High-Contrast Polish across ALL 5 Dark Presets (BUG-1516, 1519, 1520, 1521, 1526, 1528, 1531, 1532) ---- */
+html[data-hr-dark="true"] {
+    --hr-cta: #2563EB;
+    --hr-cta-hover: #3B82F6;
+    --hr-cta-ring: rgba(59, 130, 246, .35);
+}
+html[data-hr-theme="cyber-violet"] {
+    --hr-cta: #7C3AED;
+    --hr-cta-hover: #8B5CF6;
+    --hr-cta-ring: rgba(139, 92, 246, .35);
+}
+html[data-hr-theme="aurora-teal-dark"] {
+    --hr-cta: #0F766E;
+    --hr-cta-hover: #0D9488;
+    --hr-cta-ring: rgba(45, 212, 191, .35);
+}
+html[data-hr-theme="crimson-noir"] {
+    --hr-cta: #BE123C;
+    --hr-cta-hover: #E11D48;
+    --hr-cta-ring: rgba(251, 113, 133, .35);
+}
+html[data-hr-theme="midnight-emerald"] {
+    --hr-cta: #047857;
+    --hr-cta-hover: #059669;
+    --hr-cta-ring: rgba(52, 211, 153, .35);
+}
+
+/* App Configuration mega-menu: section headings, card titles, hover states, and active tab */
+html[data-hr-dark="true"] .hr-master-group h3 {
+    color: var(--hr-text) !important;
+}
+html[data-hr-dark="true"] .hr-master-group.extra {
+    border-left-color: var(--hr-border) !important;
+}
+html[data-hr-dark="true"] .hr-master-card {
+    background: var(--hr-surface-alt) !important;
+    border: 1px solid var(--hr-border) !important;
+    color: var(--hr-text) !important;
+}
+html[data-hr-dark="true"] .hr-master-card:hover {
+    background: var(--hr-primary-soft) !important;
+    border-color: var(--hr-accent) !important;
+}
+html[data-hr-dark="true"] .hr-master-card-body strong {
+    color: var(--hr-text) !important;
+}
+html[data-hr-dark="true"] .hr-master-card-body small {
+    color: var(--hr-text-muted) !important;
+}
+html[data-hr-dark="true"] .hr-master-card-icon {
+    background: rgba(255, 255, 255, .10);
+    border-radius: 6px;
+    padding: 2px 5px;
+}
+html[data-hr-dark="true"] .hr-mega-menu-tabs {
+    border-bottom-color: var(--hr-border) !important;
+}
+html[data-hr-dark="true"] .hr-mega-menu-tab {
+    background: var(--hr-surface-alt) !important;
+    color: var(--hr-text) !important;
+    border: 1px solid var(--hr-border) !important;
+}
+html[data-hr-dark="true"] .hr-mega-menu-tab:hover:not(.active) {
+    background: var(--hr-primary-soft) !important;
+    border-color: var(--hr-accent) !important;
+}
+html[data-hr-dark="true"] .hr-mega-menu-tab.active {
+    background: var(--hr-cta) !important;
+    border-color: var(--hr-cta-hover) !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 0 2px var(--hr-cta-ring);
+}
+html[data-hr-dark="true"] .hr-mega-menu-close {
+    color: var(--hr-text) !important;
+}
+html[data-hr-dark="true"] .hr-mega-menu-close:hover {
+    background: var(--hr-surface-alt) !important;
+    color: #ffffff !important;
+}
+
+/* Master breadcrumbs, card headings, tables, and status pills */
+html[data-hr-dark="true"] .hr-breadcrumb,
+html[data-hr-dark="true"] .hr-breadcrumb a,
+html[data-hr-dark="true"] .hr-breadcrumb > span {
+    color: var(--hr-text-muted) !important;
+}
+html[data-hr-dark="true"] .hr-breadcrumb a:hover {
+    color: var(--hr-accent) !important;
+}
+html[data-hr-dark="true"] .hr-breadcrumb strong {
+    color: var(--hr-text) !important;
+}
+html[data-hr-dark="true"] .hr-crud-head h2 {
+    color: var(--hr-text) !important;
+}
+html[data-hr-dark="true"] .hr-crud-table {
+    border-color: var(--hr-border) !important;
+}
+html[data-hr-dark="true"] .hr-crud-table tbody td {
+    color: var(--hr-text) !important;
+    border-bottom-color: var(--hr-border) !important;
+}
+html[data-hr-dark="true"] .hr-crud-empty-row td,
+html[data-hr-dark="true"] .hr-crud-hint,
+html[data-hr-dark="true"] .hr-hint,
+html[data-hr-dark="true"] .hr-empty,
+html[data-hr-dark="true"] .hr-delete-popup small {
+    color: var(--hr-text-muted) !important;
+}
+html[data-hr-dark="true"] .hr-status-pill.active {
+    background: rgba(16, 185, 129, .20);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, .35);
+}
+html[data-hr-dark="true"] .hr-status-pill.inactive {
+    background: rgba(148, 163, 184, .18);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, .32);
+}
+
+/* Row action icons (Edit / Delete) */
+html[data-hr-dark="true"] .hr-action-icon {
+    color: #cbd5e1 !important;
+}
+html[data-hr-dark="true"] .hr-action-icon:hover:not(:disabled) {
+    color: var(--hr-accent) !important;
+}
+html[data-hr-dark="true"] .hr-action-icon.danger {
+    color: #f87171 !important;
+}
+html[data-hr-dark="true"] .hr-action-icon.danger:hover:not(:disabled) {
+    color: #fca5a5 !important;
+}
+html[data-hr-dark="true"] .hr-action-icon:disabled {
+    opacity: .35 !important;
+}
+
+/* Form labels, locked inputs, carets, modal chrome, and primary vs secondary button hierarchy */
+html[data-hr-dark="true"] .hr-form-grid label,
+html[data-hr-dark="true"] .hr-field-label,
+html[data-hr-dark="true"] .hr-grade-editor-modal .hr-form-grid label > span:first-child {
+    color: var(--hr-text) !important;
+}
+html[data-hr-dark="true"] .hr-form-grid .hr-req {
+    color: #f87171;
+}
+html[data-hr-dark="true"] input::placeholder,
+html[data-hr-dark="true"] textarea::placeholder {
+    color: var(--hr-text-muted);
+    opacity: .82;
+}
+html[data-hr-dark="true"] .hr-form-grid input.hr-input-locked,
+html[data-hr-dark="true"] .hr-form-grid input:disabled {
+    background: rgba(15, 23, 42, .65) !important;
+    color: #94a3b8 !important;
+    border-color: var(--hr-border, #334155) !important;
+    border-style: dashed !important;
+    cursor: not-allowed;
+}
+html[data-hr-dark="true"] .hr-locked-icon {
+    color: #94a3b8;
+}
+html[data-hr-dark="true"] .hr-up-select-caret {
+    color: #cbd5e1;
+}
+html[data-hr-dark="true"] .hr-up-select.open .hr-up-select-caret {
+    color: var(--hr-accent, #38bdf8);
+}
+html[data-hr-dark="true"] .hr-modal-head,
+html[data-hr-dark="true"] .hr-order-modal-head {
+    border-bottom: 1px solid var(--hr-border);
+}
+
+html[data-hr-dark="true"] .hr-button:not(.ghost):not(.danger),
+html[data-hr-dark="true"] .hr-btn-primary,
+html[data-hr-dark="true"] .hr-button-primary,
+html[data-hr-dark="true"] .pay-btn.primary,
+html[data-hr-dark="true"] .emp-footer-btn.submit,
+html[data-hr-dark="true"] .emp-btn-sm.primary,
+html[data-hr-dark="true"] .emp-plus-btn,
+html[data-hr-dark="true"] .att-button.solid,
+html[data-hr-dark="true"] .cand-button,
+html[data-hr-dark="true"] .emp-view-toggle button.active,
+html[data-hr-dark="true"] .hr-theme-btn.primary,
+html[data-hr-dark="true"] .hr-theme-genre-pill.active,
+html[data-hr-dark="true"] .hr-order-btn.save,
+html[data-hr-dark="true"] .hr-grade-apply-btn {
+    background: var(--hr-cta) !important;
+    border-color: var(--hr-cta) !important;
+    color: #ffffff !important;
+}
+html[data-hr-dark="true"] .hr-button:not(.ghost):not(.danger):hover:not(:disabled),
+html[data-hr-dark="true"] .hr-btn-primary:hover:not(:disabled),
+html[data-hr-dark="true"] .hr-button-primary:hover:not(:disabled),
+html[data-hr-dark="true"] .pay-btn.primary:hover:not(:disabled),
+html[data-hr-dark="true"] .emp-footer-btn.submit:hover:not(:disabled),
+html[data-hr-dark="true"] .emp-btn-sm.primary:hover:not(:disabled),
+html[data-hr-dark="true"] .emp-plus-btn:hover:not(:disabled),
+html[data-hr-dark="true"] .att-button.solid:hover:not(:disabled),
+html[data-hr-dark="true"] .cand-button:hover:not(:disabled),
+html[data-hr-dark="true"] .hr-theme-btn.primary:hover:not(:disabled),
+html[data-hr-dark="true"] .hr-order-btn.save:hover:not(:disabled),
+html[data-hr-dark="true"] .hr-grade-apply-btn:hover:not(:disabled) {
+    background: var(--hr-cta-hover) !important;
+    border-color: var(--hr-cta-hover) !important;
+}
+html[data-hr-dark="true"] .hr-button.ghost,
+html[data-hr-dark="true"] .hr-order-btn.cancel {
+    background: var(--hr-surface-alt) !important;
+    border: 1px solid var(--hr-border) !important;
+    color: var(--hr-text) !important;
+}
+html[data-hr-dark="true"] .hr-button.ghost:hover:not(:disabled),
+html[data-hr-dark="true"] .hr-order-btn.cancel:hover:not(:disabled) {
+    background: var(--hr-primary-soft) !important;
+    border-color: var(--hr-accent) !important;
+    color: #ffffff !important;
+}
+html[data-hr-dark="true"] .hr-icon-button,
+html[data-hr-dark="true"] .hr-settings-close-btn {
+    background: var(--hr-surface-alt) !important;
+    border: 1px solid var(--hr-border) !important;
+    color: var(--hr-text) !important;
+}
+html[data-hr-dark="true"] .hr-icon-button:hover:not(:disabled),
+html[data-hr-dark="true"] .hr-icon-button.active,
+html[data-hr-dark="true"] .hr-settings-close-btn:hover {
+    background: var(--hr-primary-soft) !important;
+    border-color: var(--hr-accent) !important;
+    color: var(--hr-accent) !important;
+}
+html[data-hr-dark="true"] .hr-inline-search-icon {
+    color: var(--hr-accent);
+}
+html[data-hr-dark="true"] .hr-inline-search-close {
+    color: var(--hr-text-muted);
+}
+html[data-hr-dark="true"] .hr-inline-search-close:hover {
+    background: var(--hr-primary-soft);
+    color: var(--hr-text);
+}
+
+/* Overflow ⋮ menu checkbox and count pill in Dark Theme */
+html[data-hr-dark="true"] .hr-overflow-checkbox {
+    border-color: #64748b;
+    background: var(--hr-surface-alt);
+}
+html[data-hr-dark="true"] .hr-overflow-checkbox:hover:not(:disabled) {
+    border-color: var(--hr-accent);
+}
+html[data-hr-dark="true"] .hr-overflow-checkbox:checked {
+    background-color: var(--hr-cta);
+    border-color: var(--hr-cta-hover);
+}
+html[data-hr-dark="true"] .hr-overflow-checkbox:disabled {
+    background: rgba(15, 23, 42, .5);
+    border-color: var(--hr-border);
+}
+html[data-hr-dark="true"] .hr-overflow-count {
+    background: var(--hr-surface-alt);
+    color: var(--hr-text-muted);
+    border: 1px solid var(--hr-border);
+}
+html[data-hr-dark="true"] .hr-overflow-count.has-items {
+    background: rgba(59, 130, 246, .24);
+    border-color: rgba(96, 165, 250, .45);
+    color: #bfdbfe;
+}
+html[data-hr-dark="true"] .hr-overflow-note {
+    color: var(--hr-text-muted);
+}
+
+/* Theme picker, SVG donut labels, admin tables, and tip callouts in Dark Theme */
+html[data-hr-dark="true"] .hr-theme-card.selected {
+    border-color: var(--hr-accent);
+    box-shadow: 0 0 0 3px var(--hr-cta-ring);
+}
+html[data-hr-dark="true"] .hr-theme-check {
+    background: var(--hr-cta);
+    color: #ffffff;
+}
+html[data-hr-dark="true"] .hr-donut-total {
+    fill: var(--hr-text);
+}
+html[data-hr-dark="true"] .hr-donut-caption {
+    fill: var(--hr-text-muted);
+}
+html[data-hr-dark="true"] .admin-table thead th {
+    background: var(--hr-surface-alt);
+    color: var(--hr-text);
+    border-bottom-color: var(--hr-border);
+}
+html[data-hr-dark="true"] .admin-table tbody td {
+    color: var(--hr-text);
+    border-bottom-color: var(--hr-border);
+}
+html[data-hr-dark="true"] .hr-tip-box {
+    background: rgba(59, 130, 246, .12);
+    border-color: rgba(96, 165, 250, .3);
+    color: var(--hr-text);
+}
+html[data-hr-dark="true"] .hr-tip-box.warn {
+    background: rgba(245, 158, 11, .14);
+    border-color: rgba(251, 191, 36, .35);
+    color: #fde68a;
 }
