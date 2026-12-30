@@ -71,6 +71,7 @@ public sealed class EmployeeWorkspaceService(
             locNames.TryAdd(store.Key, store.Value);
         }
         var gradeNames = NamesFor(options, MasterCategories.Grade);
+        var genderNames = NamesFor(options, MasterCategories.Gender);
 
         var byId = items.ToDictionary(item => item.Id);
         var rows = items.Select(item =>
@@ -107,18 +108,30 @@ public sealed class EmployeeWorkspaceService(
                 statusLabel,
                 statusTone,
                 item.IsActive,
-                item.IsDraft);
+                item.IsDraft,
+                item.GenderCode,
+                string.IsNullOrWhiteSpace(item.GenderCode) ? null : NameOr(genderNames, item.GenderCode, item.GenderCode));
         });
 
         var search = query.Search?.Trim();
+        var empIdFilter = query.EmployeeId?.Trim();
+        var designationFilter = query.Designation?.Trim();
+        var genderFilter = query.GenderCode?.Trim();
 
         return rows
             .Where(row => string.IsNullOrWhiteSpace(query.DivisionCode) || Same(row.DivisionCode, query.DivisionCode))
             .Where(row => string.IsNullOrWhiteSpace(query.DepartmentCode) || Same(row.DepartmentCode, query.DepartmentCode))
+            .Where(row => string.IsNullOrWhiteSpace(designationFilter) || Same(row.Designation, designationFilter))
+            .Where(row => string.IsNullOrWhiteSpace(empIdFilter) ||
+                          row.EmployeeNumber.Contains(empIdFilter, StringComparison.OrdinalIgnoreCase))
+            .Where(row => string.IsNullOrWhiteSpace(genderFilter) ||
+                          Same(row.GenderCode, genderFilter) ||
+                          Same(row.GenderName, genderFilter))
             .Where(row => MatchesStatus(query.Status, row))
             .Where(row => string.IsNullOrWhiteSpace(search) ||
                           row.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                           row.EmployeeNumber.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                          row.DepartmentName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                           (row.Designation?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
                           (row.Email?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
                           (row.Phone?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false))

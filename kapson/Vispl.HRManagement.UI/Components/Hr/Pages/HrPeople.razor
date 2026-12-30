@@ -12,6 +12,7 @@
 @using Vispl.HRManagement.UI.Components.Hr.Shared
 @inject IEmployeeWorkspaceService Workspace
 @inject IMasterDataService Masters
+@inject IDesignationService Designations
 @inject IExcelExporter Excel
 @inject HrPortalCaller PortalCaller
 @inject IJSRuntime JS
@@ -47,48 +48,16 @@
             </section>
 
             <section class="hr-panel emp-explorer-card">
-                <div class="emp-explorer-toolbar">
-                    <div class="emp-explorer-filters">
-                        <label class="emp-field">
-                            <span class="emp-label">Search</span>
-                            <input type="search" placeholder="Name, code, email or mobile…"
-                                   value="@Search"
-                                   @oninput="e => { Search = e.Value?.ToString() ?? string.Empty; PageIndex = 0; }"
-                                   @onkeydown="OnSearchKeyAsync" />
-                        </label>
-
-                        <label class="emp-field">
-                            <span class="emp-label">Division</span>
-                            <select value="@DivisionCode" @onchange="e => ApplyFilterAsync(() => DivisionCode = e.Value?.ToString() ?? string.Empty)">
-                                <option value="">All Divisions</option>
-                                @foreach (var opt in Options(MasterCategories.Division))
-                                {
-                                    <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
-                                }
-                            </select>
-                        </label>
-
-                        <label class="emp-field">
-                            <span class="emp-label">Department</span>
-                            <select value="@DepartmentCode" @onchange="e => ApplyFilterAsync(() => DepartmentCode = e.Value?.ToString() ?? string.Empty)">
-                                <option value="">All Departments</option>
-                                @foreach (var opt in Options(MasterCategories.Department).Where(d => string.IsNullOrWhiteSpace(d.ParentCode)))
-                                {
-                                    <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
-                                }
-                            </select>
-                        </label>
-
-                        <label class="emp-field">
-                            <span class="emp-label">Status</span>
-                            <select value="@Status" @onchange="e => ApplyFilterAsync(() => Status = e.Value?.ToString() ?? string.Empty)">
-                                <option value="">Everyone</option>
-                                <option value="Active">Active</option>
-                                <option value="Draft">Draft</option>
-                                <option value="OnLeave">On Leave</option>
-                                <option value="Exited">Exited</option>
-                            </select>
-                        </label>
+                <div class="emp-explorer-search-row">
+                    <div class="emp-explorer-search-box">
+                        <input type="search"
+                               placeholder="Search by name, ID, or department..."
+                               value="@Search"
+                               @oninput="e => { Search = e.Value?.ToString() ?? string.Empty; PageIndex = 0; }"
+                               @onkeydown="OnSearchKeyAsync" />
+                        <button type="button" class="hr-button small" @onclick="ReloadAsync">
+                            <HrIcon Name="search" Size="14" /> Search
+                        </button>
                     </div>
 
                     <div class="emp-explorer-actions">
@@ -108,6 +77,90 @@
                             </a>
                         }
                     </div>
+                </div>
+
+                <div class="emp-adv-filters">
+                    <button type="button" class="emp-adv-toggle" aria-expanded="@ShowAdvancedFilters.ToString().ToLowerInvariant()"
+                            @onclick="() => ShowAdvancedFilters = !ShowAdvancedFilters">
+                        <span>@(ShowAdvancedFilters ? "▾" : "▸") Advanced Filters</span>
+                    </button>
+
+                    @if (ShowAdvancedFilters)
+                    {
+                        <div class="emp-adv-grid">
+                            <label class="emp-field">
+                                <span class="emp-label">Department</span>
+                                <select value="@DepartmentCode" @onchange="e => DepartmentCode = e.Value?.ToString() ?? string.Empty">
+                                    <option value="">All</option>
+                                    @foreach (var opt in Options(MasterCategories.Department).Where(d => string.IsNullOrWhiteSpace(d.ParentCode)))
+                                    {
+                                        <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
+                                    }
+                                </select>
+                            </label>
+
+                            <label class="emp-field">
+                                <span class="emp-label">Designation</span>
+                                <select value="@DesignationFilter" @onchange="e => DesignationFilter = e.Value?.ToString() ?? string.Empty">
+                                    <option value="">All</option>
+                                    @foreach (var designation in DesignationOptions)
+                                    {
+                                        <option @key="designation" value="@designation">@designation</option>
+                                    }
+                                </select>
+                            </label>
+
+                            <label class="emp-field">
+                                <span class="emp-label">Employee ID</span>
+                                <input type="text" placeholder="Enter ID..."
+                                       value="@EmployeeIdFilter"
+                                       @oninput="e => EmployeeIdFilter = e.Value?.ToString() ?? string.Empty"
+                                       @onkeydown="OnSearchKeyAsync" />
+                            </label>
+
+                            <label class="emp-field">
+                                <span class="emp-label">Gender</span>
+                                <select value="@GenderCode" @onchange="e => GenderCode = e.Value?.ToString() ?? string.Empty">
+                                    <option value="">All</option>
+                                    @foreach (var opt in Options(MasterCategories.Gender))
+                                    {
+                                        <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
+                                    }
+                                </select>
+                            </label>
+
+                            <label class="emp-field">
+                                <span class="emp-label">Status</span>
+                                <select value="@Status" @onchange="e => Status = e.Value?.ToString() ?? string.Empty">
+                                    <option value="">All</option>
+                                    <option value="Active">Active</option>
+                                    <option value="Draft">Draft</option>
+                                    <option value="OnLeave">On Leave</option>
+                                    <option value="Exited">Inactive</option>
+                                </select>
+                            </label>
+
+                            <label class="emp-field">
+                                <span class="emp-label">Division</span>
+                                <select value="@DivisionCode" @onchange="e => DivisionCode = e.Value?.ToString() ?? string.Empty">
+                                    <option value="">All</option>
+                                    @foreach (var opt in Options(MasterCategories.Division))
+                                    {
+                                        <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
+                                    }
+                                </select>
+                            </label>
+                        </div>
+
+                        <div class="emp-adv-actions">
+                            <button type="button" class="hr-button small ghost" @onclick="ResetFiltersAsync" disabled="@IsLoading">
+                                ↻ Reset
+                            </button>
+                            <button type="button" class="hr-button small" @onclick="ReloadAsync" disabled="@IsLoading">
+                                <HrIcon Name="search" Size="14" /> Apply Filters
+                            </button>
+                        </div>
+                    }
                 </div>
 
                 @if (IsLoading)
@@ -280,28 +333,42 @@
 
     private IReadOnlyList<EmployeeExplorerRowDto> Rows = [];
     private IReadOnlyList<MasterOptionDto> AllOptions = [];
+    private IReadOnlyList<DesignationDto> AllDesignations = [];
 
     private string Search = string.Empty;
     private string DivisionCode = string.Empty;
     private string DepartmentCode = string.Empty;
+    private string DesignationFilter = string.Empty;
+    private string EmployeeIdFilter = string.Empty;
+    private string GenderCode = string.Empty;
     private string Status = string.Empty;
     private int PageIndex;
     private bool CardView = true;
+    private bool ShowAdvancedFilters = true;
 
     private bool IsLoading = true;
     private bool CanCreate;
     private string? LoadError;
 
+    private IEnumerable<string> DesignationOptions =>
+        AllDesignations.Where(d => d.IsActive && !string.IsNullOrWhiteSpace(d.Name)).Select(d => d.Name)
+            .Concat(Rows.Select(r => r.Designation).Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => d!))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase);
+
     private IReadOnlyList<EmployeeExplorerRowDto> FilteredRows =>
-        string.IsNullOrWhiteSpace(Search)
-            ? Rows
-            : Rows.Where(r =>
+        Rows.Where(r =>
+                string.IsNullOrWhiteSpace(Search) ||
                 r.DisplayName.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) ||
                 r.EmployeeNumber.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                r.DepartmentName.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) ||
                 (r.Designation?.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (r.Email?.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (r.Phone?.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) ?? false))
-              .ToList();
+            .Where(r =>
+                string.IsNullOrWhiteSpace(EmployeeIdFilter) ||
+                r.EmployeeNumber.Contains(EmployeeIdFilter.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ToList();
 
     private IReadOnlyList<EmployeeExplorerRowDto> PagedRows =>
         FilteredRows.Skip(PageIndex * PageSize).Take(PageSize).ToList();
@@ -313,6 +380,7 @@
             var caller = await PortalCaller.GetAsync();
             CanCreate = await PortalCaller.HasAsync("EMPLOYEES.CREATE");
             AllOptions = await Masters.GetAllAsync(caller.TenantKey);
+            AllDesignations = await Designations.GetAllAsync(caller.TenantKey);
             await ReloadAsync();
         }
         catch (MobileAccessDeniedException denied)
@@ -339,6 +407,9 @@
             {
                 DivisionCode = DivisionCode,
                 DepartmentCode = DepartmentCode,
+                Designation = DesignationFilter,
+                EmployeeId = EmployeeIdFilter,
+                GenderCode = GenderCode,
                 Status = Status
             });
         }
@@ -352,9 +423,15 @@
         }
     }
 
-    private async Task ApplyFilterAsync(Action update)
+    private async Task ResetFiltersAsync()
     {
-        update();
+        Search = string.Empty;
+        DivisionCode = string.Empty;
+        DepartmentCode = string.Empty;
+        DesignationFilter = string.Empty;
+        EmployeeIdFilter = string.Empty;
+        GenderCode = string.Empty;
+        Status = string.Empty;
         await ReloadAsync();
     }
 

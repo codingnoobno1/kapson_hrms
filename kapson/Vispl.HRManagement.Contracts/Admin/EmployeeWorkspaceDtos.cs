@@ -6,6 +6,9 @@ public sealed class EmployeeExplorerQuery
 {
     public string? DivisionCode { get; set; }
     public string? DepartmentCode { get; set; }
+    public string? Designation { get; set; }
+    public string? EmployeeId { get; set; }
+    public string? GenderCode { get; set; }
     public string? Status { get; set; }
     public string? Search { get; set; }
 }
@@ -31,7 +34,9 @@ public sealed record EmployeeExplorerRowDto(
     string StatusLabel,
     string StatusTone,
     bool IsActive,
-    bool IsDraft);
+    bool IsDraft,
+    string? GenderCode = null,
+    string? GenderName = null);
 
 public sealed record UploadedEmployeeMediaDto(
     long MediaAssetId,

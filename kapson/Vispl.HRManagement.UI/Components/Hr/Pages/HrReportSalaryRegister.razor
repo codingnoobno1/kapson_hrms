@@ -42,7 +42,7 @@
                 </select>
             </label>
             <label>
-                DOJ / PAID DATE RANGE
+                DOJ DATE RANGE
                 <span class="date-range">
                     <input type="date" value="@FromDate?.ToString("yyyy-MM-dd")" @onchange="args => FromDate = ParseDate(Text(args))" />
                     <span>to</span>
@@ -51,7 +51,7 @@
             </label>
         </div>
 
-        <div class="hr-form-grid" style="grid-template-columns:repeat(6,minmax(0,1fr));">
+        <div class="hr-form-grid" style="grid-template-columns:repeat(7,minmax(0,1fr));">
             <label>
                 PAYMENT MODE
                 <select value="@PaymentModeFilter" @onchange="args => PaymentModeFilter = Text(args)">
@@ -90,6 +90,16 @@
                 EMPLOYEE NAME
                 <input type="text" placeholder="Enter Name..." value="@Search"
                        @oninput="args => Search = args.Value?.ToString() ?? string.Empty" />
+            </label>
+            <label>
+                BANK NAME
+                <select value="@BankNameFilter" @onchange="args => BankNameFilter = Text(args)">
+                    <option value="">All Banks</option>
+                    @foreach (var b in BankOptions())
+                    {
+                        <option @key="b" value="@b">@b</option>
+                    }
+                </select>
             </label>
             <label>
                 NET PAY RANGE
@@ -155,8 +165,9 @@
                            value="@QuickSearch"
                            @oninput="args => QuickSearch = args.Value?.ToString() ?? string.Empty" />
                     <button class="hr-button small" type="button">🔍 Search</button>
-                    <button class="hr-button small ghost" type="button" @onclick="() => ShowStatutoryCols = !ShowStatutoryCols">
-                        ☰ @(ShowStatutoryCols ? "Compact Columns" : "All Columns")
+                    <button class="hr-button small ghost" type="button" @onclick="() => ShowStatutoryCols = !ShowStatutoryCols"
+                            title="@(ShowStatutoryCols ? "Switch to compact columns" : "Show all statutory and bank columns")">
+                        ☰ @(ShowStatutoryCols ? "Column" : "All Columns")
                     </button>
                     <button class="hr-button small ghost" type="button"
                             disabled="@(!CanExport || visible.Count == 0)"
@@ -183,24 +194,25 @@
                                     <th>Month</th>
                                     <th>Emp ID</th>
                                     <th>Short ID</th>
+                                    <th>UID</th>
                                     <th>Employee Name</th>
+                                    <th>Father/Husband</th>
+                                    <th>Gender</th>
                                     <th>Department</th>
                                     <th>Sub Dept</th>
                                     <th>Designation</th>
                                     @if (ShowStatutoryCols)
                                     {
-                                        <th>Paid Days</th>
-                                        <th>Basic</th>
-                                        <th>HRA</th>
-                                        <th>Conveyance</th>
-                                        <th>Other Allow.</th>
-                                        <th>Gross Salary</th>
+                                        <th>IFSC Code</th>
+                                        <th>Account No.</th>
                                         <th>Payable Salary</th>
                                         <th>EPF Emp Share</th>
-                                        <th>ESI</th>
+                                        <th>EPF Emp Share 2</th>
+                                        <th>Emp Pension</th>
+                                        <th>Family Pension</th>
+                                        <th>LWF Emp Share</th>
+                                        <th>Admin Exp</th>
                                         <th>TDS</th>
-                                        <th>PT/Other</th>
-                                        <th>Total Deductions</th>
                                         <th>Total Net Pay</th>
                                         <th>Status</th>
                                     }
@@ -217,6 +229,8 @@
                                 @for (var i = 0; i < visible.Count; i++)
                                 {
                                     var row = visible[i];
+                                    var empPension = EmpPensionOf(row.Amounts.Pf);
+                                    var familyPension = FamilyPensionOf(row.Amounts.Pf);
                                     <tr @key="row.EmployeeId">
                                         <td class="hr-col-narrow" style="font-weight:700;">@(i + 1)</td>
                                         <td>@CompanyName</td>
@@ -224,24 +238,25 @@
                                         <td>@monthName</td>
                                         <td>@row.EmployeeNumber</td>
                                         <td>@ShortId(row.EmployeeNumber)</td>
+                                        <td>@(string.IsNullOrWhiteSpace(row.Uid) ? "—" : row.Uid)</td>
                                         <td style="font-weight:600;color:var(--hr-text);">@row.DisplayName</td>
+                                        <td>@(string.IsNullOrWhiteSpace(row.FatherOrHusbandName) ? "—" : row.FatherOrHusbandName)</td>
+                                        <td>@(string.IsNullOrWhiteSpace(row.Gender) ? "—" : row.Gender)</td>
                                         <td>@row.DepartmentName</td>
-                                        <td>@(string.IsNullOrWhiteSpace(row.DivisionName) ? "-" : row.DivisionName)</td>
+                                        <td>@(string.IsNullOrWhiteSpace(row.SubDepartmentName) ? (string.IsNullOrWhiteSpace(row.DivisionName) ? "-" : row.DivisionName) : row.SubDepartmentName)</td>
                                         <td>@(row.Designation ?? "—")</td>
                                         @if (ShowStatutoryCols)
                                         {
-                                            <td>@row.PayableDays/@row.DaysInMonth</td>
-                                            <td>@PayrollFormat.Rupees(row.Amounts.Basic)</td>
-                                            <td>@PayrollFormat.Rupees(row.Amounts.Hra)</td>
-                                            <td>@PayrollFormat.Rupees(row.Amounts.Conveyance)</td>
-                                            <td>@PayrollFormat.Rupees(row.Amounts.OtherAllowances)</td>
-                                            <td style="font-weight:600;">@PayrollFormat.Rupees(row.Amounts.Gross)</td>
-                                            <td>@PayrollFormat.Rupees(row.Amounts.NetPayable)</td>
+                                            <td>@(string.IsNullOrWhiteSpace(row.IfscCode) ? "—" : row.IfscCode)</td>
+                                            <td>@(string.IsNullOrWhiteSpace(row.AccountNumberMasked) ? "—" : row.AccountNumberMasked)</td>
+                                            <td>@PayrollFormat.Rupees(row.Amounts.Gross)</td>
                                             <td>@PayrollFormat.Rupees(row.Amounts.Pf)</td>
-                                            <td>@PayrollFormat.Rupees(row.Amounts.Esi)</td>
+                                            <td>@PayrollFormat.Rupees(row.Amounts.Pf)</td>
+                                            <td>@PayrollFormat.Rupees(empPension)</td>
+                                            <td>@PayrollFormat.Rupees(familyPension)</td>
+                                            <td>@PayrollFormat.Rupees(0m)</td>
+                                            <td>@PayrollFormat.Rupees(0m)</td>
                                             <td>@PayrollFormat.Rupees(row.Amounts.Tds)</td>
-                                            <td>@PayrollFormat.Rupees(row.Amounts.OtherDeductions)</td>
-                                            <td style="color:#dc2626;font-weight:600;">@PayrollFormat.Rupees(row.Amounts.Deductions)</td>
                                             <td style="color:#15803d;font-weight:700;">@PayrollFormat.Rupees(row.Amounts.NetPayable)</td>
                                             <td><span class="pay-status @row.Status.ToLowerInvariant()">● @row.Status</span></td>
                                         }
@@ -279,6 +294,7 @@
     private string DepartmentCode = string.Empty;
     private string DesignationFilter = string.Empty;
     private string PaymentModeFilter = string.Empty;
+    private string BankNameFilter = string.Empty;
     private string EmpIdFilter = string.Empty;
     private string NetPayRange = string.Empty;
     private DateOnly? FromDate;
@@ -348,6 +364,7 @@
         DepartmentCode = string.Empty;
         DesignationFilter = string.Empty;
         PaymentModeFilter = string.Empty;
+        BankNameFilter = string.Empty;
         EmpIdFilter = string.Empty;
         NetPayRange = string.Empty;
         FromDate = null;
@@ -368,14 +385,17 @@
         if (!string.IsNullOrWhiteSpace(PaymentModeFilter))
             query = query.Where(r => (r.PaymentMode ?? string.Empty).Contains(PaymentModeFilter, StringComparison.OrdinalIgnoreCase));
 
+        if (!string.IsNullOrWhiteSpace(BankNameFilter))
+            query = query.Where(r => string.Equals(r.BankName, BankNameFilter, StringComparison.OrdinalIgnoreCase));
+
         if (!string.IsNullOrWhiteSpace(EmpIdFilter))
             query = query.Where(r => r.EmployeeNumber.Contains(EmpIdFilter.Trim(), StringComparison.OrdinalIgnoreCase));
 
         if (FromDate is { } f)
-            query = query.Where(r => r.PaidOn is null || r.PaidOn.Value >= f);
+            query = query.Where(r => (r.JoinedOn ?? r.PaidOn) is null || (r.JoinedOn ?? r.PaidOn)!.Value >= f);
 
         if (ToDate is { } t)
-            query = query.Where(r => r.PaidOn is null || r.PaidOn.Value <= t);
+            query = query.Where(r => (r.JoinedOn ?? r.PaidOn) is null || (r.JoinedOn ?? r.PaidOn)!.Value <= t);
 
         if (!string.IsNullOrWhiteSpace(NetPayRange))
         {
@@ -407,6 +427,20 @@
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(d => d);
 
+    private IEnumerable<string> BankOptions() =>
+        (Register?.Rows ?? [])
+            .Select(r => r.BankName)
+            .Where(b => !string.IsNullOrWhiteSpace(b))
+            .Select(b => b!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(b => b);
+
+    private static decimal EmpPensionOf(decimal pf) =>
+        pf <= 0 ? 0m : Math.Round(pf * 3.67m / 12m, 0, MidpointRounding.AwayFromZero);
+
+    private static decimal FamilyPensionOf(decimal pf) =>
+        pf <= 0 ? 0m : Math.Max(0m, pf - EmpPensionOf(pf));
+
     private static string ShortId(string empNo)
     {
         if (string.IsNullOrWhiteSpace(empNo)) return "-";
@@ -424,11 +458,13 @@
     {
         var rows = FilteredRows();
         var sb = new StringBuilder();
-        sb.AppendLine("S.No,Emp ID,Employee Name,Department,Designation,Basic,HRA,Gross,PF,ESI,TDS,Deductions,Net Pay,Status");
+        sb.AppendLine("S.No,Group Co,Company,Emp ID,Short ID,UID,Employee Name,Father/Husband,Gender,Department,Sub Dept,Designation,Bank Name,IFSC Code,Account No.,Payable Salary,EPF Emp Share,EPF Emp Share 2,Emp Pension,Family Pension,LWF Emp Share,Admin Exp,TDS,Total Net Pay,Status");
         for (var i = 0; i < rows.Count; i++)
         {
             var r = rows[i];
-            sb.AppendLine($"{i + 1},\"{r.EmployeeNumber}\",\"{r.DisplayName}\",\"{r.DepartmentName}\",\"{r.Designation}\",{r.Amounts.Basic},{r.Amounts.Hra},{r.Amounts.Gross},{r.Amounts.Pf},{r.Amounts.Esi},{r.Amounts.Tds},{r.Amounts.Deductions},{r.Amounts.NetPayable},\"{r.Status}\"");
+            var empPen = EmpPensionOf(r.Amounts.Pf);
+            var famPen = FamilyPensionOf(r.Amounts.Pf);
+            sb.AppendLine($"{i + 1},\"{CompanyName}\",\"{CompanyName}\",\"{r.EmployeeNumber}\",\"{ShortId(r.EmployeeNumber)}\",\"{r.Uid}\",\"{r.DisplayName}\",\"{r.FatherOrHusbandName}\",\"{r.Gender}\",\"{r.DepartmentName}\",\"{r.SubDepartmentName ?? r.DivisionName}\",\"{r.Designation}\",\"{r.BankName}\",\"{r.IfscCode}\",\"{r.AccountNumberMasked}\",{r.Amounts.Gross},{r.Amounts.Pf},{r.Amounts.Pf},{empPen},{famPen},0,0,{r.Amounts.Tds},{r.Amounts.NetPayable},\"{r.Status}\"");
         }
         await JS.InvokeVoidAsync("hrPayroll.downloadBytes", $"salary-register-{Year}-{Month:00}.csv", "text/csv", Encoding.UTF8.GetBytes(sb.ToString()));
     }
@@ -439,28 +475,40 @@
 
         var rows = FilteredRows();
         var total = PayrollAmountsDto.Sum(rows.Select(row => row.Amounts));
+        var totalEmpPension = rows.Sum(row => EmpPensionOf(row.Amounts.Pf));
+        var totalFamPension = rows.Sum(row => FamilyPensionOf(row.Amounts.Pf));
         var monthLabel = new DateTime(Year, Month, 1).ToString("MMMM yyyy", CultureInfo.InvariantCulture);
 
         var sheet = new ExcelSheet("Salary register", $"Employees salary register — {monthLabel}",
             $"{rows.Count} employee(s) · exported {DateTime.Now:dd MMM yyyy, h:mm tt}",
             [
-                new("Employee Number"), new("Name"), new("Department"), new("Division"), new("Designation"), new("Grade"),
+                new("Employee Number"), new("UID"), new("Name"), new("Father/Husband"), new("Gender"),
+                new("Department"), new("Sub Dept"), new("Designation"), new("Grade"),
+                new("Bank Name"), new("IFSC Code"), new("Account No."),
                 new("Paid Days", ExcelFormat.Decimal), new("Days In Month", ExcelFormat.Integer),
                 new("Basic", ExcelFormat.Money), new("HRA", ExcelFormat.Money), new("Conveyance", ExcelFormat.Money),
-                new("Other Allowances", ExcelFormat.Money), new("Gross", ExcelFormat.Money), new("PF", ExcelFormat.Money),
+                new("Other Allowances", ExcelFormat.Money), new("Payable Salary", ExcelFormat.Money),
+                new("EPF Emp Share", ExcelFormat.Money), new("EPF Emp Share 2", ExcelFormat.Money),
+                new("Emp Pension", ExcelFormat.Money), new("Family Pension", ExcelFormat.Money),
+                new("LWF Emp Share", ExcelFormat.Money), new("Admin Exp", ExcelFormat.Money),
                 new("ESI", ExcelFormat.Money), new("TDS", ExcelFormat.Money), new("PT/Other", ExcelFormat.Money),
-                new("Deductions", ExcelFormat.Money), new("Net Payable", ExcelFormat.Money), new("Status"),
+                new("Deductions", ExcelFormat.Money), new("Total Net Pay", ExcelFormat.Money), new("Status"),
                 new("Paid On", ExcelFormat.Date), new("Payment Mode")
             ],
             rows.Select(row =>
             {
                 var amounts = row.Amounts;
-                return ExcelDownload.Row(row.EmployeeNumber, row.DisplayName, row.DepartmentName, row.DivisionName, row.Designation, row.GradeCode,
+                return ExcelDownload.Row(row.EmployeeNumber, row.Uid, row.DisplayName, row.FatherOrHusbandName, row.Gender,
+                    row.DepartmentName, row.SubDepartmentName ?? row.DivisionName, row.Designation, row.GradeCode,
+                    row.BankName, row.IfscCode, row.AccountNumberMasked,
                     row.PayableDays, row.DaysInMonth, amounts.Basic, amounts.Hra, amounts.Conveyance, amounts.OtherAllowances, amounts.Gross,
-                    amounts.Pf, amounts.Esi, amounts.Tds, amounts.OtherDeductions, amounts.Deductions, amounts.NetPayable, row.Status, row.PaidOn, row.PaymentMode);
+                    amounts.Pf, amounts.Pf, EmpPensionOf(amounts.Pf), FamilyPensionOf(amounts.Pf), 0m, 0m,
+                    amounts.Esi, amounts.Tds, amounts.OtherDeductions, amounts.Deductions, amounts.NetPayable, row.Status, row.PaidOn, row.PaymentMode);
             }).ToList(),
-            ExcelDownload.Row("Total", null, null, null, null, null, null, null, total.Basic, total.Hra, total.Conveyance, total.OtherAllowances,
-                total.Gross, total.Pf, total.Esi, total.Tds, total.OtherDeductions, total.Deductions, total.NetPayable, null, null, null));
+            ExcelDownload.Row("Total", null, null, null, null, null, null, null, null, null, null, null, null, null,
+                total.Basic, total.Hra, total.Conveyance, total.OtherAllowances, total.Gross,
+                total.Pf, total.Pf, totalEmpPension, totalFamPension, 0m, 0m,
+                total.Esi, total.Tds, total.OtherDeductions, total.Deductions, total.NetPayable, null, null, null));
 
         await ExcelDownload.SaveAsync(JS, Excel, $"salary-register-{Year}-{Month:00}.xlsx", sheet);
     }

@@ -97,7 +97,8 @@ public sealed class LoanService(
                     groupAdvances.Where(item => item.Status is LoanStatuses.Active or LoanStatuses.Pending).Sum(item => item.Outstanding),
                     group.Sum(item => item.MonthlyInstallment),
                     LoanStatusOf(groupLoans),
-                    LoanStatusOf(groupAdvances));
+                    LoanStatusOf(groupAdvances),
+                    groupAdvances.Sum(item => item.Principal));
             })
             .OrderBy(row => row.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();

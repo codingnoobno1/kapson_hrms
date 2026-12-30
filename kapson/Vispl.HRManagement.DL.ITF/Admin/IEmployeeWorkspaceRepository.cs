@@ -22,7 +22,10 @@ public sealed record EmployeeExplorerItemRecord(
     long? ManagerEmployeeId,
     string EmploymentStatusCode,
     bool IsActive,
-    bool IsDraft);
+    bool IsDraft,
+    string? GenderCode = null,
+    string? FatherName = null,
+    string? SpouseName = null);
 
 public sealed class EmployeeWorkspaceAggregate
 {

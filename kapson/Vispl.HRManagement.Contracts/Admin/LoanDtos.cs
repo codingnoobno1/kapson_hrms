@@ -139,7 +139,8 @@ public sealed record LoanSummaryRowDto(
     decimal AdvancePending,
     decimal TotalDeduction,
     string LoanStatus,
-    string AdvanceStatus);
+    string AdvanceStatus,
+    decimal TotalAdvance = 0m);
 
 /// <summary>The Advance Payment Ledger modal: one loan/advance's month-by-month recovery.</summary>
 public sealed record LoanLedgerRowDto(

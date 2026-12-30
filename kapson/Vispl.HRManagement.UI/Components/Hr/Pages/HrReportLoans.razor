@@ -12,6 +12,8 @@
 @inject ILoanService Loans
 @inject IExcelExporter Excel
 @inject IMasterDataService Masters
+@inject IDesignationService Designations
+@inject ITenantService Tenants
 @inject HrPortalCaller PortalCaller
 @inject IJSRuntime JS
 
@@ -65,7 +67,13 @@
             </label>
             <label>
                 Designation
-                <input type="text" placeholder="All Designations" value="@DesignationName" @onchange="args => ChangeAsync(() => DesignationName = Text(args))" />
+                <select value="@DesignationName" @onchange="args => ChangeAsync(() => DesignationName = Text(args))">
+                    <option value="">All Designations</option>
+                    @foreach (var designation in DesignationOptions())
+                    {
+                        <option @key="designation" value="@designation">@designation</option>
+                    }
+                </select>
             </label>
             <label>
                 Loan Status
@@ -125,11 +133,11 @@
             }
             else if (Tab == LoanTab.LoanDetails)
             {
-                var rows = QuickFilter(Rows.Where(row => row.Type == LoanTypes.Loan)).ToList();
+                var rows = QuickFilterSummary(Workspace?.SummaryRows ?? []).ToList();
 
                 @if (rows.Count == 0)
                 {
-                    <p class="hr-empty">No loan vouchers match these filters.</p>
+                    <p class="hr-empty">No loan or advance records match these filters.</p>
                 }
                 else
                 {
@@ -138,23 +146,23 @@
                             <thead>
                                 <tr>
                                     <th>Emp ID</th><th>Employee Name</th><th>Department</th><th>Total Loan</th><th>Loan Outstanding</th>
-                                    <th>Monthly Instalment</th><th>Instalments</th><th>Recovered</th><th>Loan Status</th><th>Requested On</th>
+                                    <th>Total Advance</th><th>Advance Pending</th><th>Total Deduction</th><th>Loan Status</th><th>Advance Status</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach (var row in rows)
                                 {
-                                    <tr @key="row.Id">
+                                    <tr @key="row.EmployeeId">
                                         <td>@row.EmployeeNumber</td>
                                         <td class="strong">@row.DisplayName</td>
                                         <td>@row.DepartmentName</td>
-                                        <td>@PayrollFormat.Rupees(row.Principal)</td>
-                                        <td class="@(row.Outstanding > 0 ? "pay-amber" : null)">@PayrollFormat.Rupees(row.Outstanding)</td>
-                                        <td>@PayrollFormat.Rupees(row.MonthlyInstallment)</td>
-                                        <td>@row.InstallmentsRecovered/@row.Installments</td>
-                                        <td class="pay-net">@PayrollFormat.Rupees(row.Recovered)</td>
-                                        <td><span class="loan-status @row.Status.ToLowerInvariant()">● @row.Status</span></td>
-                                        <td>@row.RequestedOn.ToString("dd MMM yyyy")</td>
+                                        <td>@(row.TotalLoan > 0 ? PayrollFormat.Rupees(row.TotalLoan) : "-")</td>
+                                        <td class="@(row.LoanOutstanding > 0 ? "pay-amber" : null)">@(row.TotalLoan > 0 || row.LoanOutstanding > 0 ? PayrollFormat.Rupees(row.LoanOutstanding) : "-")</td>
+                                        <td>@(row.TotalAdvance > 0 ? PayrollFormat.Rupees(row.TotalAdvance) : "-")</td>
+                                        <td class="@(row.AdvancePending > 0 ? "pay-amber" : null)">@(row.TotalAdvance > 0 || row.AdvancePending > 0 ? PayrollFormat.Rupees(row.AdvancePending) : "-")</td>
+                                        <td>@(row.TotalDeduction > 0 ? PayrollFormat.Rupees(row.TotalDeduction) : "-")</td>
+                                        <td>@StatusTag(row.LoanStatus)</td>
+                                        <td>@StatusTag(row.AdvanceStatus)</td>
                                     </tr>
                                 }
                             </tbody>
@@ -218,7 +226,7 @@
                             <thead>
                                 <tr>
                                     <th>Emp ID</th><th>Employee Name</th><th>Department</th><th>Total Loan</th><th>Loan Outstanding</th>
-                                    <th>Advance Pending</th><th>Total Deduction</th><th>Loan Status</th><th>Advance Status</th>
+                                    <th>Total Advance</th><th>Advance Pending</th><th>Total Deduction</th><th>Loan Status</th><th>Advance Status</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -228,15 +236,27 @@
                                         <td>@row.EmployeeNumber</td>
                                         <td class="strong">@row.DisplayName</td>
                                         <td>@row.DepartmentName</td>
-                                        <td>@PayrollFormat.Rupees(row.TotalLoan)</td>
-                                        <td class="@(row.LoanOutstanding > 0 ? "pay-amber" : null)">@PayrollFormat.Rupees(row.LoanOutstanding)</td>
-                                        <td class="@(row.AdvancePending > 0 ? "pay-amber" : null)">@PayrollFormat.Rupees(row.AdvancePending)</td>
-                                        <td>@PayrollFormat.Rupees(row.TotalDeduction)</td>
+                                        <td>@(row.TotalLoan > 0 ? PayrollFormat.Rupees(row.TotalLoan) : "-")</td>
+                                        <td class="@(row.LoanOutstanding > 0 ? "pay-amber" : null)">@(row.TotalLoan > 0 || row.LoanOutstanding > 0 ? PayrollFormat.Rupees(row.LoanOutstanding) : "-")</td>
+                                        <td>@(row.TotalAdvance > 0 ? PayrollFormat.Rupees(row.TotalAdvance) : "-")</td>
+                                        <td class="@(row.AdvancePending > 0 ? "pay-amber" : null)">@(row.TotalAdvance > 0 || row.AdvancePending > 0 ? PayrollFormat.Rupees(row.AdvancePending) : "-")</td>
+                                        <td>@(row.TotalDeduction > 0 ? PayrollFormat.Rupees(row.TotalDeduction) : "-")</td>
                                         <td>@StatusTag(row.LoanStatus)</td>
                                         <td>@StatusTag(row.AdvanceStatus)</td>
                                     </tr>
                                 }
                             </tbody>
+                            <tfoot>
+                                <tr class="pay-total">
+                                    <td>Total</td><td></td><td>@rows.Count Employees</td>
+                                    <td>@PayrollFormat.Rupees(rows.Sum(r => r.TotalLoan))</td>
+                                    <td class="pay-amber">@PayrollFormat.Rupees(rows.Sum(r => r.LoanOutstanding))</td>
+                                    <td>@PayrollFormat.Rupees(rows.Sum(r => r.TotalAdvance))</td>
+                                    <td class="pay-amber">@PayrollFormat.Rupees(rows.Sum(r => r.AdvancePending))</td>
+                                    <td>@PayrollFormat.Rupees(rows.Sum(r => r.TotalDeduction))</td>
+                                    <td></td><td></td>
+                                </tr>
+                            </tfoot>
                         </table>
                     </div>
                 }
@@ -307,6 +327,7 @@
 
     private LoanWorkspaceDto? Workspace;
     private IReadOnlyList<MasterOptionDto> AllOptions = [];
+    private IReadOnlyList<DesignationDto> AllDesignations = [];
     private string TenantName = string.Empty;
 
     private string Status = string.Empty;
@@ -333,7 +354,9 @@
         {
             var caller = await PortalCaller.GetAsync();
             AllOptions = await Masters.GetAllAsync(caller.TenantKey);
-            TenantName = caller.TenantKey;
+            AllDesignations = await Designations.GetAllAsync(caller.TenantKey);
+            var tenant = await Tenants.GetByKeyAsync(caller.TenantKey);
+            TenantName = !string.IsNullOrWhiteSpace(tenant?.DisplayName) ? tenant.DisplayName : caller.TenantKey;
         }
         catch (Exception ex)
         {
@@ -496,8 +519,21 @@
 
     // Status is always a server-known word (LoanStatuses.*), never user text, so building the
     // markup directly here is safe.
-    private static MarkupString StatusTag(string status) =>
-        new($"<span class=\"loan-status {status.ToLowerInvariant()}\">● {status}</span>");
+    private static MarkupString StatusTag(string status)
+    {
+        if (string.IsNullOrWhiteSpace(status) || status is "—" or "-")
+        {
+            return new("<span>-</span>");
+        }
+        var label = string.Equals(status, LoanStatuses.Closed, StringComparison.OrdinalIgnoreCase) ? "Cleared" : status;
+        return new($"<span class=\"loan-status {status.ToLowerInvariant()}\">● {label}</span>");
+    }
+
+    private IEnumerable<string> DesignationOptions() =>
+        AllDesignations.Where(d => d.IsActive && !string.IsNullOrWhiteSpace(d.Name)).Select(d => d.Name)
+            .Concat(Rows.Select(row => row.Designation).Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => d!))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase);
 
     private IEnumerable<MasterOptionDto> Options(string category) =>
         AllOptions.Where(option => option.Category == category && option.IsActive)

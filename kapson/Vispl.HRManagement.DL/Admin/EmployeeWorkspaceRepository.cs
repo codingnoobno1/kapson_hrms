@@ -42,7 +42,10 @@ public sealed class EmployeeWorkspaceRepository(HrManagementDbContext dbContext)
                 item.ManagerEmployeeId,
                 item.EmploymentStatusCode,
                 item.IsActive,
-                item.IsDraft))
+                item.IsDraft,
+                item.GenderCode,
+                item.FatherName,
+                item.SpouseName))
             .ToListAsync(cancellationToken);
     }
 

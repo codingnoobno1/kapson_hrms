@@ -30,7 +30,7 @@
             </nav>
             <div class="pay-crumb-actions">
                 <a class="pay-btn outline" href="@Href("payroll/bank-accounts")">🏦 Bank Accounts</a>
-                <button class="pay-btn outline" type="button" disabled title="Salary History has no approved layout yet">🕐 Salary History</button>
+                <a class="pay-btn outline" href="@Href("reports/salary-register")">🕐 Salary History</a>
             </div>
         </div>
 
@@ -266,50 +266,63 @@
                     }
                     else if (Tab == PayTab.Department)
                     {
+                        var showOtherDed = VisibleDepartmentGroups.SelectMany(group => group.Departments).Any(row => row.Totals.OtherDeductions > 0);
+                        var deptCols = showOtherDed ? 15 : 14;
                         <table class="pay-table">
                             <thead>
                                 <tr>
                                     <th>Department</th><th>Division</th><th>Employees</th><th>Basic</th><th>HRA</th><th>Conv.</th><th>Other</th>
-                                    <th>Gross</th><th>PF</th><th>ESI</th><th>TDS</th><th title="Professional tax, loan and advance recovery, and other deductions">PT/Other</th>
+                                    <th>Gross</th><th>PF</th><th>ESI</th><th>TDS</th>
+                                    @if (showOtherDed)
+                                    {
+                                        <th title="Professional tax, loan and advance recovery, and other deductions">PT/Other</th>
+                                    }
                                     <th>Net Payable</th><th>Status</th><th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach (var group in VisibleDepartmentGroups)
                                 {
-                                    <tr class="pay-group" @key="group.DivisionCode"><td colspan="15">🏢 @group.DivisionName</td></tr>
+                                    <tr class="pay-group" @key="group.DivisionCode"><td colspan="@deptCols">🏢 @group.DivisionName</td></tr>
                                     @foreach (var row in group.Departments)
                                     {
                                         <tr @key="group.DivisionCode + '|' + row.DepartmentCode">
                                             <td class="strong">@row.DepartmentName</td>
                                             <td>@row.DivisionName</td>
                                             <td>@row.EmployeeCount</td>
-                                            @AmountCells(row.Totals)
+                                            @AmountCells(row.Totals, includeOtherDeductions: showOtherDed)
                                             <td>@StatusPill(row.Status)</td>
                                             <td>@RowGenerate(workspace.Employees.Where(employee => Same(employee.DivisionCode, row.DivisionCode) && Same(employee.DepartmentCode, row.DepartmentCode)))</td>
                                         </tr>
                                     }
                                     <tr class="pay-subtotal">
                                         <td>🏢 @group.DivisionName</td><td></td><td></td>
-                                        @AmountCells(group.Subtotal, deductionsInRed: true)
+                                        @AmountCells(group.Subtotal, deductionsInRed: true, includeOtherDeductions: showOtherDed)
                                         <td></td><td></td>
                                     </tr>
                                 }
                                 @if (VisibleDepartmentGroups.Count == 0)
                                 {
-                                    <tr><td colspan="15" class="pay-empty">No department matches these filters.</td></tr>
+                                    <tr><td colspan="@deptCols" class="pay-empty">No department matches these filters.</td></tr>
                                 }
                             </tbody>
                         </table>
                     }
                     else
                     {
+                        var showIndOtherDed = VisibleEmployees.Any(row => row.Amounts.OtherDeductions > 0);
+                        var indCols = showIndOtherDed ? 18 : 17;
+                        var indPendingSpan = showIndOtherDed ? 10 : 9;
                         <table class="pay-table">
                             <thead>
                                 <tr>
                                     <th>Employee</th><th>Division</th><th>Department</th><th>Designation</th><th>Shift</th><th>Work Days</th>
                                     <th>Basic</th><th>HRA</th><th>Conv.</th><th>Other</th><th>Gross</th><th>PF</th><th>ESI</th><th>TDS</th>
-                                    <th title="Professional tax, loan and advance recovery, and other deductions">PT/Other</th><th>Net Pay</th><th>Status</th><th>Action</th>
+                                    @if (showIndOtherDed)
+                                    {
+                                        <th title="Professional tax, loan and advance recovery, and other deductions">PT/Other</th>
+                                    }
+                                    <th>Net Payable</th><th>Status</th><th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -335,7 +348,7 @@
                                         </td>
                                         @if (row.PendingReason is { } reason)
                                         {
-                                            <td colspan="10"><span class="hr-tag tone-warning">Cannot generate</span> <small class="hr-hint">@reason</small></td>
+                                            <td colspan="@indPendingSpan"><span class="hr-tag tone-warning">Cannot generate</span> <small class="hr-hint">@reason</small></td>
                                         }
                                         else
                                         {
@@ -347,7 +360,10 @@
                                             <td>@Rupees(row.Amounts.Pf)</td>
                                             <td>@Rupees(row.Amounts.Esi)</td>
                                             <td>@Rupees(row.Amounts.Tds)</td>
-                                            <td>@Rupees(row.Amounts.OtherDeductions)</td>
+                                            @if (showIndOtherDed)
+                                            {
+                                                <td>@Rupees(row.Amounts.OtherDeductions)</td>
+                                            }
                                             <td class="pay-net">@Rupees(row.Amounts.NetPayable)</td>
                                         }
                                         <td>@StatusPill(row.Status)</td>
@@ -361,7 +377,7 @@
                                 }
                                 @if (VisibleEmployees.Count == 0)
                                 {
-                                    <tr><td colspan="18" class="pay-empty">No employee matches these filters.</td></tr>
+                                    <tr><td colspan="@indCols" class="pay-empty">No employee matches these filters.</td></tr>
                                 }
                             </tbody>
                         </table>
@@ -384,7 +400,8 @@
                         <span>@VisibleEmployees.Count Employees</span>
                         <span class="pay-footer-actions">
                             <button class="pay-btn primary" type="button" disabled="@(!CanGenerate || IsBusy)"
-                                    @onclick="() => GenerateAsync(Array.Empty<string>())">📊 Generate / Recalculate</button>
+                                    title="Generate pending or recalculate salaries for this scope"
+                                    @onclick="() => GenerateAsync(Array.Empty<string>())">📊 Generate Pending</button>
                             <button class="pay-btn amber" type="button" disabled="@(!CanTransfer)" title="@(CanTransfer ? null : "Needs PAYROLL.TRANSFER")"
                                     @onclick="() => OpenModal(PayModal.Transfer)">🏦 Transfer to Bank</button>
                             <button class="pay-btn green" type="button" disabled="@(!CanManage)" title="@(CanManage ? null : "Needs PAYROLL.MANAGE")"
@@ -861,7 +878,7 @@
         <span class="pay-status @status.ToLowerInvariant()">● @status</span>
     };
 
-    private static RenderFragment AmountCells(PayrollAmountsDto amounts, bool deductionsInRed = false) => __builder =>
+    private static RenderFragment AmountCells(PayrollAmountsDto amounts, bool deductionsInRed = false, bool includeOtherDeductions = true) => __builder =>
     {
         <td>@Rupees(amounts.Basic)</td>
         <td>@Rupees(amounts.Hra)</td>
@@ -871,7 +888,10 @@
         <td class="@(deductionsInRed ? "pay-minus" : null)">@Rupees(amounts.Pf)</td>
         <td class="@(deductionsInRed ? "pay-minus" : null)">@Rupees(amounts.Esi)</td>
         <td class="@(deductionsInRed ? "pay-minus" : null)">@Rupees(amounts.Tds)</td>
-        <td class="@(deductionsInRed ? "pay-minus" : null)">@Rupees(amounts.OtherDeductions)</td>
+        @if (includeOtherDeductions)
+        {
+            <td class="@(deductionsInRed ? "pay-minus" : null)">@Rupees(amounts.OtherDeductions)</td>
+        }
         <td class="pay-net">@Rupees(amounts.NetPayable)</td>
     };
 

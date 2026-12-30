@@ -163,7 +163,15 @@ public sealed record SalaryRegisterRowDto(
     PayrollAmountsDto Amounts,
     string Status,
     DateOnly? PaidOn,
-    string? PaymentMode);
+    string? PaymentMode,
+    string? SubDepartmentName = null,
+    string? Uid = null,
+    string? FatherOrHusbandName = null,
+    string? Gender = null,
+    string? BankName = null,
+    string? IfscCode = null,
+    string? AccountNumberMasked = null,
+    DateOnly? JoinedOn = null);
 
 public sealed record SalaryRegisterDto(
     int Month,

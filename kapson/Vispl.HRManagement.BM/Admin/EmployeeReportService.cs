@@ -19,7 +19,9 @@ public sealed class EmployeeReportService(
     IPayrollService payrollService,
     IShiftScheduleService schedule,
     ILeaveRepository leave,
-    Vispl.HRManagement.BM.ITF.Shared.ITenantClock clock) : IEmployeeReportService
+    Vispl.HRManagement.BM.ITF.Shared.ITenantClock clock,
+    IBankAccountRepository? bankAccounts = null,
+    IEmployeeWorkspaceRepository? workspaceRepo = null) : IEmployeeReportService
 {
     private const string EmployeesView = "EMPLOYEES.VIEW";
     private const string ReportsView = "REPORTS.VIEW";
@@ -378,6 +380,19 @@ public sealed class EmployeeReportService(
         var options = await masters.GetAllAsync(caller.TenantKey, cancellationToken);
         var divisionNames = NamesFor(options, MasterCategories.Division);
         var departmentNames = NamesFor(options, MasterCategories.Department);
+        var genderNames = NamesFor(options, MasterCategories.Gender);
+
+        var bankByEmployee = bankAccounts is null
+            ? new Dictionary<long, EmployeeBankAccountRecord>()
+            : (await bankAccounts.GetEmployeeAccountsAsync(caller.TenantKey, cancellationToken))
+                .GroupBy(account => account.EmployeeId)
+                .ToDictionary(group => group.Key, group => group.First());
+
+        var explorerByEmployee = workspaceRepo is null
+            ? new Dictionary<long, EmployeeExplorerItemRecord>()
+            : (await workspaceRepo.ListExplorerAsync(caller.TenantKey, cancellationToken))
+                .GroupBy(item => item.Id)
+                .ToDictionary(group => group.Key, group => group.First());
 
         var lines = await payroll.GetLinesAsync(caller.TenantKey, run.Id, cancellationToken);
         var search = query.Search?.Trim();
@@ -389,22 +404,51 @@ public sealed class EmployeeReportService(
             .Where(line => string.IsNullOrEmpty(search) ||
                            line.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                            line.EmployeeNumber.Contains(search, StringComparison.OrdinalIgnoreCase))
-            .Select(line => new SalaryRegisterRowDto(
-                line.EmployeeId.ToString(CultureInfo.InvariantCulture),
-                line.EmployeeNumber,
-                line.DisplayName,
-                NameOr(divisionNames, line.DivisionCode, "Unassigned"),
-                NameOr(departmentNames, line.DepartmentCode, "Unassigned"),
-                line.Designation,
-                line.GradeCode,
-                line.PayableDays,
-                line.DaysInMonth,
-                new PayrollAmountsDto(
-                    line.Basic, line.Hra, line.Conveyance, line.OtherAllowances, line.Gross,
-                    line.Pf, line.Esi, line.Tds, line.OtherDeductions, line.Deductions, line.NetPayable),
-                line.Status,
-                line.PaidOn,
-                line.PaymentMode))
+            .Select(line =>
+            {
+                explorerByEmployee.TryGetValue(line.EmployeeId, out var emp);
+                bankByEmployee.TryGetValue(line.EmployeeId, out var bank);
+
+                var subDeptName = emp is not null && !string.IsNullOrWhiteSpace(emp.SubDepartmentCode)
+                    ? NameOr(departmentNames, emp.SubDepartmentCode, emp.SubDepartmentCode)
+                    : null;
+                var fatherOrSpouse = !string.IsNullOrWhiteSpace(emp?.FatherName)
+                    ? emp.FatherName
+                    : !string.IsNullOrWhiteSpace(emp?.SpouseName)
+                        ? emp.SpouseName
+                        : null;
+                var genderName = emp is not null && !string.IsNullOrWhiteSpace(emp.GenderCode)
+                    ? NameOr(genderNames, emp.GenderCode, emp.GenderCode)
+                    : null;
+                var maskedAccount = bank is not null && !string.IsNullOrWhiteSpace(bank.AccountLast4)
+                    ? $"XXXX{bank.AccountLast4}"
+                    : null;
+
+                return new SalaryRegisterRowDto(
+                    line.EmployeeId.ToString(CultureInfo.InvariantCulture),
+                    line.EmployeeNumber,
+                    line.DisplayName,
+                    NameOr(divisionNames, line.DivisionCode, "Unassigned"),
+                    NameOr(departmentNames, line.DepartmentCode, "Unassigned"),
+                    line.Designation,
+                    line.GradeCode,
+                    line.PayableDays,
+                    line.DaysInMonth,
+                    new PayrollAmountsDto(
+                        line.Basic, line.Hra, line.Conveyance, line.OtherAllowances, line.Gross,
+                        line.Pf, line.Esi, line.Tds, line.OtherDeductions, line.Deductions, line.NetPayable),
+                    line.Status,
+                    line.PaidOn,
+                    line.PaymentMode,
+                    subDeptName,
+                    null,
+                    fatherOrSpouse,
+                    genderName,
+                    bank?.BankName,
+                    bank?.Ifsc,
+                    maskedAccount,
+                    emp?.JoinedOn);
+            })
             .OrderBy(row => row.DivisionName).ThenBy(row => row.DepartmentName).ThenBy(row => row.DisplayName)
             .ToList();
 

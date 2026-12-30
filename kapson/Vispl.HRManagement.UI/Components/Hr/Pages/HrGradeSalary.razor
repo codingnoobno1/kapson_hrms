@@ -316,7 +316,7 @@
             <div class="hr-modal-foot">
                 <div class="hr-modal-actions">
                     <button type="button" class="hr-button small ghost" data-master-cancel="true" @onclick="CloseModal" disabled="@IsSaving">
-                        Cancel
+                        <span aria-hidden="true">✕</span> Cancel
                     </button>
                     @if (isNew)
                     {
@@ -327,7 +327,7 @@
                         </button>
                     }
                     <button type="submit" class="hr-button small" data-master-save="true" disabled="@IsSaving">
-                        @(IsSaving ? "Saving…" : "Save")
+                        <HrIcon Name="save" Size="14" /> @(IsSaving ? "Saving…" : "Save")
                     </button>
                 </div>
             </div>
