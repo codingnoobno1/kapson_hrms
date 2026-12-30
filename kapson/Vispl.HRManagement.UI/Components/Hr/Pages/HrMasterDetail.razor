@@ -38,11 +38,13 @@
         {
             var label = CardTitle(category);
             var isDeptScreen = string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase);
+            var isDivScreen = string.Equals(MasterKey, "division-office-location", StringComparison.OrdinalIgnoreCase);
+            var descBeforeExtra = string.Equals(MasterKey, "marital-status", StringComparison.OrdinalIgnoreCase);
             var rows = VisibleRows(category);
             var all = Values.TryGetValue(category, out var list) ? list : [];
             var parentCategory = isDeptScreen ? null : MasterCategories.ParentOf(category);
             var showDescription = Entry.ShowDescription;
-            var showStatusCol = !isDeptScreen;
+            var showStatusCol = !isDeptScreen && !isDivScreen;
             var extraCols = ExtraColumns(MasterKey);
             var columnCount = 3 + extraCols.Count + (showStatusCol ? 1 : 0) + (CanManage ? 1 : 0) + (parentCategory is null ? 0 : 1) + (showDescription ? 1 : 0);
 
@@ -94,9 +96,10 @@
                         </div>
                         @if (CanManage)
                         {
-                            <button class="hr-button small" type="button" data-master-add="true" title="Add @ItemLabel(category) (Alt+N)"
+                            var addBtnText = AddButtonLabel(MasterKey, category);
+                            <button class="hr-button small" type="button" data-master-add="true" title="@addBtnText (Alt+N)"
                                     @onclick="() => OpenNew(category)">
-                                <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add @ItemLabel(category)
+                                <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> @addBtnText
                             </button>
                             <button class="hr-button small ghost" type="button" @onclick="() => StartOrdering(category)"
                                     disabled="@(all.Count < 2)">
@@ -127,17 +130,21 @@
                             <thead>
                                 <tr>
                                     <th class="hr-col-narrow">S.No.</th>
-                                    <th>@ItemLabel(category) Name</th>
+                                    <th>@NameHeader(MasterKey, category)</th>
                                     <th>@CodeLabel(MasterKey)</th>
                                     @if (parentCategory is not null)
                                     {
                                         <th>@(Entry.ParentLabel ?? MasterCategories.DisplayName(parentCategory))</th>
                                     }
+                                    @if (showDescription && descBeforeExtra)
+                                    {
+                                        <th>Description</th>
+                                    }
                                     @foreach (var col in extraCols)
                                     {
                                         <th>@col.Header</th>
                                     }
-                                    @if (showDescription)
+                                    @if (showDescription && !descBeforeExtra)
                                     {
                                         <th>Description</th>
                                     }
@@ -176,11 +183,15 @@
                                         {
                                             <td>@ParentName(parentCategory, option.ParentCode)</td>
                                         }
+                                        @if (showDescription && descBeforeExtra)
+                                        {
+                                            <td class="hr-crud-description">@(string.IsNullOrWhiteSpace(option.Description) ? "—" : option.Description)</td>
+                                        }
                                         @foreach (var col in extraCols)
                                         {
                                             <td>@GetMeta(option, col.Key)</td>
                                         }
-                                        @if (showDescription)
+                                        @if (showDescription && !descBeforeExtra)
                                         {
                                             <td class="hr-crud-description">@(string.IsNullOrWhiteSpace(option.Description) ? "—" : option.Description)</td>
                                         }
@@ -222,15 +233,21 @@
 @if (Editor is { } editor)
 {
     var isDeptEditor = string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase);
+    var isDivEditor = string.Equals(MasterKey, "division-office-location", StringComparison.OrdinalIgnoreCase);
     var isSkillsEditor = string.Equals(MasterKey, "skills", StringComparison.OrdinalIgnoreCase);
     var isEduLevelEditor = string.Equals(MasterKey, "education-level", StringComparison.OrdinalIgnoreCase);
+    var isOccupationEditor = string.Equals(MasterKey, "occupation", StringComparison.OrdinalIgnoreCase);
     // A sub-department row has no sub-department of its own, so it is edited by name only.
     var isSubDeptEditor = isDeptEditor && !string.IsNullOrWhiteSpace(editor.ParentCode);
     var editorTitle = isDeptEditor
         ? (editor.Id == 0 ? "Add New Department" : isSubDeptEditor ? "Edit Sub Department" : "Edit Department")
-        : $"{(editor.Id == 0 ? "Add" : "Edit")} {CardTitle(editor.Category)}";
-    var showStatusSection = !isDeptEditor || (editor.Id != 0 && !editor.IsActive);
-    var showSaveAndNew = editor.Id == 0 && !isDeptEditor && !isEduLevelEditor;
+        : isDivEditor
+            ? (editor.Id == 0 ? "Add Division / Office Location" : "Edit Division / Office Location")
+            : isOccupationEditor && editor.Id == 0
+                ? "Add New Occupation"
+                : $"{(editor.Id == 0 ? "Add" : "Edit")} {CardTitle(editor.Category)}";
+    var showStatusSection = (!isDeptEditor && !isDivEditor) || (editor.Id != 0 && !editor.IsActive);
+    var showSaveAndNew = editor.Id == 0 && !isDeptEditor && !isDivEditor && !isEduLevelEditor;
     var isCodeLocked = editor.Id != 0;
 
     <div class="hr-modal-backdrop" @onclick="CloseEditor"></div>
@@ -500,6 +517,24 @@
                 }
                 else if (string.Equals(MasterKey, "division-office-location", StringComparison.OrdinalIgnoreCase))
                 {
+                    var currentCountry = MetaVal("country", "India");
+                    var countryNames = AllOptions
+                        .Where(o => string.Equals(o.Category, MasterCategories.Country, StringComparison.OrdinalIgnoreCase) && o.IsActive)
+                        .Select(o => o.Name)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    if (!countryNames.Contains("India", StringComparer.OrdinalIgnoreCase)) countryNames.Insert(0, "India");
+                    if (!string.IsNullOrWhiteSpace(currentCountry) && !countryNames.Contains(currentCountry, StringComparer.OrdinalIgnoreCase))
+                    {
+                        countryNames.Insert(0, currentCountry);
+                    }
+
+                    var currentInCharge = ResolveDepartmentHead(MetaVal("inChargeHead"));
+                    var hasMatchingInCharge = string.IsNullOrWhiteSpace(currentInCharge)
+                        || DepartmentHeadOptions.Any(emp =>
+                            string.Equals(emp.EmployeeNumber, currentInCharge, StringComparison.OrdinalIgnoreCase));
+
                     <h3 class="hr-modal-section-title">Office Location Information</h3>
                     <div class="hr-form-grid">
                         <label>Office Location<span class="hr-req">*</span>
@@ -523,14 +558,31 @@
                             @if (FieldError("state") is { } sErr) { <small class="hr-field-err">@sErr</small> }
                         </label>
                         <label>Country<span class="hr-req">*</span>
-                            <input type="text" value="@MetaVal("country", "India")" @oninput='e => SetMeta("country", e.Value)'
-                                   class="@InvalidClass("country")" aria-invalid="@HasErrorAttr("country")" placeholder="e.g., India" />
+                            <select value="@currentCountry" @onchange='e => SetMeta("country", e.Value)'
+                                    class="@InvalidClass("country")" aria-invalid="@HasErrorAttr("country")">
+                                @foreach (var cn in countryNames)
+                                {
+                                    <option value="@cn">@cn</option>
+                                }
+                            </select>
                             @if (FieldError("country") is { } coErr) { <small class="hr-field-err">@coErr</small> }
                         </label>
                     </div>
                     <h3 class="hr-modal-section-title">In Charge Information</h3>
                     <div class="hr-form-grid">
-                        <label>In Charge Head<input type="text" value="@MetaVal("inChargeHead")" @oninput='e => SetMeta("inChargeHead", e.Value)' placeholder="e.g., EMP001" /></label>
+                        <label>In Charge Head
+                            <select value="@currentInCharge" @onchange='e => SetMeta("inChargeHead", e.Value)'>
+                                <option value="">Select In Charge Head</option>
+                                @if (!hasMatchingInCharge)
+                                {
+                                    <option value="@currentInCharge">@currentInCharge</option>
+                                }
+                                @foreach (var emp in DepartmentHeadOptions)
+                                {
+                                    <option value="@emp.EmployeeNumber">@emp.EmployeeNumber — @emp.DisplayName</option>
+                                }
+                            </select>
+                        </label>
                         <label>In Charge Code<input type="text" value="@MetaVal("inChargeCode")" @oninput='e => SetMeta("inChargeCode", e.Value)' placeholder="e.g., IC001" /></label>
                     </div>
                 }
@@ -799,7 +851,8 @@
             }
 
             DepartmentHeadNotice = null;
-            if (string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(MasterKey, "division-office-location", StringComparison.OrdinalIgnoreCase))
             {
                 try
                 {
@@ -870,9 +923,10 @@
         var rows = Values.TryGetValue(category, out var list) ? list : [];
         var term = SearchCategory == category ? Search.Trim() : string.Empty;
         var isDeptScreen = string.Equals(MasterKey, "department-sub-department", StringComparison.OrdinalIgnoreCase);
+        var isDivScreen = string.Equals(MasterKey, "division-office-location", StringComparison.OrdinalIgnoreCase);
         var parentCategory = isDeptScreen ? null : MasterCategories.ParentOf(category);
         var extraCols = ExtraColumns(MasterKey);
-        var showStatusCol = !isDeptScreen;
+        var showStatusCol = !isDeptScreen && !isDivScreen;
 
         var baseQuery = rows
             .Where(option => ShowInactive || option.IsActive)
@@ -924,8 +978,9 @@
             return true;
         }
 
-        // Also match Department Head's display name when stored as employee number (BUG-1510).
-        if (string.Equals(key, "deptHead", StringComparison.OrdinalIgnoreCase))
+        // Also match Department Head / In Charge Head display name when stored as employee number (BUG-1510).
+        if (string.Equals(key, "deptHead", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(key, "inChargeHead", StringComparison.OrdinalIgnoreCase))
         {
             var emp = DepartmentHeadOptions.FirstOrDefault(e =>
                 string.Equals(e.EmployeeNumber, value, StringComparison.OrdinalIgnoreCase));
@@ -954,10 +1009,12 @@
             return;
         }
 
-        var headers = new List<string> { "S.No.", $"{ItemLabel(category)} Name", CodeLabel(MasterKey) };
+        var descBeforeExtra = string.Equals(MasterKey, "marital-status", StringComparison.OrdinalIgnoreCase);
+        var headers = new List<string> { "S.No.", NameHeader(MasterKey, category), CodeLabel(MasterKey) };
         if (parentCategory is not null) headers.Add(Entry?.ParentLabel ?? MasterCategories.DisplayName(parentCategory));
+        if (showDescription && descBeforeExtra) headers.Add("Description");
         foreach (var col in extraCols) headers.Add(col.Header);
-        if (showDescription) headers.Add("Description");
+        if (showDescription && !descBeforeExtra) headers.Add("Description");
         if (showStatusCol) headers.Add("Status");
 
         var csvRows = new List<IReadOnlyList<string?>>(rows.Count);
@@ -971,8 +1028,9 @@
                 opt.Code
             };
             if (parentCategory is not null) line.Add(ParentName(parentCategory, opt.ParentCode));
+            if (showDescription && descBeforeExtra) line.Add(string.IsNullOrWhiteSpace(opt.Description) ? "—" : opt.Description);
             foreach (var col in extraCols) line.Add(GetMeta(opt, col.Key));
-            if (showDescription) line.Add(string.IsNullOrWhiteSpace(opt.Description) ? "—" : opt.Description);
+            if (showDescription && !descBeforeExtra) line.Add(string.IsNullOrWhiteSpace(opt.Description) ? "—" : opt.Description);
             if (showStatusCol) line.Add(opt.IsActive ? "ACTIVE" : "INACTIVE");
             csvRows.Add(line);
         }
@@ -1050,10 +1108,24 @@
         FieldErrors.Clear();
         var count = Values.TryGetValue(category, out var list) ? list.Count : 0;
 
+        string? defaultParentCode = null;
+        if (string.Equals(MasterKey, "state", StringComparison.OrdinalIgnoreCase))
+        {
+            defaultParentCode = AllOptions
+                .FirstOrDefault(item =>
+                    string.Equals(item.Category, MasterCategories.Country, StringComparison.OrdinalIgnoreCase)
+                    && item.IsActive
+                    && (string.Equals(item.Name, "India", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(item.Code, "IN", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(item.Code, "IND", StringComparison.OrdinalIgnoreCase)))
+                ?.Code;
+        }
+
         Editor = new MasterOptionDto
         {
             TenantKey = _resolvedTenantKey,
             Category = category,
+            ParentCode = defaultParentCode,
             IsActive = true,
             SortOrder = count + 1
         };
@@ -1123,9 +1195,16 @@
     private string NamePlaceholder(string? masterKey, string category) => (masterKey ?? string.Empty).ToLowerInvariant() switch
     {
         "department-sub-department" => "e.g., Information Technology",
+        "gender" => "e.g., Male",
         "qualification" => "e.g., MBA",
         "skills" => "e.g., Java Programming",
         "education-level" => "e.g., Bachelor",
+        "leaving-reason" => "e.g., Better Opportunity",
+        "marital-status" => "e.g., Single...",
+        "state" => "Enter State Name",
+        "division-office-location" => "e.g., Head Office",
+        "document-category" => "e.g., Employee records...",
+        "occupation" => "e.g., Government Employee",
         _ => $"Enter {ItemLabel(category).ToLowerInvariant()} name"
     };
 
@@ -1134,13 +1213,17 @@
         "qualification" => "e.g., Bachelor degree of Engineering description...",
         "skills" => "e.g., Java Development...",
         "education-level" => "e.g., Bachelor degree (4 years) description",
+        "leaving-reason" => "e.g., Brief Description of Leaving Reason",
+        "marital-status" => "e.g., Brief description of marital status...",
+        "state" => "Enter Description",
+        "document-category" => "e.g., Employee Personal document",
         _ => "Optional notes or details"
     };
 
     private static string CodePlaceholder(string? masterKey) => (masterKey ?? string.Empty).ToLowerInvariant() switch
     {
         "department-sub-department" => "e.g., IT",
-        "gender" => "e.g., MALE, FEMALE",
+        "gender" => "e.g., M, F, O",
         "qualification" => "e.g., MBA",
         "skills" => "e.g., JAVA",
         "education-level" => "e.g., BACH",
@@ -1148,15 +1231,15 @@
         "nationality" => "e.g., IND, USA",
         "blood-group" => "e.g., O_POS, A_POS",
         "grade" => "e.g., G1, M1, L2",
-        "leaving-reason" => "e.g., RESIGN, RETIRE",
-        "marital-status" => "e.g., SINGLE, MARRIED",
+        "leaving-reason" => "e.g., BO",
+        "marital-status" => "e.g., SNL",
         "relation" => "e.g., SPOUSE, FATHER",
-        "division-office-location" => "e.g., HQ, NORTH",
+        "division-office-location" => "e.g., HO",
         "country" => "e.g., IN, US, UK",
-        "state" => "e.g., PB, DL, MH",
+        "state" => "Enter State Code",
         "city" => "e.g., CHD, DEL, MUM",
-        "document-category" => "e.g., KYC, EDU",
-        "occupation" => "e.g., PVT, GOVT",
+        "document-category" => "e.g., EMP",
+        "occupation" => "e.g., GVT",
         _ => "e.g., SHORT_CODE"
     };
 
@@ -1490,10 +1573,22 @@
         "allowance-deduction" => [("accountType", "Account Type"), ("roundingMode", "Rounding Mode"), ("forPresentDays", "For Present Days")],
         "grade" => [("minBasic", "Min Basic"), ("maxBasic", "Max Basic"), ("holidayBenefit", "Holiday Benefit"), ("leaveAllowedMonth", "Leaves / Mo")],
         "marital-status" => [("defaultDependents", "Default Dependents"), ("allowFamilyBenefits", "Allow Family Benefits")],
-        "division-office-location" => [("officeLocation", "Office Location"), ("city", "City"), ("state", "State"), ("inChargeHead", "In Charge Head"), ("inChargeCode", "In Charge Code")],
+        "division-office-location" => [("officeLocation", "Office Location"), ("officeAddress", "Office Address"), ("city", "City"), ("state", "State"), ("country", "Country"), ("inChargeHead", "In Charge Head"), ("inChargeCode", "In Charge Code")],
         "document-category" => [("subCategory", "Sub Category")],
         "occupation" => [("occCategory", "Category")],
         _ => []
+    };
+
+    private string AddButtonLabel(string? key, string category) => (key ?? string.Empty).ToLowerInvariant() switch
+    {
+        "division-office-location" => "Add Division / Office Location",
+        _ => $"Add {ItemLabel(category)}"
+    };
+
+    private string NameHeader(string? key, string category) => (key ?? string.Empty).ToLowerInvariant() switch
+    {
+        "marital-status" => "Marital Status",
+        _ => $"{ItemLabel(category)} Name"
     };
 
     private static string PrimarySectionTitle(string key) => (key ?? string.Empty).ToLowerInvariant() switch
@@ -1509,14 +1604,20 @@
     private static string CodeLabel(string? key) => (key ?? string.Empty).ToLowerInvariant() switch
     {
         "department-sub-department" => "Department Short Name",
+        "gender" => "Gender Code",
         "grade" => "Grade Short Name",
+        "leaving-reason" => "Leaving Reason Code",
+        "marital-status" => "Status Code",
         "division-office-location" => "Division Short Name",
+        "state" => "State Code",
+        "occupation" => "Occupation Code",
         _ => "Code"
     };
 
     private string ModalNameLabel(string? key, string category) => (key ?? string.Empty).ToLowerInvariant() switch
     {
         "education-level" => "Level Name",
+        "marital-status" => "Marital Status",
         _ => $"{ItemLabel(category)} Name"
     };
 

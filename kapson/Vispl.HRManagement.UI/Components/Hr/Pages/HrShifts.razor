@@ -10,25 +10,88 @@
 
 <HrSettingsPage TenantKey="@TenantKey" Title="Working Shift" Error="@PageError">
     <section class="hr-panel hr-crud-card">
-        <div class="hr-crud-head">
+        <div class="hr-crud-head" style="margin-bottom:10px;">
             <h2>Working Shift</h2>
-            <div class="hr-crud-tools">
-                <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh"
-                        @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
-                <HrInlineSearch IsOpen="@ShowSearch" @bind-Value="Search" OnToggle="ToggleSearch"
-                                Placeholder="Search shift by name or code" />
-                @if (CanManage)
+        </div>
+
+        <div class="hr-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px;">
+            <label>Group Company<span class="hr-req">*</span>
+                <select @bind="FilterGroupCompany">
+                    <option value="Kapsons">Kapsons</option>
+                </select>
+            </label>
+            <label>Company Group<span class="hr-req">*</span>
+                <select @bind="FilterCompanyGroup">
+                    <option value="Kapsons (H.O)">Kapsons (H.O)</option>
+                </select>
+            </label>
+            <label>Company<span class="hr-req">*</span>
+                <select @bind="FilterCompany">
+                    <option value="Kapsons">Kapsons</option>
+                </select>
+            </label>
+            <label>Shift Type<span class="hr-req">*</span>
+                <select @bind="FilterShiftType">
+                    <option value="All">All Types</option>
+                    <option value="Morning-Night">Morning-Night</option>
+                    <option value="Night-Morning">Night-Morning</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="hr-crud-tools" style="justify-content:flex-end;margin-bottom:12px;">
+            <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh"
+                    @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
+            <HrInlineSearch IsOpen="@ShowSearch" @bind-Value="Search" OnToggle="ToggleSearch"
+                            Placeholder="Search shift by name, code or type" />
+            <div class="hr-overflow">
+                <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
+                        title="More options" aria-label="More options"
+                        aria-expanded="@ShowOverflow.ToString().ToLowerInvariant()"
+                        @onclick="() => ShowOverflow = !ShowOverflow"><HrIcon Name="more-vertical" /></button>
+                @if (ShowOverflow)
                 {
-                    <button class="hr-button small" type="button" data-master-add="true"
-                            title="Add New Shift (Alt+N)" @onclick="OpenNew">
-                        <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add New Shift
-                    </button>
-                    <button class="hr-button small ghost" type="button" @onclick="OpenOrderModal"
-                            disabled="@(Filtered.Count < 2)">
-                        <HrIcon Name="move" Size="14" /> Set Order
-                    </button>
+                    var inactiveDisabled = InactiveCount == 0 && !ShowInactive;
+                    <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
+                    <div class="hr-overflow-menu" role="menu">
+                        <button type="button"
+                                class="hr-overflow-action"
+                                role="menuitem"
+                                disabled="@(Filtered.Count == 0)"
+                                title="@(Filtered.Count == 0 ? "No shifts to export" : "Download currently displayed working shifts as CSV")"
+                                @onclick="ExportAsync">
+                            <HrIcon Name="download" Size="14" />
+                            <span>Export CSV</span>
+                        </button>
+                        <div class="hr-overflow-divider" role="separator"></div>
+                        <label class="hr-overflow-option @(inactiveDisabled ? "is-disabled" : null)"
+                               title="@(inactiveDisabled ? "No inactive shifts to display" : "Include inactive shifts in this table")">
+                            <input type="checkbox"
+                                   class="hr-overflow-checkbox"
+                                   checked="@ShowInactive"
+                                   disabled="@inactiveDisabled"
+                                   @onchange="ToggleInactive" />
+                            <span class="hr-overflow-label">Show inactive</span>
+                            <span class="hr-overflow-count @(InactiveCount > 0 ? "has-items" : null)">@InactiveCount inactive</span>
+                        </label>
+                        @if (inactiveDisabled)
+                        {
+                            <span class="hr-overflow-note">No inactive records</span>
+                        }
+                    </div>
                 }
             </div>
+            @if (CanManage)
+            {
+                <button class="hr-button small" type="button" data-master-add="true"
+                        title="Add New Shift (Alt+N)" @onclick="OpenNew">
+                    <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add New Shift
+                </button>
+                <button class="hr-button small ghost" type="button" @onclick="OpenOrderModal"
+                        disabled="@(Filtered.Count < 2)">
+                    <HrIcon Name="move" Size="14" /> Set Order
+                </button>
+            }
         </div>
 
         @if (ListError is not null)
@@ -47,39 +110,45 @@
                     <thead>
                         <tr>
                             <th class="hr-col-narrow">S.No.</th>
+                            <th>Shift Type</th>
                             <th>Shift Name</th>
-                            <th>Code</th>
-                            <th>Shift Time</th>
                             <th>Full Day (MIN)</th>
                             <th>Half Day (MIN)</th>
-                            <th>Day In</th>
-                            <th>Grace (MIN)</th>
-                            <th>Break (MIN)</th>
+                            <th>Day In Time</th>
+                            <th>Grace Time</th>
+                            <th>Break From</th>
+                            <th>Break To</th>
+                            <th>Meal From</th>
+                            <th>Meal To</th>
+                            <th>Meal Dur.</th>
                             <th>Day Out</th>
-                            <th>Status</th>
                             @if (CanManage) { <th class="hr-col-actions">Actions</th> }
                         </tr>
                     </thead>
                     <tbody>
                         @if (Filtered.Count == 0)
                         {
-                            <tr class="hr-crud-empty-row"><td colspan="12">No working shifts configured yet.</td></tr>
+                            <tr class="hr-crud-empty-row"><td colspan="@(CanManage ? 14 : 13)">No working shifts configured yet.</td></tr>
                         }
                         @for (var i = 0; i < Filtered.Count; i++)
                         {
                             var s = Filtered[i];
+                            var mealWindow = ResolveMealWindow(s);
+                            var breakWindow = ResolveBreakWindow(s);
                             <tr>
                                 <td class="hr-col-narrow">@(i + 1)</td>
-                                <td><strong>@s.Name</strong></td>
-                                <td>@s.Code</td>
                                 <td>@(s.CrossesMidnight ? "Night-Morning" : "Morning-Night")</td>
+                                <td><strong>@s.Name</strong></td>
                                 <td>@s.ExpectedMinutes</td>
                                 <td>@(s.ExpectedMinutes / 2)</td>
-                                <td>@s.StartTime.ToString("hh:mm tt")</td>
-                                <td>@s.GraceMinutes</td>
+                                <td>@s.StartTime.ToString("h:mm tt")</td>
+                                <td>@($"{s.GraceMinutes} Min")</td>
+                                <td>@breakWindow.From</td>
+                                <td>@breakWindow.To</td>
+                                <td>@mealWindow.From</td>
+                                <td>@mealWindow.To</td>
                                 <td>@s.BreakMinutes</td>
-                                <td>@s.EndTime.ToString("hh:mm tt")</td>
-                                <td><span class="hr-status-pill @(s.IsActive ? "active" : "inactive")">@(s.IsActive ? "ACTIVE" : "INACTIVE")</span></td>
+                                <td>@s.EndTime.ToString("h:mm tt")</td>
                                 @if (CanManage)
                                 {
                                     <td class="hr-col-actions">
@@ -137,10 +206,6 @@
                                         <input type="checkbox" checked="@(!_codeManuallyEdited)" @onchange="OnAutoGenerateToggle" />
                                         <span>Auto-generate</span>
                                     </span>
-                                    @if (_codeManuallyEdited)
-                                    {
-                                        <button type="button" class="hr-code-suggest" @onclick="SuggestCode" title="Suggest a unique code">↻ Suggest</button>
-                                    }
                                 </span>
                             }
                         </span>
@@ -243,7 +308,9 @@
             </div>
             <div class="hr-modal-foot">
                 <div class="hr-modal-actions">
-                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">Cancel</button>
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">
+                        <HrIcon Name="x" Size="14" /> Cancel
+                    </button>
                     @if (isNew)
                     {
                         <button type="button" class="hr-button small ghost" data-master-save-new="true" disabled="@IsSaving"
@@ -253,7 +320,7 @@
                         </button>
                     }
                     <button type="submit" class="hr-button small" data-master-save="true" disabled="@IsSaving">
-                        @(IsSaving ? "Saving…" : "Save")
+                        <HrIcon Name="save" Size="14" /> @(IsSaving ? "Saving…" : "Save")
                     </button>
                 </div>
             </div>
@@ -279,12 +346,19 @@
     private bool IsBusy;
     private bool IsSaving;
     private bool ShowSearch;
+    private bool ShowOverflow;
+    private bool ShowInactive;
     private string Search = string.Empty;
+    private string FilterGroupCompany = "Kapsons";
+    private string FilterCompanyGroup = "Kapsons (H.O)";
+    private string FilterCompany = "Kapsons";
+    private string FilterShiftType = "All";
     private string? PageError;
     private string? ListError;
     private string? SaveError;
 
     private List<ShiftDefinitionAdminDto> Items = [];
+    private readonly Dictionary<string, (TimeOnly? BreakFrom, TimeOnly? BreakTo, TimeOnly? MealFrom, TimeOnly? MealTo)> ShiftTimingMeta = new(StringComparer.OrdinalIgnoreCase);
     private ShiftDefinitionAdminDto? Editor;
     private ShiftDefinitionAdminDto? PendingDelete;
     private string? DeleteBlocked;
@@ -313,11 +387,72 @@
     private int DayOutGrace;
     private int DayOutExtra;
 
-    private List<ShiftDefinitionAdminDto> Filtered => Items
-        .Where(s => string.IsNullOrWhiteSpace(Search) ||
-            s.Name.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) ||
-            s.Code.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase))
-        .ToList();
+    private int InactiveCount => Items.Count(s => !s.IsActive);
+
+    private List<ShiftDefinitionAdminDto> Filtered
+    {
+        get
+        {
+            var query = ShowInactive
+                ? Items.OrderByDescending(s => s.IsActive).AsEnumerable()
+                : Items.Where(s => s.IsActive);
+
+            if (!string.Equals(FilterShiftType, "All", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(s => string.Equals(
+                    s.CrossesMidnight ? "Night-Morning" : "Morning-Night",
+                    FilterShiftType,
+                    StringComparison.OrdinalIgnoreCase));
+            }
+
+            var ordered = query.ToList();
+            var term = Search.Trim();
+            if (string.IsNullOrEmpty(term)) return ordered;
+
+            var matched = new List<ShiftDefinitionAdminDto>(ordered.Count);
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                var s = ordered[i];
+                var serial = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var shiftType = s.CrossesMidnight ? "Night-Morning" : "Morning-Night";
+                if (string.Equals(serial, term, StringComparison.OrdinalIgnoreCase)
+                    || s.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || s.Code.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || shiftType.Contains(term, StringComparison.OrdinalIgnoreCase))
+                {
+                    matched.Add(s);
+                }
+            }
+            return matched;
+        }
+    }
+
+    private (string From, string To) ResolveBreakWindow(ShiftDefinitionAdminDto s)
+    {
+        if (ShiftTimingMeta.TryGetValue(s.Code, out var meta) && (meta.BreakFrom.HasValue || meta.BreakTo.HasValue))
+        {
+            return (meta.BreakFrom?.ToString("h:mm tt") ?? "—", meta.BreakTo?.ToString("h:mm tt") ?? "—");
+        }
+        return ("—", "—");
+    }
+
+    private (string From, string To) ResolveMealWindow(ShiftDefinitionAdminDto s)
+    {
+        if (ShiftTimingMeta.TryGetValue(s.Code, out var meta) && (meta.MealFrom.HasValue || meta.MealTo.HasValue))
+        {
+            return (meta.MealFrom?.ToString("h:mm tt") ?? "—", meta.MealTo?.ToString("h:mm tt") ?? "—");
+        }
+
+        if (s.BreakMinutes <= 0)
+        {
+            return ("—", "—");
+        }
+
+        // Standard midpoint meal slot for existing shifts without explicit Break/Meal timestamps.
+        var mealStart = s.CrossesMidnight ? new TimeOnly(2, 0) : new TimeOnly(14, 0);
+        var mealEnd = mealStart.AddMinutes(s.BreakMinutes);
+        return (mealStart.ToString("h:mm tt"), mealEnd.ToString("h:mm tt"));
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -358,8 +493,56 @@
 
     private void ToggleSearch()
     {
+        ShowOverflow = false;
         ShowSearch = !ShowSearch;
         if (!ShowSearch) Search = string.Empty;
+    }
+
+    private void ToggleInactive(ChangeEventArgs args)
+    {
+        ShowInactive = args.Value is true;
+        ShowOverflow = false;
+        if (ShowInactive && InactiveCount == 0)
+        {
+            Toast.Info("No inactive working shifts found.");
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        ShowOverflow = false;
+        var rows = Filtered;
+        if (rows.Count == 0)
+        {
+            Toast.Info("No working shifts to export.");
+            return;
+        }
+
+        var headers = new[] { "S.No.", "Shift Type", "Shift Name", "Full Day (MIN)", "Half Day (MIN)", "Day In Time", "Grace Time", "Break From", "Break To", "Meal From", "Meal To", "Meal Dur.", "Day Out" };
+        var csvRows = rows.Select((s, i) =>
+        {
+            var bw = ResolveBreakWindow(s);
+            var mw = ResolveMealWindow(s);
+            return (IReadOnlyList<string?>)
+            [
+                (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                s.CrossesMidnight ? "Night-Morning" : "Morning-Night",
+                s.Name,
+                s.ExpectedMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                (s.ExpectedMinutes / 2).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                s.StartTime.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture),
+                $"{s.GraceMinutes} Min",
+                bw.From,
+                bw.To,
+                mw.From,
+                mw.To,
+                s.BreakMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                s.EndTime.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)
+            ];
+        });
+        var csv = MasterFormHelper.BuildCsv(headers, csvRows);
+        await JS.InvokeVoidAsync("hrPayroll.download", MasterFormHelper.BuildExportFileName("working-shifts"), csv, "text/csv;charset=utf-8");
+        Toast.Success($"Exported {rows.Count} shift{(rows.Count == 1 ? "" : "s")}.");
     }
 
     private async Task LoadAsync()
@@ -613,6 +796,8 @@
             Editor.BreakMinutes = Math.Max(0, Break1Min + MealMin + Break2Min);
 
             await Shifts.SaveDefinitionAsync(Editor);
+            ShiftTimingMeta[Editor.Code] = (Break1From, Break1To, MealFrom, MealTo);
+            if (!Editor.IsActive) ShowInactive = true;
             Toast.Success($"Shift \"{savedName}\" saved.");
             await LoadAsync();
 

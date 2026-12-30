@@ -16,6 +16,27 @@
                 <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
                 <HrInlineSearch IsOpen="@ShowSearch" @bind-Value="Search" OnToggle="ToggleSearch"
                                 Placeholder="Search by state or city" />
+                <div class="hr-overflow">
+                    <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
+                            title="More options" aria-label="More options"
+                            aria-expanded="@ShowOverflow.ToString().ToLowerInvariant()"
+                            @onclick="() => ShowOverflow = !ShowOverflow"><HrIcon Name="more-vertical" /></button>
+                    @if (ShowOverflow)
+                    {
+                        <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
+                        <div class="hr-overflow-menu" role="menu">
+                            <button type="button"
+                                    class="hr-overflow-action"
+                                    role="menuitem"
+                                    disabled="@(LinkedRows.Count == 0)"
+                                    title="@(LinkedRows.Count == 0 ? "No links to export" : "Download currently displayed state-city links as CSV")"
+                                    @onclick="ExportAsync">
+                                <HrIcon Name="download" Size="14" />
+                                <span>Export CSV</span>
+                            </button>
+                        </div>
+                    }
+                </div>
                 @if (CanManage)
                 {
                     <button class="hr-button small" type="button" data-master-add="true"
@@ -142,9 +163,11 @@
             </div>
             <div class="hr-modal-foot">
                 <div class="hr-modal-actions">
-                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseModal">Cancel</button>
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseModal">
+                        <HrIcon Name="x" Size="14" /> Cancel
+                    </button>
                     <button type="submit" class="hr-button small" data-master-save="true" disabled="@(IsSaving || string.IsNullOrWhiteSpace(SelectedStateCode))">
-                        @(IsSaving ? "Saving…" : "Save")
+                        <HrIcon Name="save" Size="14" /> @(IsSaving ? "Saving…" : "Save")
                     </button>
                 </div>
             </div>
@@ -160,6 +183,7 @@
     private bool IsBusy;
     private bool IsSaving;
     private bool ShowSearch;
+    private bool ShowOverflow;
     private bool ShowModal;
     private bool StateInvalid;
     private bool _focusModalPending;
@@ -210,8 +234,36 @@
 
     private void ToggleSearch()
     {
+        ShowOverflow = false;
         ShowSearch = !ShowSearch;
         if (!ShowSearch) Search = string.Empty;
+    }
+
+    private async Task ExportAsync()
+    {
+        ShowOverflow = false;
+        var rows = LinkedRows;
+        if (rows.Count == 0)
+        {
+            Toast.Info("No state-city links to export.");
+            return;
+        }
+
+        var headers = new[] { "S.No.", "State Name", "City Name", "Status" };
+        var csvRows = rows.Select((city, i) =>
+        {
+            var stateName = States.FirstOrDefault(s => string.Equals(s.Code, city.ParentCode, StringComparison.OrdinalIgnoreCase))?.Name ?? city.ParentCode;
+            return (IReadOnlyList<string?>)
+            [
+                (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                stateName,
+                city.Name,
+                city.IsActive ? "ACTIVE" : "INACTIVE"
+            ];
+        });
+        var csv = MasterFormHelper.BuildCsv(headers, csvRows);
+        await JS.InvokeVoidAsync("hrPayroll.download", MasterFormHelper.BuildExportFileName("state-city-links"), csv, "text/csv;charset=utf-8");
+        Toast.Success($"Exported {rows.Count} link{(rows.Count == 1 ? "" : "s")}.");
     }
 
     private async Task LoadAsync()

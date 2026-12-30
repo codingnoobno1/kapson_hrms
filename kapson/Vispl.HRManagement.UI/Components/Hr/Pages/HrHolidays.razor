@@ -11,9 +11,9 @@
 <HrSettingsPage TenantKey="@TenantKey" Title="Holiday" Error="@PageError">
     <section class="hr-panel hr-crud-card">
         <div class="hr-crud-head">
-            <h2>Holiday (@SelectedYear)</h2>
+            <h2>Holiday</h2>
             <div class="hr-crud-tools">
-                <select class="hr-year-select" @bind="SelectedYear" @bind:after="LoadAsync">
+                <select class="hr-year-select" aria-label="Select year" @bind="SelectedYear" @bind:after="LoadAsync">
                     @for (var y = DateTime.Today.Year - 1; y <= DateTime.Today.Year + 2; y++)
                     {
                         <option value="@y">@y</option>
@@ -21,7 +21,28 @@
                 </select>
                 <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
                 <HrInlineSearch IsOpen="@ShowSearch" @bind-Value="Search" OnToggle="ToggleSearch"
-                                Placeholder="Search holiday by name" />
+                                Placeholder="Search holiday by name, date, type or description" />
+                <div class="hr-overflow">
+                    <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
+                            title="More options" aria-label="More options"
+                            aria-expanded="@ShowOverflow.ToString().ToLowerInvariant()"
+                            @onclick="() => ShowOverflow = !ShowOverflow"><HrIcon Name="more-vertical" /></button>
+                    @if (ShowOverflow)
+                    {
+                        <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
+                        <div class="hr-overflow-menu" role="menu">
+                            <button type="button"
+                                    class="hr-overflow-action"
+                                    role="menuitem"
+                                    disabled="@(Filtered.Count == 0)"
+                                    title="@(Filtered.Count == 0 ? "No holidays to export" : "Download currently displayed holidays as CSV")"
+                                    @onclick="ExportAsync">
+                                <HrIcon Name="download" Size="14" />
+                                <span>Export CSV</span>
+                            </button>
+                        </div>
+                    }
+                </div>
                 @if (CanManage)
                 {
                     <button class="hr-button small" type="button" data-master-add="true"
@@ -45,8 +66,8 @@
                         <th class="hr-col-narrow">S.No.</th>
                         <th>Holiday Name</th>
                         <th>Holiday Date</th>
-                        <th>Day</th>
-                        <th>Location / Scope</th>
+                        <th>Holiday Type</th>
+                        <th>Description</th>
                         <th>Status</th>
                         @if (CanManage) { <th class="hr-col-actions">Actions</th> }
                     </tr>
@@ -61,10 +82,10 @@
                         var h = Filtered[i];
                         <tr>
                             <td class="hr-col-narrow">@(i + 1)</td>
-                            <td><strong>@h.Name</strong></td>
-                            <td>@h.Date.ToString("dd-MMM-yyyy")</td>
-                            <td>@h.Date.DayOfWeek</td>
-                            <td>@(string.IsNullOrWhiteSpace(h.LocationCode) ? "National / All Locations" : h.LocationCode)</td>
+                            <td>@h.Name</td>
+                            <td>@h.Date.ToString("yyyy-MM-dd")</td>
+                            <td>@ResolveHolidayType(h)</td>
+                            <td class="hr-crud-description">@ResolveHolidayDescription(h)</td>
                             <td><span class="hr-status-pill active">ACTIVE</span></td>
                             @if (CanManage)
                             {
@@ -125,6 +146,7 @@
                         <select @bind="HolidayType">
                             <option value="National">National</option>
                             <option value="Regional">Regional</option>
+                            <option value="Religious">Religious</option>
                             <option value="Restricted">Restricted</option>
                             <option value="Company">Company</option>
                         </select>
@@ -152,7 +174,9 @@
             </div>
             <div class="hr-modal-foot">
                 <div class="hr-modal-actions">
-                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">Cancel</button>
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">
+                        <HrIcon Name="x" Size="14" /> Cancel
+                    </button>
                     @if (isNew)
                     {
                         <button type="button" class="hr-button small ghost" data-master-save-new="true" disabled="@IsSaving"
@@ -162,7 +186,7 @@
                         </button>
                     }
                     <button type="submit" class="hr-button small" data-master-save="true" disabled="@IsSaving">
-                        @(IsSaving ? "Saving…" : "Save")
+                        <HrIcon Name="save" Size="14" /> @(IsSaving ? "Saving…" : "Save")
                     </button>
                 </div>
             </div>
@@ -183,6 +207,7 @@
     private bool IsBusy;
     private bool IsSaving;
     private bool ShowSearch;
+    private bool ShowOverflow;
     private string Search = string.Empty;
     private int SelectedYear = DateTime.Today.Year;
     private string? PageError;
@@ -190,6 +215,7 @@
     private string? SaveError;
 
     private List<LeaveHolidayAdminDto> Items = [];
+    private readonly Dictionary<string, (string Type, string Description)> HolidayMeta = new(StringComparer.OrdinalIgnoreCase);
     private LeaveHolidayAdminDto? Editor;
     private LeaveHolidayAdminDto? PendingDelete;
     private readonly Dictionary<string, string> FieldErrors = new(StringComparer.OrdinalIgnoreCase);
@@ -199,9 +225,94 @@
     private string HolidayType = "National";
     private string HolidayDesc = string.Empty;
 
-    private List<LeaveHolidayAdminDto> Filtered => Items
-        .Where(h => string.IsNullOrWhiteSpace(Search) || h.Name.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase))
-        .ToList();
+    private List<LeaveHolidayAdminDto> Filtered
+    {
+        get
+        {
+            var term = Search.Trim();
+            if (string.IsNullOrEmpty(term)) return Items;
+            var result = new List<LeaveHolidayAdminDto>(Items.Count);
+            for (var i = 0; i < Items.Count; i++)
+            {
+                var h = Items[i];
+                var serial = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (string.Equals(serial, term, StringComparison.OrdinalIgnoreCase)
+                    || h.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || h.Date.ToString("yyyy-MM-dd").Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || ResolveHolidayType(h).Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || ResolveHolidayDescription(h).Contains(term, StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Add(h);
+                }
+            }
+            return result;
+        }
+    }
+
+    private static string HolidayKey(DateOnly date, string? locationCode) =>
+        $"{date:yyyy-MM-dd}|{(locationCode ?? string.Empty).Trim().ToUpperInvariant()}";
+
+    private string ResolveHolidayType(LeaveHolidayAdminDto h)
+    {
+        if (HolidayMeta.TryGetValue(HolidayKey(h.Date, h.LocationCode), out var meta) && !string.IsNullOrWhiteSpace(meta.Type))
+        {
+            return meta.Type;
+        }
+
+        if (!string.IsNullOrWhiteSpace(h.LocationCode)) return "Regional";
+        var n = h.Name ?? string.Empty;
+        if (n.Contains("Christmas", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Gurpurab", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Eid", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Good Friday", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Religious";
+        }
+        if (n.Contains("Diwali", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Dussehra", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Vishwakarma", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Holi", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Baisakhi", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Regional";
+        }
+        if (n.Contains("Anniversary", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Foundation", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Company";
+        }
+        return "National";
+    }
+
+    private string ResolveHolidayDescription(LeaveHolidayAdminDto h)
+    {
+        if (HolidayMeta.TryGetValue(HolidayKey(h.Date, h.LocationCode), out var meta) && !string.IsNullOrWhiteSpace(meta.Description))
+        {
+            return meta.Description;
+        }
+
+        if (!string.IsNullOrWhiteSpace(h.LocationCode))
+        {
+            return $"Regional Holiday ({h.LocationCode})";
+        }
+
+        var n = h.Name ?? string.Empty;
+        if (n.Contains("Christmas", StringComparison.OrdinalIgnoreCase)) return "Christmas Holiday";
+        if (n.Contains("Diwali", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Dussehra", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Holi", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Gurpurab", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Vishwakarma", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Festival Holiday";
+        }
+        if (n.Contains("Anniversary", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Foundation", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Company Foundation Day";
+        }
+        return "National Holiday";
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -242,8 +353,34 @@
 
     private void ToggleSearch()
     {
+        ShowOverflow = false;
         ShowSearch = !ShowSearch;
         if (!ShowSearch) Search = string.Empty;
+    }
+
+    private async Task ExportAsync()
+    {
+        ShowOverflow = false;
+        var rows = Filtered;
+        if (rows.Count == 0)
+        {
+            Toast.Info("No holiday records to export.");
+            return;
+        }
+
+        var headers = new[] { "S.No.", "Holiday Name", "Holiday Date", "Holiday Type", "Description", "Status" };
+        var csvRows = rows.Select((h, i) => (IReadOnlyList<string?>)
+        [
+            (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            h.Name,
+            h.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ResolveHolidayType(h),
+            ResolveHolidayDescription(h),
+            "ACTIVE"
+        ]);
+        var csv = MasterFormHelper.BuildCsv(headers, csvRows);
+        await JS.InvokeVoidAsync("hrPayroll.download", MasterFormHelper.BuildExportFileName($"holidays-{SelectedYear}"), csv, "text/csv;charset=utf-8");
+        Toast.Success($"Exported {rows.Count} holiday{(rows.Count == 1 ? "" : "s")}.");
     }
 
     private async Task LoadAsync()
@@ -274,8 +411,11 @@
 
     private void OpenEdit(LeaveHolidayAdminDto h)
     {
+        ShowOverflow = false;
         SaveError = null;
         FieldErrors.Clear();
+        HolidayType = ResolveHolidayType(h);
+        HolidayDesc = ResolveHolidayDescription(h);
         Editor = new LeaveHolidayAdminDto { Id = h.Id, TenantKey = h.TenantKey, Date = h.Date, Name = h.Name, LocationCode = h.LocationCode };
         _focusEditorPending = true;
     }
@@ -358,6 +498,7 @@
             var savedYear = Editor.Date.Year;
 
             await LeaveConfig.SaveHolidayAsync(Editor);
+            HolidayMeta[HolidayKey(Editor.Date, Editor.LocationCode)] = (HolidayType, HolidayDesc.Trim());
             Toast.Success($"Holiday \"{savedName}\" saved.");
             SelectedYear = savedYear;
             await LoadAsync();

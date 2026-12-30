@@ -193,6 +193,7 @@
                     <div class="hr-alert error compact" role="alert">@SaveError</div>
                 }
 
+                <h3 class="hr-modal-section-title">Basic Information</h3>
                 <div class="hr-form-grid">
                     <label>
                         Designation Name<span class="hr-req">*</span>
@@ -204,11 +205,11 @@
                                autocomplete="off"
                                class="@InvalidClass("name")"
                                aria-invalid="@HasErrorAttr("name")"
-                               placeholder="Store Manager" />
+                               placeholder="e.g., Manager" />
                         @if (FieldError("name") is { } nameErr) { <small class="hr-field-err">@nameErr</small> }
                     </label>
                     <label>
-                        Code<span class="hr-req">*</span>
+                        Designation Code<span class="hr-req">*</span>
                         <input type="text"
                                value="@editor.Code"
                                @oninput="OnCodeInput"
@@ -216,12 +217,16 @@
                                autocomplete="off"
                                class="@InvalidClass("code")"
                                aria-invalid="@HasErrorAttr("code")"
-                               placeholder="e.g., SE, SSE, PM, HRM" />
+                               placeholder="e.g., SE" />
                         @if (FieldError("code") is { } codeErr)
                         {
                             <small class="hr-field-err">@codeErr</small>
                         }
                     </label>
+                </div>
+
+                <h3 class="hr-modal-section-title">Grade &amp; Department</h3>
+                <div class="hr-form-grid">
                     <label>
                         Grade<span class="hr-req">*</span>
                         <select value="@(editor.GradeCode ?? string.Empty)"
@@ -256,24 +261,72 @@
                             <small class="hr-field-err">@deptErr</small>
                         }
                     </label>
+                </div>
+
+                <h3 class="hr-modal-section-title">Description &amp; Details</h3>
+                <div class="hr-form-grid">
                     <label class="hr-form-wide">
                         Description
-                        <textarea value="@(editor.Description ?? string.Empty)"
-                                  @oninput="e => editor.Description = NormalizeOptional(e.Value)"
-                                  rows="3"
-                                  maxlength="500"
-                                  placeholder="What this role is responsible for"></textarea>
+                        <input type="text"
+                               value="@(editor.Description ?? string.Empty)"
+                               @oninput="e => editor.Description = NormalizeOptional(e.Value)"
+                               maxlength="500"
+                               autocomplete="off"
+                               placeholder="e.g., Designation description" />
                     </label>
-                    <label class="hr-check">
-                        <input type="checkbox" checked="@editor.IsActive" @onchange="e => editor.IsActive = e.Value is true" />
-                        <span>Active</span>
-                    </label>
+                </div>
+
+                <h3 class="hr-modal-section-title">Status</h3>
+                <div class="hr-form-grid">
+                    <div class="hr-field-block">
+                        <span class="hr-field-label">Status<span class="hr-req">*</span></span>
+                        <div class="hr-up-select @(StatusMenuOpen ? "open" : null)">
+                            <button type="button"
+                                    class="hr-up-select-trigger"
+                                    aria-haspopup="listbox"
+                                    aria-expanded="@StatusMenuOpen.ToString().ToLowerInvariant()"
+                                    @onclick="() => StatusMenuOpen = !StatusMenuOpen">
+                                <span>@(editor.IsActive ? "Active" : "Inactive")</span>
+                                <span class="hr-up-select-caret" aria-hidden="true">▾</span>
+                            </button>
+                            @if (StatusMenuOpen)
+                            {
+                                <div class="hr-up-select-backdrop" @onclick="() => StatusMenuOpen = false" aria-hidden="true"></div>
+                                <div class="hr-up-select-menu" role="listbox" aria-label="Status">
+                                    <button type="button"
+                                            role="option"
+                                            aria-selected="@editor.IsActive.ToString().ToLowerInvariant()"
+                                            class="hr-up-select-opt @(editor.IsActive ? "selected" : null)"
+                                            @onclick="() => SelectEditorStatus(true)">
+                                        <span>Active</span>
+                                        @if (editor.IsActive)
+                                        {
+                                            <span class="hr-up-select-check" aria-hidden="true">✓</span>
+                                        }
+                                    </button>
+                                    <button type="button"
+                                            role="option"
+                                            aria-selected="@((!editor.IsActive).ToString().ToLowerInvariant())"
+                                            class="hr-up-select-opt @(!editor.IsActive ? "selected" : null)"
+                                            @onclick="() => SelectEditorStatus(false)">
+                                        <span>Inactive</span>
+                                        @if (!editor.IsActive)
+                                        {
+                                            <span class="hr-up-select-check" aria-hidden="true">✓</span>
+                                        }
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
                 </div>
             </div>
 
             <div class="hr-modal-foot">
                 <div class="hr-modal-actions">
-                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">Cancel</button>
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">
+                        <HrIcon Name="x" Size="14" /> Cancel
+                    </button>
                     @if (isNew)
                     {
                         <button type="button" class="hr-button small ghost" data-master-save-new="true" disabled="@IsSaving"
@@ -283,7 +336,7 @@
                         </button>
                     }
                     <button type="submit" class="hr-button small" data-master-save="true" disabled="@IsSaving">
-                        @(IsSaving ? "Saving…" : "Save")
+                        <HrIcon Name="save" Size="14" /> @(IsSaving ? "Saving…" : "Save")
                     </button>
                 </div>
             </div>
@@ -329,6 +382,7 @@
     private bool ShowSearch;
     private bool ShowOverflow;
     private bool ShowInactive;
+    private bool StatusMenuOpen;
     private string Search = string.Empty;
     private string? PageError;
     private string? ListError;
@@ -460,6 +514,7 @@
     private void OpenNew()
     {
         ShowOverflow = false;
+        StatusMenuOpen = false;
         SaveError = null;
         FieldErrors.Clear();
         Editor = new SaveDesignationRequest { IsActive = true };
@@ -469,6 +524,7 @@
     private void OpenEdit(DesignationDto item)
     {
         ShowOverflow = false;
+        StatusMenuOpen = false;
         SaveError = null;
         FieldErrors.Clear();
         Editor = new SaveDesignationRequest
@@ -484,9 +540,17 @@
         _focusEditorPending = true;
     }
 
+    private void SelectEditorStatus(bool isActive)
+    {
+        if (Editor is null || IsSaving) return;
+        Editor.IsActive = isActive;
+        StatusMenuOpen = false;
+    }
+
     private void CloseEditor()
     {
         if (IsSaving) return;
+        StatusMenuOpen = false;
         Editor = null;
         SaveError = null;
         FieldErrors.Clear();
@@ -566,7 +630,7 @@
 
         if (string.IsNullOrWhiteSpace(Editor.Code))
         {
-            FieldErrors["code"] = "Code is required.";
+            FieldErrors["code"] = "Designation Code is required.";
         }
         else if (!MasterFormHelper.IsValidCode(Editor.Code))
         {

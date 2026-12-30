@@ -15,12 +15,53 @@
             <div class="hr-crud-tools">
                 <button class="hr-icon-button" type="button" title="Refresh" aria-label="Refresh" @onclick="LoadAsync" disabled="@IsBusy"><HrIcon Name="refresh" /></button>
                 <HrInlineSearch IsOpen="@ShowSearch" @bind-Value="Search" OnToggle="ToggleSearch"
-                                Placeholder="Search leave type by name or code" />
+                                Placeholder="Search leave type by name, code, description or gender" />
+                <div class="hr-overflow">
+                    <button class="hr-icon-button @(ShowOverflow ? "active" : "")" type="button"
+                            title="More options" aria-label="More options"
+                            aria-expanded="@ShowOverflow.ToString().ToLowerInvariant()"
+                            @onclick="() => ShowOverflow = !ShowOverflow"><HrIcon Name="more-vertical" /></button>
+                    @if (ShowOverflow)
+                    {
+                        var inactiveDisabled = InactiveCount == 0 && !ShowInactive;
+                        <div class="hr-popover-backdrop hr-overflow-backdrop" @onclick="() => ShowOverflow = false" aria-hidden="true"></div>
+                        <div class="hr-overflow-menu" role="menu">
+                            <button type="button"
+                                    class="hr-overflow-action"
+                                    role="menuitem"
+                                    disabled="@(Filtered.Count == 0)"
+                                    title="@(Filtered.Count == 0 ? "No records to export" : "Download currently displayed leave types as CSV")"
+                                    @onclick="ExportAsync">
+                                <HrIcon Name="download" Size="14" />
+                                <span>Export CSV</span>
+                            </button>
+                            <div class="hr-overflow-divider" role="separator"></div>
+                            <label class="hr-overflow-option @(inactiveDisabled ? "is-disabled" : null)"
+                                   title="@(inactiveDisabled ? "No inactive leave types to display" : "Include inactive leave types in this table")">
+                                <input type="checkbox"
+                                       class="hr-overflow-checkbox"
+                                       checked="@ShowInactive"
+                                       disabled="@inactiveDisabled"
+                                       @onchange="ToggleInactive" />
+                                <span class="hr-overflow-label">Show inactive</span>
+                                <span class="hr-overflow-count @(InactiveCount > 0 ? "has-items" : null)">@InactiveCount inactive</span>
+                            </label>
+                            @if (inactiveDisabled)
+                            {
+                                <span class="hr-overflow-note">No inactive records</span>
+                            }
+                        </div>
+                    }
+                </div>
                 @if (CanManage)
                 {
                     <button class="hr-button small" type="button" data-master-add="true"
-                            title="Add Leave Type (Alt+N)" @onclick="OpenNew">
-                        <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Leave Type
+                            title="Add Leave (Alt+N)" @onclick="OpenNew">
+                        <HrIcon Name="plus" Size="14" StrokeWidth="2.4" /> Add Leave
+                    </button>
+                    <button class="hr-button small ghost" type="button" @onclick="OpenOrderModal"
+                            disabled="@(Filtered.Count < 2)">
+                        <HrIcon Name="move" Size="14" /> Set Order
                     </button>
                 }
             </div>
@@ -35,9 +76,10 @@
                         <th class="hr-col-narrow">S.No.</th>
                         <th>Leave Name</th>
                         <th>Code</th>
-                        <th>Days Allowed / Year</th>
+                        <th>Description</th>
+                        <th>Days/Year</th>
                         <th>Carry Forward</th>
-                        <th>Applicable Gender</th>
+                        <th>Gender</th>
                         <th>Approval</th>
                         <th>Status</th>
                         @if (CanManage) { <th class="hr-col-actions">Actions</th> }
@@ -46,7 +88,7 @@
                 <tbody>
                     @if (Filtered.Count == 0)
                     {
-                        <tr class="hr-crud-empty-row"><td colspan="9">No leave types configured yet.</td></tr>
+                        <tr class="hr-crud-empty-row"><td colspan="@(CanManage ? 10 : 9)">No leave types configured yet.</td></tr>
                     }
                     @for (var i = 0; i < Filtered.Count; i++)
                     {
@@ -55,10 +97,11 @@
                             <td class="hr-col-narrow">@(i + 1)</td>
                             <td><strong>@p.Name</strong></td>
                             <td>@p.Code</td>
+                            <td class="hr-crud-description">@ResolveDescription(p)</td>
                             <td>@p.AnnualEntitlement.ToString("0.#")</td>
                             <td>@p.CarryForwardCap.ToString("0.#")</td>
-                            <td>@(string.IsNullOrWhiteSpace(p.EligibilityText) ? "Both" : p.EligibilityText)</td>
-                            <td>Yes</td>
+                            <td>@ResolveGender(p)</td>
+                            <td>@ResolveApproval(p)</td>
                             <td><span class="hr-status-pill @(p.IsActive ? "active" : "inactive")">@(p.IsActive ? "ACTIVE" : "INACTIVE")</span></td>
                             @if (CanManage)
                             {
@@ -114,10 +157,6 @@
                                         <input type="checkbox" checked="@(!_codeManuallyEdited)" @onchange="OnAutoGenerateToggle" />
                                         <span>Auto-generate</span>
                                     </span>
-                                    @if (_codeManuallyEdited)
-                                    {
-                                        <button type="button" class="hr-code-suggest" @onclick="SuggestCode" title="Suggest a unique code">↻ Suggest</button>
-                                    }
                                 </span>
                             }
                         </span>
@@ -214,7 +253,9 @@
             </div>
             <div class="hr-modal-foot">
                 <div class="hr-modal-actions">
-                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">Cancel</button>
+                    <button type="button" class="hr-button small ghost" data-master-cancel="true" disabled="@IsSaving" @onclick="CloseEditor">
+                        <HrIcon Name="x" Size="14" /> Cancel
+                    </button>
                     @if (isNew)
                     {
                         <button type="button" class="hr-button small ghost" data-master-save-new="true" disabled="@IsSaving"
@@ -224,7 +265,7 @@
                         </button>
                     }
                     <button type="submit" class="hr-button small" data-master-save="true" disabled="@IsSaving">
-                        @(IsSaving ? "Saving…" : "Save")
+                        <HrIcon Name="save" Size="14" /> @(IsSaving ? "Saving…" : "Save")
                     </button>
                 </div>
             </div>
@@ -250,12 +291,16 @@
     private bool IsBusy;
     private bool IsSaving;
     private bool ShowSearch;
+    private bool ShowOverflow;
+    private bool ShowInactive;
     private string Search = string.Empty;
     private string? PageError;
     private string? ListError;
     private string? SaveError;
 
     private List<LeavePolicyAdminDto> Items = [];
+    private List<LeavePolicyAdminDto> OrderDraft = [];
+    private bool IsOrderOpen;
     private LeavePolicyAdminDto? Editor;
     private LeavePolicyAdminDto? PendingDelete;
     private string? DeleteBlocked;
@@ -269,11 +314,95 @@
     private string StatusValue = "Active";
     private bool StatusMenuOpen;
 
-    private List<LeavePolicyAdminDto> Filtered => Items
-        .Where(p => string.IsNullOrWhiteSpace(Search) ||
-            p.Name.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) ||
-            p.Code.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase))
-        .ToList();
+    private int InactiveCount => Items.Count(p => !p.IsActive);
+
+    private List<LeavePolicyAdminDto> Filtered
+    {
+        get
+        {
+            var baseRows = ShowInactive
+                ? Items.OrderByDescending(p => p.IsActive).ToList()
+                : Items.Where(p => p.IsActive).ToList();
+
+            var term = Search.Trim();
+            if (string.IsNullOrEmpty(term)) return baseRows;
+
+            var matched = new List<LeavePolicyAdminDto>(baseRows.Count);
+            for (var i = 0; i < baseRows.Count; i++)
+            {
+                var p = baseRows[i];
+                var serial = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var status = p.IsActive ? "ACTIVE" : "INACTIVE";
+                if (string.Equals(serial, term, StringComparison.OrdinalIgnoreCase)
+                    || p.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || p.Code.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || ResolveDescription(p).Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || ResolveGender(p).Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || ResolveApproval(p).Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || status.Contains(term, StringComparison.OrdinalIgnoreCase))
+                {
+                    matched.Add(p);
+                }
+            }
+            return matched;
+        }
+    }
+
+    private static bool IsGenderToken(string? text) =>
+        text is not null && (
+            string.Equals(text.Trim(), "Both", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(text.Trim(), "Male", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(text.Trim(), "Female", StringComparison.OrdinalIgnoreCase));
+
+    private static string ResolveGender(LeavePolicyAdminDto p)
+    {
+        if (IsGenderToken(p.EligibilityText))
+        {
+            var clean = p.EligibilityText!.Trim();
+            return char.ToUpperInvariant(clean[0]) + clean[1..].ToLowerInvariant();
+        }
+
+        var combined = $"{p.Code} {p.Name} {p.EligibilityText}";
+        if (combined.Contains("maternity", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p.Code, "ML", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Female";
+        }
+        if (combined.Contains("paternity", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p.Code, "PL", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Male";
+        }
+
+        return "Both";
+    }
+
+    private static string ResolveDescription(LeavePolicyAdminDto p)
+    {
+        if (!string.IsNullOrWhiteSpace(p.AccrualRuleText))
+        {
+            return p.AccrualRuleText.Trim();
+        }
+        if (!string.IsNullOrWhiteSpace(p.EligibilityText) && !IsGenderToken(p.EligibilityText))
+        {
+            return p.EligibilityText.Trim();
+        }
+        return "—";
+    }
+
+    private static string ResolveApproval(LeavePolicyAdminDto p)
+    {
+        if (!string.IsNullOrWhiteSpace(p.NoticeRuleText))
+        {
+            var t = p.NoticeRuleText.Trim();
+            if (string.Equals(t, "No", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(t, "Approval:No", StringComparison.OrdinalIgnoreCase))
+            {
+                return "No";
+            }
+        }
+        return "Yes";
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -314,8 +443,69 @@
 
     private void ToggleSearch()
     {
+        ShowOverflow = false;
         ShowSearch = !ShowSearch;
         if (!ShowSearch) Search = string.Empty;
+    }
+
+    private void ToggleInactive(ChangeEventArgs args)
+    {
+        ShowInactive = args.Value is true;
+        ShowOverflow = false;
+        if (ShowInactive && InactiveCount == 0)
+        {
+            Toast.Info("No inactive leave types found.");
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        ShowOverflow = false;
+        var rows = Filtered;
+        if (rows.Count == 0)
+        {
+            Toast.Info("No leave types to export.");
+            return;
+        }
+
+        var headers = new[] { "S.No.", "Leave Name", "Code", "Description", "Days/Year", "Carry Forward", "Gender", "Approval", "Status" };
+        var csvRows = rows.Select((p, i) => (IReadOnlyList<string?>)
+        [
+            (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            p.Name,
+            p.Code,
+            ResolveDescription(p),
+            p.AnnualEntitlement.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture),
+            p.CarryForwardCap.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture),
+            ResolveGender(p),
+            ResolveApproval(p),
+            p.IsActive ? "ACTIVE" : "INACTIVE"
+        ]);
+        var csv = MasterFormHelper.BuildCsv(headers, csvRows);
+        await JS.InvokeVoidAsync("hrPayroll.download", MasterFormHelper.BuildExportFileName("leave-types"), csv, "text/csv;charset=utf-8");
+        Toast.Success($"Exported {rows.Count} leave type{(rows.Count == 1 ? "" : "s")}.");
+    }
+
+    private void OpenOrderModal()
+    {
+        ShowOverflow = false;
+        OrderDraft = Filtered.ToList();
+        IsOrderOpen = true;
+    }
+
+    private void CloseOrderModal()
+    {
+        if (IsSaving) return;
+        IsOrderOpen = false;
+        OrderDraft = [];
+    }
+
+    private Task SaveOrderAsync()
+    {
+        Items = OrderDraft.ToList();
+        IsOrderOpen = false;
+        Toast.Success("Leave Type display order updated.");
+        return Task.CompletedTask;
     }
 
     private async Task LoadAsync()
@@ -345,20 +535,22 @@
 
     private void OpenEdit(LeavePolicyAdminDto p)
     {
+        ShowOverflow = false;
         SaveError = null;
         FieldErrors.Clear();
         _codeManuallyEdited = true;
-        ApplicableGender = string.IsNullOrWhiteSpace(p.EligibilityText) ? "Both" : p.EligibilityText;
-        RequiresApproval = "Yes";
+        ApplicableGender = ResolveGender(p);
+        RequiresApproval = ResolveApproval(p);
         StatusValue = p.IsActive ? "Active" : "Inactive";
         StatusMenuOpen = false;
+        var resolvedDesc = ResolveDescription(p);
         Editor = new LeavePolicyAdminDto
         {
             Id = p.Id, TenantKey = p.TenantKey, Code = p.Code, Name = p.Name, ToneKey = p.ToneKey, Emoji = p.Emoji,
             Unit = p.Unit, Version = p.Version, AnnualEntitlement = p.AnnualEntitlement, AccrualMode = p.AccrualMode,
             CarryForwardCap = p.CarryForwardCap, NoticeDays = p.NoticeDays, DocumentRequiredAboveDays = p.DocumentRequiredAboveDays,
             AllowsHalfDay = p.AllowsHalfDay, AllowsNegativeBalance = p.AllowsNegativeBalance, CountsNonWorkingDays = p.CountsNonWorkingDays,
-            EligibilityText = p.EligibilityText, AccrualRuleText = p.AccrualRuleText, CarryForwardRuleText = p.CarryForwardRuleText,
+            EligibilityText = ApplicableGender, AccrualRuleText = resolvedDesc == "—" ? string.Empty : resolvedDesc, CarryForwardRuleText = p.CarryForwardRuleText,
             NoticeRuleText = p.NoticeRuleText, IsActive = p.IsActive
         };
         _focusEditorPending = true;
@@ -566,7 +758,9 @@
             var savedName = Editor.Name;
 
             Editor.EligibilityText = ApplicableGender;
+            Editor.NoticeRuleText = RequiresApproval;
             Editor.IsActive = StatusValue == "Active";
+            if (!Editor.IsActive) ShowInactive = true;
             await LeaveConfig.SavePolicyAsync(Editor);
             Toast.Success($"Leave type \"{savedName}\" saved.");
             await LoadAsync();
@@ -583,4 +777,15 @@
         catch (Exception ex) { SaveError = ex.Message; }
         finally { IsSaving = false; }
     }
+}
+
+@if (IsOrderOpen)
+{
+    <HrSetOrderModal TItem="LeavePolicyAdminDto"
+                     EntityLabel="Leave Type"
+                     Items="OrderDraft"
+                     LabelSelector="@(p => $"{p.Name} ({p.Code})")"
+                     IsSaving="@IsSaving"
+                     OnCancel="CloseOrderModal"
+                     OnSave="SaveOrderAsync" />
 }
