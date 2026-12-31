@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <RootNamespace>Vispl.HRManagement.PortalHost</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Deliberately no reference to DL, Identity or Composition: their EF migrations create other tables. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Vispl.HRManagement.BM\Vispl.HRManagement.BM.csproj" />
+    <ProjectReference Include="..\Vispl.HRManagement.UI\Vispl.HRManagement.UI.csproj" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Vispl.HRManagement.PortalApi\Db.cs" Link="Data\Db.cs" />
+    <Compile Include="..\Vispl.HRManagement.PortalApi\SchemaGuard.cs" Link="Data\SchemaGuard.cs" />
+    <EmbeddedResource Include="..\Vispl.HRManagement.PortalApi\Database\schema-manifest.txt" LogicalName="schema-manifest.txt" />
+  </ItemGroup>
+
+</Project>

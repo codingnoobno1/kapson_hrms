@@ -5256,3 +5256,86 @@ html[data-hr-dark="true"] .hr-tip-box.warn {
     border-color: rgba(251, 191, 36, .35);
     color: #fde68a;
 }
+
+/* HR sign-in, from the client's Figma login screen. --u is one pixel of its 1296 x 728 frame. */
+.hr-signin {
+    --u: min(calc(100vw / 1296), calc(100vh / 728));
+    min-height: 100vh; display: grid; grid-template-columns: 676fr 620fr;
+    font-family: Inter, "Segoe UI", system-ui, sans-serif; color: #fff; background: #30302e;
+}
+.hr-signin :is(h1, h2, p, ul) { margin: 0; padding: 0; }
+.hr-signin-brand { position: relative; overflow: hidden; background: #1657bf; display: flex; align-items: center; }
+.hr-signin-shapes { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hr-signin-brand-body { position: relative; box-sizing: border-box; height: calc(728 * var(--u)); padding: calc(129 * var(--u)) 0 0 calc(151 * var(--u)); }
+.hr-signin-logo { display: flex; gap: calc(15 * var(--u)); }
+.hr-signin-logo svg { width: calc(52 * var(--u)); height: calc(55 * var(--u)); flex: none; }
+.hr-signin-product { display: block; font-size: calc(28 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 400; white-space: nowrap; }
+.hr-signin-tagline { display: block; margin-top: calc(4 * var(--u)); font-size: calc(10 * var(--u)); line-height: calc(12 * var(--u)); white-space: nowrap; }
+.hr-signin-brand-body > :not(.hr-signin-logo) { margin-left: calc(3 * var(--u)); }
+.hr-signin-brand h2 { margin-top: calc(42 * var(--u)); font-size: calc(30.5 * var(--u)); line-height: calc(37 * var(--u)); font-weight: 300; letter-spacing: 0; color: #fff; }
+.hr-signin-brand h2 strong { font-weight: 700; }
+.hr-signin-brand p { margin-top: calc(14 * var(--u)); font-size: calc(16 * var(--u)); line-height: calc(23 * var(--u)); font-weight: 300; letter-spacing: .02em; }
+.hr-signin-brand ul { margin-top: calc(21 * var(--u)); list-style: none; }
+.hr-signin-brand li { display: flex; align-items: center; gap: calc(11 * var(--u)); height: calc(29 * var(--u)); margin-bottom: calc(16 * var(--u)); font-size: calc(15 * var(--u)); font-weight: 300; letter-spacing: .01em; }
+.hr-signin-brand li svg {
+    box-sizing: border-box; width: calc(28 * var(--u)); height: calc(28 * var(--u)); border: 1px solid #7fade0; border-radius: calc(4 * var(--u));
+    background: #3e80cc; fill: none; stroke: #fff; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round;
+}
+.hr-signin-dots { display: flex; gap: calc(6 * var(--u)); padding: calc(54 * var(--u)) 0 0 calc(150 * var(--u)); }
+.hr-signin-dots i { width: calc(13 * var(--u)); height: calc(13 * var(--u)); border-radius: 50%; background: #81a1cd; }
+.hr-signin-dots i:first-child { background: #4fc7ff; }
+.hr-signin-panel { display: flex; align-items: center; background: #30302e; }
+.hr-signin-form { position: relative; box-sizing: content-box; width: calc(415 * var(--u)); height: calc(600 * var(--u)); padding: calc(128 * var(--u)) 0 0 calc(103 * var(--u)); }
+.hr-signin-form h1 { font-size: calc(22 * var(--u)); line-height: calc(27 * var(--u)); font-weight: 700; letter-spacing: 0; color: #fff; outline: none; }
+.hr-signin-intro { margin-top: calc(6 * var(--u)) !important; font-size: calc(13 * var(--u)); line-height: calc(16 * var(--u)); letter-spacing: .02em; color: #b8b8b7; }
+.hr-signin-rule { position: relative; height: calc(35 * var(--u)); }
+.hr-signin-rule::before { content: ""; position: absolute; top: calc(15 * var(--u)); width: calc(88 * var(--u)); height: 1px; background: #50504e; }
+.hr-signin-rule span { position: absolute; top: calc(18 * var(--u)); left: 0; right: 0; font-size: calc(10.5 * var(--u)); line-height: calc(13 * var(--u)); color: #ff9b9b; white-space: nowrap; }
+.hr-signin-form form > label { display: block; font-size: calc(12 * var(--u)); line-height: calc(15 * var(--u)); color: #fff; }
+.hr-signin-field {
+    box-sizing: border-box; display: flex; align-items: center; gap: calc(5 * var(--u)); height: calc(41 * var(--u)); margin: calc(8 * var(--u)) 0 calc(17 * var(--u));
+    padding-left: calc(9 * var(--u)); border: 1px solid #939392; border-radius: calc(4 * var(--u));
+}
+.hr-signin-field:focus-within { border-color: #0092ff; }
+.hr-signin-field svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); flex: none; fill: none; stroke: #b8b8b8; stroke-linejoin: round; }
+.hr-signin-field input {
+    flex: 1; min-width: 0; height: 100%; box-sizing: border-box; padding: 0 calc(9 * var(--u)) 0 0; border: 0; outline: 0; background: transparent;
+    font: inherit; font-size: calc(12 * var(--u)); color: #fff;
+}
+.hr-signin-field input::placeholder { color: #b8b8b8; opacity: 1; }
+.hr-signin-field input:-webkit-autofill { -webkit-text-fill-color: #fff; box-shadow: inset 0 0 0 100px #30302e; caret-color: #fff; }
+.hr-signin-options { display: flex; justify-content: space-between; align-items: center; height: calc(18 * var(--u)); padding-right: calc(14 * var(--u)); margin-top: calc(19 * var(--u)); font-size: calc(12 * var(--u)); }
+.hr-signin-options label { display: flex; align-items: center; gap: calc(6 * var(--u)); color: #fff; cursor: pointer; }
+.hr-signin-options input { width: calc(17 * var(--u)); height: calc(17 * var(--u)); margin: 0; accent-color: #0092ff; }
+.hr-signin-forgot { color: #2f9ae6; }
+.hr-signin-form button {
+    display: block; width: 100%; height: calc(41 * var(--u)); margin-top: calc(20 * var(--u)); border: 0; border-radius: calc(4 * var(--u));
+    background: #0092ff; color: #fff; font: inherit; font-size: calc(15 * var(--u)); font-weight: 600; cursor: pointer;
+}
+.hr-signin-form button:hover { background: #0a86e6; }
+.hr-signin-form button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hr-signin-help {
+    box-sizing: border-box; height: calc(66 * var(--u)); margin-top: calc(29 * var(--u)) !important; padding: calc(18 * var(--u)) calc(50 * var(--u)) 0 calc(19 * var(--u)) !important;
+    border: 1px solid #484846; border-radius: calc(4 * var(--u)); background: #262624; color: #8d8d8d; font-size: calc(11.5 * var(--u)); line-height: calc(14 * var(--u)); letter-spacing: .02em;
+}
+.hr-signin-legal, .hr-signin-copyright { display: flex; gap: calc(7 * var(--u)); color: #adadad; font-size: calc(11.5 * var(--u)); line-height: calc(14 * var(--u)); letter-spacing: .01em; }
+.hr-signin-legal { margin-top: calc(32 * var(--u)) !important; }
+.hr-signin-copyright { position: absolute; top: calc(697 * var(--u)); left: calc(103 * var(--u)); right: 0; justify-content: center; font-size: calc(12.5 * var(--u)); }
+.hr-signin-sso { display: block; margin-bottom: calc(12 * var(--u)); color: #2f9ae6; font-size: calc(12 * var(--u)); }
+@media (max-width: 860px) {
+    .hr-signin { --u: 1px; grid-template-columns: 1fr; }
+    .hr-signin-brand { display: none; }
+    .hr-signin-panel { justify-content: center; }
+    .hr-signin-form { width: min(415px, calc(100vw - 48px)); padding-left: 0; }
+    .hr-signin-copyright { left: 0; }
+    .hr-signin-form, .hr-signin-rule, .hr-signin-help { height: auto; }
+    .hr-signin-form { min-height: 600px; }
+    .hr-signin-rule { min-height: 35px; }
+    .hr-signin-rule span { display: block; position: static; padding: 21px 0 8px; white-space: normal; }
+    .hr-signin-help { padding-bottom: 18px !important; }
+}
+
+/* App menu tabs, from the client's Figma S01-S04 screens. */
+.hr-mega-menu-tabs { gap: 8px; padding: 24px 20px 0; border-bottom: 2px solid #dcdcdc; align-items: flex-end; }
+.hr-mega-menu-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 47px; padding: 10px 24px; border-radius: 12px 12px 0 0; background: #f0f0f0; color: #111; font-size: 1.05rem; font-weight: 700; }
+.hr-mega-menu-close { align-self: flex-start; font-size: 1.2rem; }

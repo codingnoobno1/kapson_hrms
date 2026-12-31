@@ -151,7 +151,7 @@ public sealed class LeaveConfigurationService(ILeaveRepository repository) : ILe
 
         return await repository.UpsertHolidayAsync(
             new LeaveHolidayRecord(holiday.Id, Normalize(holiday.TenantKey), holiday.Date,
-                holiday.Name.Trim(), location),
+                holiday.Name.Trim(), location, holiday.HolidayType, holiday.Description?.Trim()),
             cancellationToken);
     }
 
@@ -191,7 +191,9 @@ public sealed class LeaveConfigurationService(ILeaveRepository repository) : ILe
         TenantKey = holiday.TenantKey,
         Date = holiday.Date,
         Name = holiday.Name,
-        LocationCode = holiday.LocationCode
+        LocationCode = holiday.LocationCode,
+        HolidayType = holiday.HolidayType,
+        Description = holiday.Description
     };
 
     private static string Normalize(string value)

@@ -82,7 +82,6 @@
         ("Dashboard", [new("Dashboard", "grid", "dashboard")]),
         ("Employee",
         [
-            new("New Employee", "plus-square", "employees/new"),
             new("Birthday", "cake", "dashboard#birthdays"),
             new("Anniversaries", "ring", "dashboard#anniversaries")
         ]),
@@ -103,15 +102,10 @@
             new("Gate Pass", "id-card", "attendance#gate-pass")
         ]),
         ("Calendar", [new("Events & Holidays", "calendar", "dashboard#events")]),
-        ("Reports", [new("Analytics", "trending-up", "attendance")]),
-
-        // Not in the locked screenshots, which stop at Reports: without these the portal would lose
-        // its way to people, recruitment and settings. Settings is also behind ☰.
-        ("More",
+        ("Reports",
         [
-            new("People", "users", "people"),
-            new("Recruitment", "briefcase", "recruitment"),
-            new("Settings", "settings", "settings")
+            new("Analytics", "trending-up", "attendance"),
+            new("Export Data", "export", "reports/employee-detail")
         ])
     ];
 
@@ -219,6 +213,12 @@
             string.Equals(segments[0], TenantKey, StringComparison.OrdinalIgnoreCase))
         {
             segments.RemoveAt(0);
+        }
+
+        // The Figma master screens keep Dashboard selected.
+        if (item.Suffix == "dashboard" && segments.FirstOrDefault() == "settings")
+        {
+            return true;
         }
 
         return string.Equals(string.Join('/', segments), item.Suffix, StringComparison.OrdinalIgnoreCase);
@@ -509,18 +509,9 @@
 
 <header class="hr-topbar">
     <a class="hr-topbar-brand" href="@Path("dashboard")">
-        <svg class="hr-topbar-logo" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-            <defs>
-                <linearGradient id="hrTopbarLogo" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stop-color="#7FF0F2" />
-                    <stop offset="1" stop-color="#2F8BF0" />
-                </linearGradient>
-            </defs>
-            <rect x="5" y="3" width="10" height="34" rx="5" fill="url(#hrTopbarLogo)" />
-            <path d="M17 21c0-6.5 5-11 11.5-11H32v9.5C32 28.5 25.5 37 17 37z" fill="url(#hrTopbarLogo)" />
-        </svg>
+        <HrLogo Class="hr-topbar-logo" />
         <span class="hr-topbar-title">
-            <span><strong>HR</strong> @(string.Equals(ActivePage, "dashboard", StringComparison.OrdinalIgnoreCase) ? "Management, Dashboard" : "Management")</span>
+            <span><strong>HR</strong> Management, Dashboard</span>
             <small>Employee Leave Status, Attendance &amp; Milestone Tracking System</small>
         </span>
     </a>
@@ -648,15 +639,13 @@
     <div class="hr-mega-menu" role="dialog" aria-modal="true" aria-label="App menu">
         <div class="hr-mega-menu-tabs">
             <button type="button" class="hr-mega-menu-tab @(_activeTab == TabAppConfiguration ? "active" : "")"
-                    @onclick="() => SelectTab(TabAppConfiguration)">⚙️ APP Configuration</button>
+                    @onclick="() => SelectTab(TabAppConfiguration)"><HrIcon Name="settings" Size="20" /> APP Configuration</button>
             <button type="button" class="hr-mega-menu-tab @(_activeTab == TabEmployee ? "active" : "")"
-                    @onclick="() => SelectTab(TabEmployee)">👤 Employee</button>
+                    @onclick="() => SelectTab(TabEmployee)"><HrIcon Name="user" Size="20" /> Employee</button>
             <button type="button" class="hr-mega-menu-tab @(_activeTab == TabSalaryManagement ? "active" : "")"
-                    @onclick="() => SelectTab(TabSalaryManagement)">💰 Salary Management</button>
+                    @onclick="() => SelectTab(TabSalaryManagement)"><HrIcon Name="money-bag" Size="20" /> Salary Management</button>
             <button type="button" class="hr-mega-menu-tab @(_activeTab == TabEmployeeReport ? "active" : "")"
-                    @onclick="() => SelectTab(TabEmployeeReport)">👥 Employee Report</button>
-            <button type="button" class="hr-mega-menu-tab @(_activeTab == TabTheme ? "active" : "")"
-                    @onclick="() => SelectTab(TabTheme)">🎨 Theme</button>
+                    @onclick="() => SelectTab(TabEmployeeReport)"><HrIcon Name="user-settings" Size="20" /> Employee Report</button>
 
             <button type="button" class="hr-mega-menu-close" aria-label="Close app menu" @onclick="CloseMenu">✕</button>
         </div>
@@ -677,50 +666,6 @@
             else if (_activeTab == TabEmployeeReport)
             {
                 <HrMenuCardSection Title="Employee Management" Cards="HrMegaMenuRegistry.EmployeeReportCards(TenantKey)" OnSelect="CloseMenu" />
-            }
-            else if (_activeTab == TabTheme)
-            {
-                <HrThemePicker ActiveThemeKey="@_activeThemeKey"
-                               ActiveCustomHex="@_activeCustomHex"
-                               SavedThemeKey="@_savedThemeKey"
-                               SavedCustomHex="@_savedCustomHex"
-                               Saving="@_savingTheme"
-                               OnPreview="PreviewThemeAsync"
-                               OnSave="SaveThemeAsync"
-                               OnReset="ResetDefaultThemeAsync" />
-
-                <section class="hr-panel" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--hr-border);">
-                    <h3 style="margin:0 0 12px;font-size:.82rem;font-weight:700;color:var(--hr-text-muted);text-transform:uppercase;letter-spacing:.04em;">
-                        Portal &amp; App Utilities
-                    </h3>
-                    <div class="hr-master-grid">
-                        @foreach (var extra in HrMasterRegistry.ExtraEntries)
-                        {
-                            var extraHref = string.IsNullOrWhiteSpace(TenantKey)
-                                ? $"/hr/settings/masters/{extra.Key}"
-                                : $"/hr/{TenantKey}/settings/masters/{extra.Key}";
-                            <a class="hr-master-card" href="@extraHref" @onclick="CloseMenu">
-                                <span class="hr-master-card-icon" aria-hidden="true">@extra.Icon</span>
-                                <span class="hr-master-card-body">
-                                    <strong>@extra.Title</strong>
-                                    <small>@extra.Subtitle</small>
-                                </span>
-                            </a>
-                        }
-                        @{
-                            var emailHref = string.IsNullOrWhiteSpace(TenantKey)
-                                ? "/hr/settings/email-templates"
-                                : $"/hr/{TenantKey}/settings/email-templates";
-                        }
-                        <a class="hr-master-card" href="@emailHref" @onclick="CloseMenu">
-                            <span class="hr-master-card-icon" aria-hidden="true">✉️</span>
-                            <span class="hr-master-card-body">
-                                <strong>Email Templates &amp; Branding</strong>
-                                <small>Customize branded onboarding email &amp; APK link</small>
-                            </span>
-                        </a>
-                    </div>
-                </section>
             }
         </div>
     </div>

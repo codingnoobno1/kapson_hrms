@@ -84,6 +84,13 @@ public sealed class LeaveHolidayAdminDto
     /// <summary>Blank applies the holiday everywhere; a code limits it to one location.</summary>
     [StringLength(40)]
     public string? LocationCode { get; set; }
+
+    /// <summary>Null where the storage does not keep a type or description.</summary>
+    [StringLength(40)]
+    public string? HolidayType { get; set; }
+
+    [StringLength(500)]
+    public string? Description { get; set; }
 }
 
 /// <summary>The vocabulary the leave editor offers, so the UI does not invent its own.</summary>

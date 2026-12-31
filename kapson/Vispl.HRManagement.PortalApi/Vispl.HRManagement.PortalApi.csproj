@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <RootNamespace>Vispl.HRManagement.PortalApi</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Deliberately no reference to the DL/Identity projects: their EF migrations create other tables. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+    <EmbeddedResource Include="Database\schema-manifest.txt" LogicalName="schema-manifest.txt" />
+  </ItemGroup>
+
+</Project>

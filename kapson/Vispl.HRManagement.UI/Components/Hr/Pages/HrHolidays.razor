@@ -254,6 +254,8 @@
 
     private string ResolveHolidayType(LeaveHolidayAdminDto h)
     {
+        if (h.HolidayType is not null) return h.HolidayType;
+
         if (HolidayMeta.TryGetValue(HolidayKey(h.Date, h.LocationCode), out var meta) && !string.IsNullOrWhiteSpace(meta.Type))
         {
             return meta.Type;
@@ -286,6 +288,8 @@
 
     private string ResolveHolidayDescription(LeaveHolidayAdminDto h)
     {
+        if (h.Description is not null) return h.Description;
+
         if (HolidayMeta.TryGetValue(HolidayKey(h.Date, h.LocationCode), out var meta) && !string.IsNullOrWhiteSpace(meta.Description))
         {
             return meta.Description;
@@ -497,6 +501,8 @@
             var savedName = Editor.Name;
             var savedYear = Editor.Date.Year;
 
+            Editor.HolidayType = HolidayType;
+            Editor.Description = HolidayDesc;
             await LeaveConfig.SaveHolidayAsync(Editor);
             HolidayMeta[HolidayKey(Editor.Date, Editor.LocationCode)] = (HolidayType, HolidayDesc.Trim());
             Toast.Success($"Holiday \"{savedName}\" saved.");

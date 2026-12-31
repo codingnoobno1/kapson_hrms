@@ -80,7 +80,9 @@ public sealed record LeaveHolidayRecord(
     string TenantKey,
     DateOnly Date,
     string Name,
-    string? LocationCode);
+    string? LocationCode,
+    string? HolidayType = null,
+    string? Description = null);
 
 public sealed record LeaveCreditRecord(
     long Id,

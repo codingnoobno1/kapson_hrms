@@ -36,112 +36,106 @@ else
             </div>
         </Authorized>
         <NotAuthorized>
-            <div class="hr-login">
-                <aside class="hr-login-brand">
-                    <div class="hr-login-brand-heading">
-                        <div class="hr-brand-mark">
-                            <img src="/_content/Vispl.HRManagement.UI/images/hr-login/hr-logo.png"
-                                 alt="HR Management logo" />
+            <div class="hr-signin">
+                <aside class="hr-signin-brand">
+                    <svg class="hr-signin-shapes" viewBox="0 0 676 728" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                        <defs>
+                            <linearGradient id="hrSigninBand" gradientUnits="userSpaceOnUse" x1="676" y1="0" x2="60" y2="700">
+                                <stop offset="0" stop-color="#166ebf" />
+                                <stop offset="1" stop-color="#1657bf" />
+                            </linearGradient>
+                            <linearGradient id="hrSigninPill" gradientUnits="userSpaceOnUse" x1="220" y1="280" x2="0" y2="540">
+                                <stop offset="0" stop-color="#166abf" />
+                                <stop offset="1" stop-color="#165bbf" />
+                            </linearGradient>
+                        </defs>
+                        <path d="M595 205L-205 1005" stroke="url(#hrSigninBand)" stroke-width="438" stroke-linecap="round" />
+                        <path d="M180 320L-120 620" stroke="url(#hrSigninPill)" stroke-width="124" stroke-linecap="round" />
+                        <circle cx="737" cy="327" r="100" fill="#1673bf" />
+                        <circle cx="852" cy="557" r="185" fill="#1668bf" />
+                    </svg>
+
+                    <div class="hr-signin-brand-body">
+                        <div class="hr-signin-logo">
+                            <HrLogo />
+                            <div>
+                                <span class="hr-signin-product"><strong>HR</strong> Management</span>
+                                <span class="hr-signin-tagline">Employee Leave Status, Attendance &amp; Milestone Tracking System</span>
+                            </div>
                         </div>
-                        <div>
-                            <span class="hr-brand-eyebrow">WORKFORCE, CONNECTED</span>
-                            <h2>@(Client?.DisplayName ?? "HR Management")</h2>
-                        </div>
+
+                        @* Wording follows the client's Figma screen exactly. *@
+                        <h2><strong>Welcome back</strong><br />to you workspace</h2>
+                        <p>Manage your team, track attendance<br />process leaves and run your HR operations -<br />all in one place</p>
+
+                        <ul>
+                            <li>
+                                <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false"><rect x="8" y="7" width="12.5" height="14" rx="3.5" /><path d="M11.5 12.800h5.500M11.5 15.200h3.5" /></svg>
+                                Leave &amp; attendance tracking
+                            </li>
+                            <li>
+                                <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false"><circle cx="14" cy="11" r="3.6" /><path d="M8.3 20c.6-3.4 2.8-5.4 5.7-5.400s5.1 2 5.7 5.4" /></svg>
+                                Employee onboarding &amp; profiles
+                            </li>
+                            <li>
+                                <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false"><path d="M8.5 8.500v11.200h11.800M10.5 16.500l3-3 2 2 4-4M16.8 11.300h2.800v2.8" /></svg>
+                                Payroll &amp; analytics dashboard
+                            </li>
+                        </ul>
+
+                        <div class="hr-signin-dots" aria-hidden="true"><i></i><i></i><i></i></div>
                     </div>
-
-                    <div class="hr-login-slideshow" aria-label="HR Management highlights">
-                        <figure class="hr-login-slide hr-login-slide-one">
-                            <img src="/_content/Vispl.HRManagement.UI/images/hr-login/connected-workforce.png"
-                                 alt="A connected and collaborative workforce" />
-                            <figcaption>
-                                <strong>One workforce. One clear view.</strong>
-                                <span>Bring people, approvals and insights together.</span>
-                            </figcaption>
-                        </figure>
-
-                        <figure class="hr-login-slide hr-login-slide-two">
-                            <img src="/_content/Vispl.HRManagement.UI/images/hr-login/smooth-onboarding.png"
-                                 alt="An HR professional welcoming a new employee" />
-                            <figcaption>
-                                <strong>Make every first day exceptional.</strong>
-                                <span>Guide onboarding with clarity, trust and care.</span>
-                            </figcaption>
-                        </figure>
-
-                        <figure class="hr-login-slide hr-login-slide-three">
-                            <img src="/_content/Vispl.HRManagement.UI/images/hr-login/growth-journey.png"
-                                 alt="Employees progressing along their career journey" />
-                            <figcaption>
-                                <strong>Support every step forward.</strong>
-                                <span>Turn employee moments into lasting progress.</span>
-                            </figcaption>
-                        </figure>
-
-                        <div class="hr-login-slide-dots" aria-hidden="true">
-                            <span class="hr-login-slide-dot dot-one"></span>
-                            <span class="hr-login-slide-dot dot-two"></span>
-                            <span class="hr-login-slide-dot dot-three"></span>
-                        </div>
-                    </div>
-
-                    <p class="hr-login-brand-footnote">
-                        Attendance, leave, onboarding and workforce reporting in one secure workspace.
-                    </p>
                 </aside>
 
-                <section class="hr-login-panel">
-                    <span class="hr-kicker">SECURE SIGN IN</span>
-                    <h1>Sign in to your account</h1>
-                    <p>
-                        @if (Client is not null)
-                        {
-                            <text>You are signing in to <strong>@Client.DisplayName</strong>.</text>
-                        }
-                        else
-                        {
-                            <text>Use the HR credentials issued to you.</text>
-                        }
-                    </p>
-
-                    @if (ErrorMessage is not null)
-                    {
-                        <div class="hr-alert error">@ErrorMessage</div>
-                    }
-
-                    @if (SsoOptions.Value.Enabled && !string.IsNullOrWhiteSpace(SsoOptions.Value.Authority))
-                    {
-                        <div style="margin-bottom:18px;">
-                            <a class="hr-button" style="display:block;text-align:center;text-decoration:none;" href="@SsoLaunchHref">
-                                Sign in with @SsoOptions.Value.DisplayName →
-                            </a>
+                <section class="hr-signin-panel">
+                    <div class="hr-signin-form">
+                        <h1>Sign in to your account</h1>
+                        <p class="hr-signin-intro">Enter your credentials to access the HR portal</p>
+                        <div class="hr-signin-rule">
+                            @if (ErrorMessage is not null)
+                            {
+                                <span role="alert">@ErrorMessage</span>
+                            }
                         </div>
-                    }
 
-                    @if (!SsoOptions.Value.Enabled || SsoOptions.Value.AllowLocalFallbackLogin)
-                    {
-                        <form method="post" action="/identity/hr/login" class="hr-login-form">
-                            <AntiforgeryToken />
-                            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
-                            <input type="hidden" name="tenantKey" value="@TenantKey" />
+                        @if (SsoOptions.Value.Enabled && !string.IsNullOrWhiteSpace(SsoOptions.Value.Authority))
+                        {
+                            <a class="hr-signin-sso" href="@SsoLaunchHref">Sign in with @SsoOptions.Value.DisplayName →</a>
+                        }
 
-                            <label>
-                                User name
-                                <input name="userName" autocomplete="username" required autofocus />
-                            </label>
+                        @if (!SsoOptions.Value.Enabled || SsoOptions.Value.AllowLocalFallbackLogin)
+                        {
+                            <form method="post" action="/identity/hr/login">
+                                <AntiforgeryToken />
+                                <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                                <input type="hidden" name="tenantKey" value="@TenantKey" />
 
-                            <label>
-                                Password
-                                <input name="password" type="password" autocomplete="current-password" required />
-                            </label>
+                                <label for="hrSigninEmail">Employee email</label>
+                                <div class="hr-signin-field">
+                                    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x=".6" y="2.4" width="14.8" height="11.2" rx="1.5" /><path d="M1.2 3.200L8 9.600l6.8-6.4" /></svg>
+                                    <input id="hrSigninEmail" name="userName" inputmode="email" autocomplete="username" placeholder="you@vertex.com" required />
+                                </div>
 
-                            <button class="hr-button" type="submit">Sign in</button>
-                        </form>
-                    }
+                                <label for="hrSigninPassword">Password</label>
+                                <div class="hr-signin-field">
+                                    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="2" y="6" width="12" height="9.4" rx="1.8" /><path d="M4.9 6V4a3.1 3.1 0 0 1 6.2 0v2" /><circle cx="8" cy="10.7" r=".7" /></svg>
+                                    <input id="hrSigninPassword" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+                                </div>
 
-                    <p class="hr-login-note">
-                        This is the HR portal. Platform administration is at
-                        <a href="/admin">/admin</a> and uses a separate account.
-                    </p>
+                                <div class="hr-signin-options">
+                                    <label><input type="checkbox" name="keepSignedIn" value="true" /> Keep me signed in for 30 days</label>
+                                    @* The design gives no destination for this or the two policy labels below. *@
+                                    <span class="hr-signin-forgot">Forgot Password?</span>
+                                </div>
+
+                                <button type="submit">Sign In</button>
+                            </form>
+                        }
+
+                        <p class="hr-signin-help">Need access? contact your HR administrator or IT help desk to request an account or reset your credentials.</p>
+                        <p class="hr-signin-legal"><span>Protected by enterprise SSO .</span><span>Privacy policy .</span><span>Terms of use</span></p>
+                        <p class="hr-signin-copyright"><span>2026 Vertex Group .</span><span>All right reserved.</span></p>
+                    </div>
                 </section>
             </div>
         </NotAuthorized>
