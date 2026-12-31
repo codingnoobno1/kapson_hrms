@@ -31,6 +31,12 @@ public static class NotConnectedExtensions
     }
 }
 
+/// <summary>This site runs on its own, so there is no enterprise identity system to notify about joiners and leavers.</summary>
+public sealed class NoLifecycleEvents : IEnterpriseLifecyclePublisher
+{
+    public Task PublishAsync(EnterpriseLifecycleEventDto lifecycleEvent, CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
 /// <summary>The script describes one company and has no tenant table, so that company comes from settings.</summary>
 public sealed class SingleCompany(IConfiguration configuration) : ITenantRepository
 {

@@ -181,5 +181,22 @@ public sealed class EmployeeStore(Db db)
     public async Task<EmployeeRecord?> GetAsync(string tenantKey, long employeeId, CancellationToken cancellationToken) =>
         (await QueryAsync(tenantKey, new EmployeeQueryFilter(null, null, null, null, null), cancellationToken)).FirstOrDefault(item => item.Id == employeeId);
 
+    /// <summary>Assign Employees to Grade is the only caller so far, so only a changed grade is accepted.</summary>
+    public async Task<long> UpsertAsync(EmployeeRecord employee, CancellationToken cancellationToken)
+    {
+        var current = await GetAsync(employee.TenantKey, employee.Id, cancellationToken) ?? throw new InvalidOperationException("That employee no longer exists.");
+        if (current with { GradeCode = employee.GradeCode, UpdatedUtc = employee.UpdatedUtc } != employee)
+        {
+            throw new NotConnectedException();
+        }
+        var grade = (await db.QueryAsync("SELECT GradeNo, GradeShortName FROM dbo.Grade"))
+            .FirstOrDefault(row => MasterStore.CodeOf((string)row["GradeShortName"]!) == employee.GradeCode)?["GradeNo"] ?? throw new ArgumentException("Grade was not found.");
+        await db.ExecuteAsync("UPDATE dbo.Employee SET GradeNo = @grade WHERE EmployeeNo = @id", ("@grade", grade), ("@id", employee.Id));
+        return employee.Id;
+    }
+
+    /// <summary>The script has no timeline table; its trigger on dbo.Employee records every change in audit.AuditLog.</summary>
+    public Task AddTimelineAsync(EmployeeTimelineRecord entry, CancellationToken cancellationToken) => Task.CompletedTask;
+
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

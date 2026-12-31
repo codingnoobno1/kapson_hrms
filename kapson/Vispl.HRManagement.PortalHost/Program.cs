@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
+using Vispl.HRManagement.BM.ITF.Admin;
+using Vispl.HRManagement.BM.ITF.Shared;
 using Vispl.HRManagement.BM.Shared;
 using Vispl.HRManagement.Contracts.Admin;
 using Vispl.HRManagement.DL.ITF.Admin;
@@ -36,6 +38,14 @@ builder.Services.AddSingleton<IDesignationRepository, DesignationStore>();
 builder.Services.AddSingleton(services => PartialProxy.Create<ILeaveRepository>(new LeaveStore(services.GetRequiredService<Db>())));
 builder.Services.AddSingleton(services => PartialProxy.Create<IShiftRepository>(new ShiftStore(services.GetRequiredService<Db>())));
 builder.Services.AddSingleton(services => PartialProxy.Create<IEmployeeRepository>(new EmployeeStore(services.GetRequiredService<Db>())));
+builder.Services.AddSingleton<FileStore>();
+builder.Services.AddSingleton<IMediaStorage>(services => services.GetRequiredService<FileStore>());
+builder.Services.AddSingleton<IMediaAssetRepository>(services => services.GetRequiredService<FileStore>());
+builder.Services.AddSingleton<ISensitiveValueProtector, PlainValueProtector>();
+builder.Services.AddSingleton<IEmployeeWorkspaceRepository, WorkspaceStore>();
+builder.Services.AddSingleton<IEnterpriseLifecyclePublisher, NoLifecycleEvents>();
+builder.Services.AddSingleton(_ => PartialProxy.Create<IGradeSalaryRepository>(new NoGradeSalaries()));
+builder.Services.AddSingleton(_ => PartialProxy.Create<IBankAccountRepository>(new NoCompanyAccounts()));
 builder.Services.AddHrManagementBusiness();
 builder.Services.AddNotConnected();
 
@@ -109,7 +119,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 // The shared UI also contains the admin, career and employee sites; only the HR portal is served here.
-string[] served = ["/hr", "/identity/hr", "/_blazor", "/_framework", "/_content", "/health", "/Error"];
+string[] served = ["/hr", "/identity/hr", "/_blazor", "/_framework", "/_content", "/media", "/health", "/Error"];
 app.Use((context, next) =>
 {
     if (context.Request.Path == "/")
@@ -178,6 +188,17 @@ app.MapPost("/identity/hr/logout", async (HttpContext context) =>
 {
     await context.SignOutAsync(Accounts.Scheme);
     return Results.Redirect("/hr");
+}).RequireAuthorization();
+
+app.MapGet("/media/{id:long}", async (long id, HttpContext context, FileStore files) =>
+{
+    if (files.Find(id) is not { } file)
+    {
+        return Results.NotFound();
+    }
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    context.Response.Headers.CacheControl = "private, no-store";
+    return Results.File(await files.OpenReadAsync(file.StoragePath), file.ContentType);
 }).RequireAuthorization();
 
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();

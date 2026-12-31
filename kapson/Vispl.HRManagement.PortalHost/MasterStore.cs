@@ -512,7 +512,7 @@ public sealed class MasterStore(Db db) : IMasterOptionRepository
         ? []
         : JsonSerializer.Deserialize<Dictionary<string, string?>>(json)!.ToDictionary(pair => pair.Key, pair => string.IsNullOrWhiteSpace(pair.Value) ? null : pair.Value.Trim());
 
-    private static string BloodGroupCode(string name) => CodeOf(name.Replace("+", "_POS").Replace("-", "_NEG"));
+    public static string BloodGroupCode(string name) => CodeOf(name.Replace("+", "_POS").Replace("-", "_NEG"));
 
     public static string CodeOf(string name) => UI.Components.Hr.Shared.MasterFormHelper.GenerateCode(name, 80);
 
