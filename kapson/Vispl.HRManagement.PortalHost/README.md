@@ -4,7 +4,12 @@ Runs the existing HR portal UI (`Vispl.HRManagement.UI`) on the approved SQL scr
 or alters tables, and refuses to start if any table or column differs from the script. Screens whose storage has not
 been written for this schema yet report that they are not connected.
 
-Connected so far: sign-in, sign-out and change password (`dbo.Users`, `dbo.Roles`). `Admin` and `HR_Manager` can sign in.
+Connected so far: sign-in, sign-out and change password (`dbo.Users`, `dbo.Roles`), and every master screen except Link
+Allowances / Deductions With Grade. `Admin` and `HR_Manager` can sign in.
+
+Values the schema cannot hold are refused with a message, never dropped: Sub Category on document categories, Leave Allowed
+(Per Month) other than 0 on grades, Break 2 and Break Grace Time on shifts, notes on shift assignments, holidays for one
+location, the holiday type Restricted, the rounding mode No Rounding, and display order for lists without a DisplayOrder column.
 
 ## First-time setup
 
