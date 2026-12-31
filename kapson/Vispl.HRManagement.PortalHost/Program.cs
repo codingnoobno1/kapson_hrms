@@ -6,6 +6,7 @@ using Microsoft.Data.SqlClient;
 using Vispl.HRManagement.BM.Shared;
 using Vispl.HRManagement.Contracts.Admin;
 using Vispl.HRManagement.DL.ITF.Admin;
+using Vispl.HRManagement.DL.ITF.Employee;
 using Vispl.HRManagement.DL.ITF.Workforce;
 using Vispl.HRManagement.PortalApi;
 using Vispl.HRManagement.PortalHost;
@@ -33,6 +34,8 @@ builder.Services.AddSingleton<IUserThemePreferenceRepository, DefaultThemeOnly>(
 builder.Services.AddSingleton<IMasterOptionRepository, MasterStore>();
 builder.Services.AddSingleton<IDesignationRepository, DesignationStore>();
 builder.Services.AddSingleton(services => PartialProxy.Create<ILeaveRepository>(new LeaveStore(services.GetRequiredService<Db>())));
+builder.Services.AddSingleton(services => PartialProxy.Create<IShiftRepository>(new ShiftStore(services.GetRequiredService<Db>())));
+builder.Services.AddSingleton(services => PartialProxy.Create<IEmployeeRepository>(new EmployeeStore(services.GetRequiredService<Db>())));
 builder.Services.AddHrManagementBusiness();
 builder.Services.AddNotConnected();
 

@@ -41,6 +41,9 @@ public sealed class ShiftDefinitionAdminDto
     /// <summary>Employees currently assigned. Shown so a shift is not edited blind.</summary>
     public int AssignedCount { get; set; }
 
+    /// <summary>The form's own timing fields. Null where the storage does not keep them.</summary>
+    public ShiftTimingDto? Timing { get; set; }
+
     /// <summary>Paid minutes implied by the times and break — computed, never entered.</summary>
     public int ExpectedMinutes
     {
@@ -77,6 +80,20 @@ public sealed class ShiftDefinitionAdminDto
         Saturday = char.ToUpperInvariant(mask[6]) == 'Y';
     }
 }
+
+public sealed record ShiftTimingDto(
+    string Period,
+    int FullDayMinutes,
+    int HalfDayMinutes,
+    TimeOnly? BreakFrom,
+    TimeOnly? BreakTo,
+    TimeOnly? MealFrom,
+    TimeOnly? MealTo,
+    int MealGraceMinutes,
+    int DayOutGraceMinutes,
+    int DayOutExtraMinutes,
+    int BreakGraceMinutes = 0,
+    bool HasBreak2 = false);
 
 public sealed record ShiftAssignmentAdminDto(
     long Id,

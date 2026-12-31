@@ -5339,3 +5339,23 @@ html[data-hr-dark="true"] .hr-tip-box.warn {
 .hr-mega-menu-tabs { gap: 8px; padding: 24px 20px 0; border-bottom: 2px solid #dcdcdc; align-items: flex-end; }
 .hr-mega-menu-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 47px; padding: 10px 24px; border-radius: 12px 12px 0 0; background: #f0f0f0; color: #111; font-size: 1.05rem; font-weight: 700; }
 .hr-mega-menu-close { align-self: flex-start; font-size: 1.2rem; }
+
+/* Page frame, from the client's Figma S04, S05 and M01 screens. */
+.hr-sidebar { padding: 8px 0 6px; }
+.hr-sidebar-toggle { margin: 4px 0 6px 5px; }
+.hr-sidebar-group { padding: 0 0 6px; border-top: 0; }
+.hr-sidebar-caption { padding: 9px 9px 5px; }
+.hr-sidebar-link { box-sizing: border-box; min-height: 36px; padding: 6px 6px 6px 7px; gap: 8px; border-left-width: 2px; font-size: .82rem; white-space: nowrap; }
+.hr-sidebar.collapsed .hr-sidebar-group { padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, .3); }
+.hr-topbar { margin-top: 10px; padding: 14px 18px; gap: 18px; }
+.hr-topbar-who strong { white-space: nowrap; }
+.hr-title-blue { font-size: 1.25rem; }
+.hr-breadcrumb { color: #111 !important; }
+.hr-breadcrumb strong { font-weight: 700; color: #111; }
+html[data-hr-dark="true"] .hr-breadcrumb, html[data-hr-dark="true"] .hr-breadcrumb strong { color: var(--hr-text) !important; }
+.hr-master-card-icon { font-size: 1rem; }
+@media (min-width: 1000px) {
+    .hr-mega-menu { top: 2vh; right: 1.1vw; left: auto; width: 77.4vw; max-height: 96vh; min-height: min(96vh, 771px); margin: 0; border-radius: 4px; }
+    .hr-master-columns { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .hr-mega-menu .hr-master-card { padding: 9px 8px; gap: 6px; }
+}

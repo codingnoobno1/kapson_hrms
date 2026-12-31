@@ -12,7 +12,8 @@ public sealed record ShiftDefinitionRecord(
     string WorkingDays,
     bool CrossesMidnight,
     bool IsDefault,
-    bool IsActive)
+    bool IsActive,
+    ShiftTimingRecord? Timing = null)
 {
     /// <summary>Paid minutes: the span less the unpaid break, midnight handled.</summary>
     public int ExpectedMinutes
@@ -32,6 +33,21 @@ public sealed record ShiftDefinitionRecord(
         WorkingDays.Length == 7 &&
         char.ToUpperInvariant(WorkingDays[(int)day]) == 'Y';
 }
+
+/// <summary>The shift form's own fields. Null where the storage keeps only the fields above.</summary>
+public sealed record ShiftTimingRecord(
+    string Period,
+    int FullDayMinutes,
+    int HalfDayMinutes,
+    TimeOnly? BreakFrom,
+    TimeOnly? BreakTo,
+    TimeOnly? MealFrom,
+    TimeOnly? MealTo,
+    int MealGraceMinutes,
+    int DayOutGraceMinutes,
+    int DayOutExtraMinutes,
+    int BreakGraceMinutes = 0,
+    bool HasBreak2 = false);
 
 public sealed record ShiftAssignmentRecord(
     long Id,

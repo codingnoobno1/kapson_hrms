@@ -137,10 +137,10 @@
                             var breakWindow = ResolveBreakWindow(s);
                             <tr>
                                 <td class="hr-col-narrow">@(i + 1)</td>
-                                <td>@(s.CrossesMidnight ? "Night-Morning" : "Morning-Night")</td>
+                                <td>@PeriodOf(s)</td>
                                 <td><strong>@s.Name</strong></td>
-                                <td>@s.ExpectedMinutes</td>
-                                <td>@(s.ExpectedMinutes / 2)</td>
+                                <td>@FullDayOf(s)</td>
+                                <td>@HalfDayOf(s)</td>
                                 <td>@s.StartTime.ToString("h:mm tt")</td>
                                 <td>@($"{s.GraceMinutes} Min")</td>
                                 <td>@breakWindow.From</td>
@@ -427,8 +427,16 @@
         }
     }
 
+    private static string PeriodOf(ShiftDefinitionAdminDto s) => s.Timing?.Period ?? (s.CrossesMidnight ? "Night-Morning" : "Morning-Night");
+
+    private static int FullDayOf(ShiftDefinitionAdminDto s) => s.Timing?.FullDayMinutes ?? s.ExpectedMinutes;
+
+    private static int HalfDayOf(ShiftDefinitionAdminDto s) => s.Timing?.HalfDayMinutes ?? s.ExpectedMinutes / 2;
+
     private (string From, string To) ResolveBreakWindow(ShiftDefinitionAdminDto s)
     {
+        if (s.Timing is { } timing) return (timing.BreakFrom?.ToString("h:mm tt") ?? "—", timing.BreakTo?.ToString("h:mm tt") ?? "—");
+
         if (ShiftTimingMeta.TryGetValue(s.Code, out var meta) && (meta.BreakFrom.HasValue || meta.BreakTo.HasValue))
         {
             return (meta.BreakFrom?.ToString("h:mm tt") ?? "—", meta.BreakTo?.ToString("h:mm tt") ?? "—");
@@ -438,6 +446,8 @@
 
     private (string From, string To) ResolveMealWindow(ShiftDefinitionAdminDto s)
     {
+        if (s.Timing is { } timing) return (timing.MealFrom?.ToString("h:mm tt") ?? "—", timing.MealTo?.ToString("h:mm tt") ?? "—");
+
         if (ShiftTimingMeta.TryGetValue(s.Code, out var meta) && (meta.MealFrom.HasValue || meta.MealTo.HasValue))
         {
             return (meta.MealFrom?.ToString("h:mm tt") ?? "—", meta.MealTo?.ToString("h:mm tt") ?? "—");
@@ -526,10 +536,10 @@
             return (IReadOnlyList<string?>)
             [
                 (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                s.CrossesMidnight ? "Night-Morning" : "Morning-Night",
+                PeriodOf(s),
                 s.Name,
-                s.ExpectedMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                (s.ExpectedMinutes / 2).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                FullDayOf(s).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                HalfDayOf(s).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 s.StartTime.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture),
                 $"{s.GraceMinutes} Min",
                 bw.From,
@@ -580,13 +590,17 @@
         SaveError = null;
         FieldErrors.Clear();
         _codeManuallyEdited = true;
-        ShiftPeriod = s.CrossesMidnight ? "Night-Morning" : "Morning-Night";
+        ShiftPeriod = PeriodOf(s);
         DayInStr = s.StartTime.ToString("HH:mm");
         DayOutStr = s.EndTime.ToString("HH:mm");
-        FullDayMin = s.ExpectedMinutes;
-        HalfDayMin = s.ExpectedMinutes / 2;
-        MealMin = s.BreakMinutes;
-        Break1Min = 0; Break2Min = 0;
+        FullDayMin = FullDayOf(s);
+        HalfDayMin = HalfDayOf(s);
+        Break1From = s.Timing?.BreakFrom; Break1To = s.Timing?.BreakTo; Break1Grace = 0;
+        Break1Min = Break1From is { } breakFrom && Break1To is { } breakTo ? (int)(breakTo - breakFrom).TotalMinutes : 0;
+        MealFrom = s.Timing?.MealFrom; MealTo = s.Timing?.MealTo; MealGrace = s.Timing?.MealGraceMinutes ?? 0;
+        MealMin = s.BreakMinutes - Break1Min;
+        Break2From = null; Break2To = null; Break2Min = 0; Break2Grace = 0;
+        DayOutGrace = s.Timing?.DayOutGraceMinutes ?? 0; DayOutExtra = s.Timing?.DayOutExtraMinutes ?? 0;
         Editor = new ShiftDefinitionAdminDto
         {
             Id = s.Id, TenantKey = s.TenantKey, Code = s.Code, Name = s.Name,
@@ -594,7 +608,7 @@
             GraceMinutes = s.GraceMinutes, Monday = s.Monday, Tuesday = s.Tuesday,
             Wednesday = s.Wednesday, Thursday = s.Thursday, Friday = s.Friday,
             Saturday = s.Saturday, Sunday = s.Sunday, CrossesMidnight = s.CrossesMidnight,
-            IsDefault = s.IsDefault, IsActive = s.IsActive
+            IsDefault = s.IsDefault, IsActive = s.IsActive, Timing = s.Timing
         };
         _focusEditorPending = true;
     }
@@ -642,6 +656,7 @@
         Sunday = doomed.Sunday,
         CrossesMidnight = doomed.CrossesMidnight,
         IsDefault = doomed.IsDefault,
+        Timing = doomed.Timing,
         IsActive = false
     }), "marked inactive");
 
@@ -792,9 +807,11 @@
 
             if (TimeOnly.TryParse(DayInStr, out var tin)) Editor.StartTime = tin;
             if (TimeOnly.TryParse(DayOutStr, out var tout)) Editor.EndTime = tout;
-            Editor.CrossesMidnight = ShiftPeriod == "Night-Morning";
+            Editor.CrossesMidnight = ShiftPeriod == "Night-Morning" || (ShiftPeriod == "Rotational" && Editor.EndTime <= Editor.StartTime);
             Editor.BreakMinutes = Math.Max(0, Break1Min + MealMin + Break2Min);
 
+            Editor.Timing = new ShiftTimingDto(ShiftPeriod, FullDayMin, HalfDayMin, Break1From, Break1To, MealFrom, MealTo, MealGrace, DayOutGrace, DayOutExtra,
+                Break1Grace, Break2From is not null || Break2To is not null || Break2Min > 0 || Break2Grace > 0);
             await Shifts.SaveDefinitionAsync(Editor);
             ShiftTimingMeta[Editor.Code] = (Break1From, Break1To, MealFrom, MealTo);
             if (!Editor.IsActive) ShowInactive = true;

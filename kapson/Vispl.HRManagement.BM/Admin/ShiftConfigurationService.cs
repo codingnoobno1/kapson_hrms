@@ -109,7 +109,12 @@ public sealed class ShiftConfigurationService(
             mask,
             definition.CrossesMidnight,
             definition.IsDefault,
-            definition.IsActive);
+            definition.IsActive,
+            definition.Timing is { } timing
+                ? new ShiftTimingRecord(timing.Period, timing.FullDayMinutes, timing.HalfDayMinutes, timing.BreakFrom, timing.BreakTo,
+                    timing.MealFrom, timing.MealTo, timing.MealGraceMinutes, timing.DayOutGraceMinutes, timing.DayOutExtraMinutes,
+                    timing.BreakGraceMinutes, timing.HasBreak2)
+                : null);
 
         return await shifts.UpsertDefinitionAsync(record, cancellationToken);
     }
@@ -263,7 +268,12 @@ public sealed class ShiftConfigurationService(
             GraceMinutes = definition.GraceMinutes,
             CrossesMidnight = definition.CrossesMidnight,
             IsDefault = definition.IsDefault,
-            IsActive = definition.IsActive
+            IsActive = definition.IsActive,
+            Timing = definition.Timing is { } timing
+                ? new ShiftTimingDto(timing.Period, timing.FullDayMinutes, timing.HalfDayMinutes, timing.BreakFrom, timing.BreakTo,
+                    timing.MealFrom, timing.MealTo, timing.MealGraceMinutes, timing.DayOutGraceMinutes, timing.DayOutExtraMinutes,
+                    timing.BreakGraceMinutes, timing.HasBreak2)
+                : null
         };
 
         dto.ApplyWorkingDaysMask(definition.WorkingDays);

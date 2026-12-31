@@ -184,7 +184,7 @@
                 DateTimeStyles.RoundtripKind, out var loginUtc))
         {
             _lastLogin = TimeZoneInfo.ConvertTime(loginUtc, _tenantZone)
-                .ToString("MMM d, yyyy, h:mm tt", CultureInfo.InvariantCulture);
+                .ToString("MMM d, h:mm tt", CultureInfo.InvariantCulture);
         }
     }
 

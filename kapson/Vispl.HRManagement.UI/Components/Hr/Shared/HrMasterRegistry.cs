@@ -109,7 +109,7 @@ public static class HrMasterRegistry
     [
         // Employee Masters
         HrMasterEntry.Dedicated("designation", "Designation", "Manage job designations", "🔤", EmployeeMasters),
-        HrMasterEntry.Generic("department-sub-department", "Department & Sub Department", "Configure department structure", "🏛️", EmployeeMasters, MasterCategories.Department)
+        HrMasterEntry.Generic("department-sub-department", "Department & Sub Department", "Configure department structure", "🏢", EmployeeMasters, MasterCategories.Department)
             .WithColumns("Department", parentLabel: "Parent Department"),
         HrMasterEntry.Generic("gender", "Gender", "Configure gender categories", "👥", EmployeeMasters, MasterCategories.Gender)
             .WithColumns("Gender", description: true),
@@ -137,22 +137,22 @@ public static class HrMasterRegistry
             .WithColumns("Leaving Reason", description: true),
 
         // Personal & Demographics
-        HrMasterEntry.Generic("marital-status", "Marital Status", "Configure marital status options", "🎎", PersonalAndDemographics, MasterCategories.MaritalStatus)
+        HrMasterEntry.Generic("marital-status", "Marital Status", "Configure marital status options", "🏭", PersonalAndDemographics, MasterCategories.MaritalStatus)
             .WithColumns("Marital Status", description: true),
-        HrMasterEntry.Generic("relation", "Relation", "Configure family relationships", "🧍", PersonalAndDemographics, MasterCategories.Relation),
+        HrMasterEntry.Generic("relation", "Relation", "Configure family relationships", "👸", PersonalAndDemographics, MasterCategories.Relation),
 
         // Organization & Location
-        HrMasterEntry.Generic("division-office-location", "Division/Office Location", "Configure office divisions and locations", "🎎", OrganizationAndLocation, MasterCategories.Division)
+        HrMasterEntry.Generic("division-office-location", "Division/Office Location", "Configure office divisions and locations", "🏭", OrganizationAndLocation, MasterCategories.Division)
             .WithColumns("Division"),
         HrMasterEntry.Generic("country", "Country", "Manage country data", "🏳️", OrganizationAndLocation, MasterCategories.Country),
         HrMasterEntry.Generic("state", "State", "Manage state/province data", "🗺️", OrganizationAndLocation, MasterCategories.State)
             .WithColumns("State", parentLabel: "Country", description: true),
-        HrMasterEntry.Generic("city", "City", "Manage city data", "🌆", OrganizationAndLocation, MasterCategories.City)
+        HrMasterEntry.Generic("city", "City", "Manage city data", "🏙️", OrganizationAndLocation, MasterCategories.City)
             .WithColumns("City", parentLabel: "State"),
         HrMasterEntry.Dedicated("state-city-link", "State City Link", "Link states with cities", "🔗", OrganizationAndLocation),
 
         // Document Management
-        HrMasterEntry.Generic("document-category", "Document Category", "Manage document categories & subcategories", "📂", DocumentManagement, MasterCategories.DocumentCategory)
+        HrMasterEntry.Generic("document-category", "Document Category", "Manage document categories & subcategories", "📁", DocumentManagement, MasterCategories.DocumentCategory)
             .WithColumns("Category", description: true),
 
         // Other
