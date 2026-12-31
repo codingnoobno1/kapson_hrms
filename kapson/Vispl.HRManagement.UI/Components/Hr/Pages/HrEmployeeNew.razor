@@ -821,7 +821,7 @@
                                 <label class="emp-field @(HasErr("Account Number") ? "invalid" : null)">
                                     <span class="emp-label">Account Number</span>
                                     <input type="text" inputmode="numeric" maxlength="18"
-                                           placeholder="@(string.IsNullOrWhiteSpace(Model.Bank.MaskedAccountNumber) ? "9–18 digit account number" : $"Saved {Model.Bank.MaskedAccountNumber}")"
+                                           placeholder="@(string.IsNullOrWhiteSpace(Model.Bank.MaskedAccountNumber) ? null : $"Saved {Model.Bank.MaskedAccountNumber}")"
                                            value="@Model.Bank.AccountNumber"
                                            @oninput='e => Model.Bank.AccountNumber = DigitsOnlyFor("Account Number", e.Value, 18)'
                                            @onblur='() => Touch("Account Number")' />
@@ -830,7 +830,7 @@
 
                                 <label class="emp-field @(HasErr("IFSC Code") ? "invalid" : null)">
                                     <span class="emp-label">IFSC Code</span>
-                                    <input type="text" maxlength="11" placeholder="HDFC0001234"
+                                    <input type="text" maxlength="11"
                                            value="@Model.Bank.Ifsc"
                                            @oninput='e => { Model.Bank.Ifsc = UpperAlnum(e.Value, 11); Touch("IFSC Code"); }'
                                            @onblur='() => Touch("IFSC Code")' />
@@ -959,8 +959,7 @@
                                            value="@Model.PfEsi.UanNumber"
                                            @oninput='e => Model.PfEsi.UanNumber = DigitsOnlyFor("UAN Number", e.Value, 12)'
                                            @onblur='() => Touch("UAN Number")'
-                                           disabled="@(!Model.PfEsi.PfApplicable)"
-                                           placeholder="12-digit UAN" />
+                                           disabled="@(!Model.PfEsi.PfApplicable)" />
                                     @if (FieldError("UAN Number") is { } errUan) { <span class="emp-field-err">@errUan</span> }
                                 </label>
 
@@ -991,8 +990,7 @@
                                            value="@Model.PfEsi.EsiNumber"
                                            @oninput='e => Model.PfEsi.EsiNumber = DigitsOnlyFor("ESI Number", e.Value, 17)'
                                            @onblur='() => Touch("ESI Number")'
-                                           disabled="@(!Model.PfEsi.EsiApplicable)"
-                                           placeholder="10 or 17-digit ESI" />
+                                           disabled="@(!Model.PfEsi.EsiApplicable)" />
                                     @if (FieldError("ESI Number") is { } errEsi) { <span class="emp-field-err">@errEsi</span> }
                                 </label>
 
@@ -1589,6 +1587,7 @@
             else
             {
                 Model = await Workspace.GetNewTemplateAsync(caller);
+                Model.Bank.AccountType = string.Empty; // The design starts on "Select".
                 UploadedPhotoName = null;
                 if (!string.IsNullOrWhiteSpace(PresetManagerId) &&
                     AllEmployees.FirstOrDefault(e => e.EmployeeId == PresetManagerId) is { } presetManager)

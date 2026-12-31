@@ -159,6 +159,10 @@ public sealed class WorkspaceStore(Db db, FileStore files) : IEmployeeWorkspaceR
                 AccountType = (string)bank["AccountType"]! == "Current" ? BankAccountTypes.Current : BankAccountTypes.Savings
             };
         }
+        else
+        {
+            result.Bank.AccountType = "";
+        }
         result.Bank.SalaryFormat = e["PaymentType"] as string;
 
         if ((await Db.QueryAsync(connection, null, """
@@ -452,6 +456,7 @@ public sealed class WorkspaceStore(Db db, FileStore files) : IEmployeeWorkspaceR
             ["AccountType"] = bank.AccountType switch
             {
                 BankAccountTypes.Savings => "Saving", BankAccountTypes.Current => "Current",
+                null or "" => throw new ArgumentException("Bank Details: select an Account Type."),
                 _ => throw new ArgumentException("Bank Details: the database allows only Savings or Current accounts.")
             }
         };

@@ -209,8 +209,8 @@
             segments.RemoveAt(0);
         }
 
-        // The Figma master screens keep Dashboard selected.
-        if (item.Suffix == "dashboard" && segments.FirstOrDefault() == "settings")
+        // The Figma master and employee screens keep Dashboard selected.
+        if (item.Suffix == "dashboard" && segments.FirstOrDefault() is "settings" or "employees" or "people")
         {
             return true;
         }
