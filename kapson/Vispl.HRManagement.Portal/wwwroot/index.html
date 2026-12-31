@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kapson HR Portal</title>
+  <link rel="stylesheet" href="styles.css?v=20261231-1" />
+  <script src="/config.js"></script>
+</head>
+<body>
+  <!-- LOGIN VIEW -->
+  <section id="loginView" class="login-shell">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-badge">HR</div>
+        <div>
+          <h1>Kapson HR Portal</h1>
+          <p>Lightweight decoupled frontend over standalone REST API</p>
+        </div>
+      </div>
+
+      <div id="loginHealth" class="health-banner">
+        <span><span id="loginHealthDot" class="health-dot"></span><span id="loginHealthText">Checking backend API…</span></span>
+        <code id="loginApiUrl" style="font-size:.74rem;color:#475569;"></code>
+      </div>
+
+      <div id="loginError" class="alert err hidden"></div>
+
+      <form id="loginForm">
+        <div class="field">
+          <label for="userName">Username</label>
+          <input id="userName" type="text" autocomplete="username" placeholder="hrdev" required />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" placeholder="Enter password" required />
+        </div>
+        <button id="loginBtn" type="submit" class="btn btn-primary btn-block">Sign In to HR Portal</button>
+      </form>
+
+      <div class="dev-hint">
+        <span>Dev HR account: <strong>hrdev</strong> / <code>HrDev@2026!</code></span>
+        <button id="fillDevBtn" type="button" class="btn btn-ghost btn-sm">Fill</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- APP SHELL -->
+  <div id="appShell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <div class="brand-badge">HR</div>
+        <div>
+          <strong>Kapson HR</strong>
+          <small>HR API Portal</small>
+        </div>
+      </div>
+      <button class="nav-btn active" data-view="dashboard">📊 Dashboard</button>
+      <button class="nav-btn" data-view="employees">👥 Employees</button>
+      <button class="nav-btn" data-view="leave">🗓️ Leave &amp; Attendance</button>
+      <button class="nav-btn" data-view="masters">⚙️ Masters &amp; Designations</button>
+      <button class="nav-btn" data-view="recruitment">💼 Recruitment</button>
+      <button class="nav-btn" data-view="backend">🔌 Backend &amp; Migrations</button>
+      <div class="sidebar-foot">
+        Backend REST API
+        <code id="sidebarApiUrl">http://localhost:7000</code>
+      </div>
+    </aside>
+
+    <header class="topbar">
+      <div class="topbar-left">
+        <h2 id="viewTitle">HR Dashboard</h2>
+        <small id="viewSubtitle">Live data from Vispl.HRManagement.ApiHost</small>
+      </div>
+      <div class="topbar-right">
+        <button id="refreshBtn" type="button" class="btn btn-ghost btn-sm">↻ Refresh</button>
+        <div class="user-chip">
+          <span id="userDisplay">HR User</span>
+          <span id="userTenant" class="pill info">kapson</span>
+        </div>
+        <button id="logoutBtn" type="button" class="btn btn-ghost btn-sm">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <div id="globalAlert" class="alert err hidden"></div>
+
+      <!-- DASHBOARD -->
+      <section id="view-dashboard" class="view">
+        <div id="kpiGrid" class="kpi-grid"></div>
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head"><h3>🎂 Birthdays &amp; Anniversaries</h3></div>
+            <div id="momentsList">Loading…</div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>📅 Upcoming Events &amp; Holidays</h3></div>
+            <div id="eventsList">Loading…</div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>📋 Attendance Overview</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Employee</th><th>Department</th><th>Designation</th><th>Present</th><th>Absent</th><th>On Leave</th><th>Rate</th></tr>
+              </thead>
+              <tbody id="attendanceOverviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- EMPLOYEES -->
+      <section id="view-employees" class="view hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Employee Directory</h3>
+            <div class="toolbar">
+              <input id="empSearch" type="search" placeholder="Search name, code, email…" />
+              <select id="empDeptFilter"><option value="">All Departments</option></select>
+              <button id="empSearchBtn" type="button" class="btn btn-primary btn-sm">Search</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Location</th><th>Grade</th><th>Email</th><th>Joined</th></tr>
+              </thead>
+              <tbody id="employeesBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- LEAVE & ATTENDANCE -->
+      <section id="view-leave" class="view hidden">
+        <div class="panel">
+          <div class="panel-head"><h3>⏳ Pending Leave Approvals</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Employee</th><th>Leave Type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="leaveApprovalsBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head"><h3>⏰ Late Arrivals</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Employee</th><th>Department</th><th>In Time</th><th>Late By</th></tr></thead>
+                <tbody id="lateArrivalsBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>⚠️ Miss Punch</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Employee</th><th>Department</th><th>Date</th><th>Issue</th></tr></thead>
+                <tbody id="missPunchBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MASTERS & DESIGNATIONS -->
+      <section id="view-masters" class="view hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <h3 id="mastersTitle">App Configuration Masters</h3>
+            <div class="toolbar">
+              <input id="masterSearch" type="search" placeholder="Filter rows…" />
+              <button id="addMasterBtn" type="button" class="btn btn-primary btn-sm">+ Add New</button>
+            </div>
+          </div>
+          <div id="masterTabs" class="tabs-bar"></div>
+          <div class="table-wrap">
+            <table>
+              <thead id="mastersHead"></thead>
+              <tbody id="mastersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- RECRUITMENT -->
+      <section id="view-recruitment" class="view hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Open Positions &amp; Pipeline</h3>
+            <span id="publicCareersBadge" class="pill info">Public API: …</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Position</th><th>Department</th><th>Location</th><th>Applied</th><th>New</th><th>In Progress</th><th>Hired</th><th>Rejected</th></tr>
+              </thead>
+              <tbody id="recruitmentBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- BACKEND & MIGRATIONS -->
+      <section id="view-backend" class="view hidden">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head"><h3>🩺 Backend Readiness (/health/ready)</h3></div>
+            <pre id="healthReadyJson" style="margin:0;font-size:.8rem;background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow:auto;"></pre>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>🗄️ EF Core Migrations (/health/migrations)</h3></div>
+            <pre id="healthMigrationsJson" style="margin:0;font-size:.8rem;background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow:auto;"></pre>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>🔌 Standalone Backend API Index (GET /)</h3></div>
+          <pre id="backendIndexJson" style="margin:0;font-size:.8rem;background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow:auto;"></pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="modalTitle">Add Item</h3>
+        <button id="modalCloseBtn" type="button" class="modal-close" aria-label="Close">✕</button>
+      </div>
+      <form id="modalForm">
+        <div id="modalBody" class="modal-body"></div>
+        <div class="modal-foot">
+          <button id="modalCancelBtn" type="button" class="btn btn-ghost btn-sm">Cancel</button>
+          <button id="modalSaveBtn" type="submit" class="btn btn-primary btn-sm">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js?v=20261231-1"></script>
+</body>
+</html>

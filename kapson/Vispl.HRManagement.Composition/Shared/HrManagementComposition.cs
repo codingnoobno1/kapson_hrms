@@ -102,6 +102,14 @@ public static class HrManagementComposition
         var seedDataPath = Path.IsPathRooted(configuredPath)
             ? configuredPath
             : Path.Combine(application.Environment.ContentRootPath, configuredPath);
+        if (!Directory.Exists(seedDataPath))
+        {
+            var baseDirPath = Path.Combine(AppContext.BaseDirectory, configuredPath);
+            if (Directory.Exists(baseDirPath))
+            {
+                seedDataPath = baseDirPath;
+            }
+        }
 
         await using var scope = application.Services.CreateAsyncScope();
         var initializer = scope.ServiceProvider.GetRequiredService<HrManagementDatabaseInitializer>();
