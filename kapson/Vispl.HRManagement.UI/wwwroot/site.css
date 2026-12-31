@@ -5359,3 +5359,15 @@ html[data-hr-dark="true"] .hr-breadcrumb, html[data-hr-dark="true"] .hr-breadcru
     .hr-master-columns { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     .hr-mega-menu .hr-master-card { padding: 9px 8px; gap: 6px; }
 }
+
+/* Employee tabs, from the client's Figma E01-E08 screens. */
+.emp-emoji { font-size: .95em; line-height: 1; }
+.emp-side-tab { padding-top: 9px; padding-bottom: 9px; gap: 6px; font-weight: 400; }
+.emp-side-tab.active { background: #3873e3 !important; color: #fff !important; border-bottom-color: #3873e3 !important; }
+.emp-top-tab { gap: 5px; font-weight: 700; }
+.emp-footer-btn.cancel { background: #e7e1e6; }
+.emp-footer-btn.draft { background: #325ec6; }
+.emp-footer-btn.submit { background: #49c84e; }
+.emp-table:not(.emp-doc-table) { min-width: 0; }
+.emp-table:not(.emp-doc-table) :is(th, td) { padding-left: 8px; padding-right: 8px; white-space: normal; }
+.emp-table .emp-row-actions { white-space: nowrap; }

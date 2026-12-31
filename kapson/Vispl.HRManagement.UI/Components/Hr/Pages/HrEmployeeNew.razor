@@ -66,7 +66,7 @@
                                 aria-selected="@(ActiveSection == tab.Key)"
                                 class="emp-side-tab @(ActiveSection == tab.Key ? "active" : null)"
                                 @onclick="() => ActiveSection = tab.Key">
-                            <HrIcon Name="@tab.Icon" Size="16" />
+                            <span class="emp-emoji" aria-hidden="true">@tab.Icon</span>
                             <span>@tab.Label</span>
                             @if (secErrCount > 0)
                             {
@@ -91,7 +91,7 @@
 
                         @if (ActiveSection == SecPersonal)
                         {
-                            <h2 class="emp-sec-title"><HrIcon Name="user" Size="18" /> <span>Personal Details</span></h2>
+                            <h2 class="emp-sec-title"><span class="emp-emoji" aria-hidden="true">👤</span> <span>Personal Details</span></h2>
 
                             <div class="emp-grid-4">
                                 <div class="emp-field">
@@ -159,7 +159,7 @@
 
                                 <label class="emp-field @(HasErr("Email") ? "invalid" : null)">
                                     <span class="emp-label">Email<em>*</em></span>
-                                    <input type="email" @bind="Model.Personal.Email" @onblur='() => Touch("Email")' placeholder="name@company.com" />
+                                    <input type="email" @bind="Model.Personal.Email" @onblur='() => Touch("Email")' />
                                     @if (FieldError("Email") is { } errEm) { <span class="emp-field-err">@errEm</span> }
                                 </label>
 
@@ -168,8 +168,7 @@
                                     <input type="tel" inputmode="numeric" maxlength="10"
                                            value="@Model.Personal.Mobile"
                                            @oninput='e => Model.Personal.Mobile = DigitsOnlyFor("Mobile", e.Value, 10)'
-                                           @onblur='() => Touch("Mobile")'
-                                           placeholder="10-digit mobile number" />
+                                           @onblur='() => Touch("Mobile")' />
                                     @if (FieldError("Mobile") is { } errMob) { <span class="emp-field-err">@errMob</span> }
                                 </label>
 
@@ -334,17 +333,6 @@
                                 </div>
 
                                 <label class="emp-field">
-                                    <span class="emp-label">Location</span>
-                                    <select @bind="Model.Personal.LocationCode">
-                                        <option value="">Select</option>
-                                        @foreach (var opt in LocationOptions)
-                                        {
-                                            <option @key="opt.Code" value="@opt.Code">@opt.Name</option>
-                                        }
-                                    </select>
-                                </label>
-
-                                <label class="emp-field">
                                     <span class="emp-label">Employee Code<em>*</em></span>
                                     <input type="text" @bind="Model.Personal.EmployeeNumber" />
                                 </label>
@@ -352,7 +340,7 @@
 
                             <hr class="emp-divider" />
 
-                            <h2 class="emp-sec-title"><HrIcon Name="heart" Size="18" /> <span>Personal &amp; Health</span></h2>
+                            <h2 class="emp-sec-title"><span aria-hidden="true">♥</span> <span>Personal &amp; Health</span></h2>
                             <div class="emp-grid-4">
                                 <label class="emp-field">
                                     <span class="emp-label">Marital Status</span>
@@ -402,7 +390,7 @@
 
                             <hr class="emp-divider" />
 
-                            <h2 class="emp-sec-title"><HrIcon Name="users" Size="18" /> <span>Family Details</span></h2>
+                            <h2 class="emp-sec-title"><span class="emp-emoji" aria-hidden="true">👪</span> <span>Family Details</span></h2>
                             <div class="emp-grid-4">
                                 <label class="emp-field">
                                     <span class="emp-label">Father Name</span>
@@ -560,7 +548,7 @@
                         }
                         else if (ActiveSection == SecEducation)
                         {
-                            <h2 class="emp-sec-title"><HrIcon Name="graduation-cap" Size="18" /> <span>Education Details</span></h2>
+                            <h2 class="emp-sec-title"><span class="emp-emoji" aria-hidden="true">🎓</span> <span>Education Details</span></h2>
 
                             <div class="emp-add-bar">
                                 <button type="button" class="emp-plus-btn" title="Add Qualification" @onclick="StartAddEducation">
@@ -688,7 +676,7 @@
                         }
                         else if (ActiveSection == SecPreviousCompany)
                         {
-                            <h2 class="emp-sec-title"><HrIcon Name="building" Size="18" /> <span>Previous Company</span></h2>
+                            <h2 class="emp-sec-title"><span class="emp-emoji" aria-hidden="true">🏢</span> <span>Previous Company Details</span></h2>
 
                             <div class="emp-add-bar">
                                 <button type="button" class="emp-plus-btn" title="Add Previous Employer" @onclick="StartAddPreviousCompany">
@@ -767,14 +755,14 @@
                                 <table class="emp-table">
                                     <thead>
                                         <tr>
-                                            <th>Company Name</th>
-                                            <th>Designation</th>
+                                            <th>Company</th>
                                             <th>Department</th>
-                                            <th>Joining Date</th>
-                                            <th>Leaving Date</th>
+                                            <th>Designation</th>
+                                            <th>Last working Date</th>
+                                            <th>Experience</th>
                                             <th>Employment Type</th>
-                                            <th>Last Annual CTC</th>
-                                            <th>Leaving Reason</th>
+                                            <th>Last CTC</th>
+                                            <th>Reason for Leaving</th>
                                             <th>Action</th>
                                         </tr>
                                     </thead>
@@ -791,10 +779,10 @@
                                                 var row = Model.PreviousCompanies[i];
                                                 <tr>
                                                     <td>@row.CompanyName</td>
-                                                    <td>@(row.Designation ?? "—")</td>
                                                     <td>@(row.Department ?? "—")</td>
-                                                    <td>@row.JoinedOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</td>
+                                                    <td>@(row.Designation ?? "—")</td>
                                                     <td>@row.LeftOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</td>
+                                                    <td>@Experience(row)</td>
                                                     <td>@(row.EmploymentType ?? "—")</td>
                                                     <td>@(row.LastAnnualCtc is { } ctc ? $"₹{ctc:N0}" : "—")</td>
                                                     <td>@OptionName(MasterCategories.LeavingReason, row.LeavingReasonCode)</td>
@@ -815,7 +803,7 @@
                         }
                         else if (ActiveSection == SecBank)
                         {
-                            <h2 class="emp-sec-title"><HrIcon Name="landmark" Size="18" /> <span>Bank Details</span></h2>
+                            <h2 class="emp-sec-title"><span class="emp-emoji" aria-hidden="true">🏦</span> <span>Bank Details</span></h2>
 
                             <div class="emp-grid-4">
                                 <label class="emp-field @(HasErr("Account Holder Name") ? "invalid" : null)">
@@ -927,7 +915,7 @@
                         else if (ActiveSection == SecPfEsi)
                         {
                             <label class="emp-scheme-toggle">
-                                <HrIcon Name="clipboard-list" Size="18" />
+                                <span class="emp-emoji" aria-hidden="true">📋</span>
                                 <input type="checkbox" @bind="Model.PfEsi.PfApplicable" />
                                 <span>PF Scheme Applicable</span>
                             </label>
@@ -989,7 +977,7 @@
                             </div>
 
                             <label class="emp-scheme-toggle emp-mt-md">
-                                <HrIcon Name="clipboard-list" Size="18" />
+                                <span class="emp-emoji" aria-hidden="true">📋</span>
                                 <input type="checkbox" @bind="Model.PfEsi.EsiApplicable" />
                                 <span>ESI Scheme Applicable</span>
                             </label>
@@ -1022,7 +1010,7 @@
                         }
                         else if (ActiveSection == SecSalary)
                         {
-                            <h2 class="emp-sec-title"><HrIcon Name="coins" Size="18" /> <span>Salary Details</span></h2>
+                            <h2 class="emp-sec-title"><span class="emp-emoji" aria-hidden="true">💰</span> <span>Salary Details</span></h2>
 
                             <div class="emp-grid-4 emp-align-center">
                                 <label class="emp-check-inline">
@@ -1071,7 +1059,7 @@
 
                             <hr class="emp-divider" />
 
-                            <h2 class="emp-sec-title"><HrIcon Name="file-text" Size="18" /> <span>Allowances/Deduction Details</span></h2>
+                            <h2 class="emp-sec-title"><span class="emp-emoji" aria-hidden="true">📄</span> <span>Allowances/Deduction Details</span></h2>
 
                             <div class="emp-grid-4">
                                 <label class="emp-field">
@@ -1225,7 +1213,7 @@
                         }
                         else if (ActiveSection == SecDocuments)
                         {
-                            <h2 class="emp-sec-title"><HrIcon Name="file-text" Size="18" /> <span>Documents</span></h2>
+                            <h2 class="emp-sec-title"><span class="emp-emoji" aria-hidden="true">📄</span> <span>Documents</span></h2>
 
                             <div class="emp-add-bar">
                                 <button type="button" class="emp-plus-btn" title="Add Document Row" @onclick="AddDocumentRow">
@@ -1259,7 +1247,7 @@
                                             var doc = Model.Documents[i];
                                             <tr>
                                                 <td>
-                                                    <input type="text" list="emp-doc-categories" @bind="doc.DocumentType" placeholder="e.g. Aadhaar, PAN, Resume" />
+                                                    <input type="text" list="emp-doc-categories" @bind="doc.DocumentType" />
                                                 </td>
                                                 <td>
                                                     <input type="text" @bind="doc.DocumentNumber" />
@@ -1290,7 +1278,7 @@
                         }
                         else if (ActiveSection == SecLeaving)
                         {
-                            <h2 class="emp-sec-title"><HrIcon Name="door-open" Size="18" /> <span>Leaving Details</span></h2>
+                            <h2 class="emp-sec-title"><span class="emp-emoji" aria-hidden="true">🚪</span> <span>Leaving Details</span></h2>
 
                             <label class="emp-check-bold">
                                 <input type="checkbox" @bind="Model.Leaving.HasLeftOrganization" />
@@ -1356,9 +1344,6 @@
 
                     <footer class="emp-footer-actions">
                         <a class="emp-footer-btn cancel" href="@Href("people")">Cancel</a>
-                        <button type="button" class="emp-footer-btn validate" disabled="@IsSaving" @onclick="RunManualValidation">
-                            ✓ Validate
-                        </button>
                         <button type="button" class="emp-footer-btn draft" disabled="@IsSaving" @onclick="() => SaveAsync(true)">
                             @(IsSaving && SavingDraft ? "Saving…" : "Save Draft")
                         </button>
@@ -1413,14 +1398,14 @@
 
     private static readonly SectionTab[] SectionTabs =
     [
-        new(SecPersonal, "Personal Details", "user"),
-        new(SecEducation, "Education Details", "graduation-cap"),
-        new(SecPreviousCompany, "Previous Company", "building"),
-        new(SecBank, "Bank Details", "landmark"),
-        new(SecPfEsi, "PF/ESI Details", "clipboard-list"),
-        new(SecSalary, "Salary Details", "coins"),
-        new(SecDocuments, "Documents", "file-text"),
-        new(SecLeaving, "Leaving Details", "door-open")
+        new(SecPersonal, "Personal Details", "👤"),
+        new(SecEducation, "Education Details", "🎓"),
+        new(SecPreviousCompany, "Previous Company", "🏢"),
+        new(SecBank, "Bank Details", "🏦"),
+        new(SecPfEsi, "PF/ESI Details", "📋"),
+        new(SecSalary, "Salary Details", "💰"),
+        new(SecDocuments, "Documents", "📄"),
+        new(SecLeaving, "Leaving Details", "🚪")
     ];
 
     private string ActiveSection = SecPersonal;
@@ -1485,31 +1470,6 @@
             : Options(MasterCategories.Department)
                 .Where(o => Same(o.ParentCode, Model.Personal.DepartmentCode))
                 .OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase);
-
-    private IEnumerable<MasterOptionDto> LocationOptions
-    {
-        get
-        {
-            var activeCities = Options(MasterCategories.Location)
-                .OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            var current = Model.Personal.LocationCode;
-            if (!string.IsNullOrWhiteSpace(current)
-                && !activeCities.Any(o => Same(o.Code, current)))
-            {
-                var legacy = AllOptions.FirstOrDefault(o =>
-                    (Same(o.Category, MasterCategories.Location) || Same(o.Category, MasterCategories.StoreLocation))
-                    && Same(o.Code, current));
-                if (legacy is not null)
-                {
-                    activeCities.Add(legacy);
-                }
-            }
-
-            return activeCities;
-        }
-    }
 
     private string MaxDobIso => DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -2111,19 +2071,12 @@
         ActiveSection = sectionKey;
     }
 
-    private void RunManualValidation()
+    private static string Experience(EmployeePreviousCompanyItemDto row)
     {
-        _submitAttempted = true;
-        ValidationIssues = ValidateWorkspace(asDraft: false);
-        if (ValidationIssues.Count == 0)
-        {
-            ShowValidationDrawer = false;
-            Toast.Success("All employee fields passed validation.");
-        }
-        else
-        {
-            ShowValidationDrawer = true;
-        }
+        var months = (row.LeftOn.Year - row.JoinedOn.Year) * 12 + row.LeftOn.Month - row.JoinedOn.Month - (row.LeftOn.Day < row.JoinedOn.Day ? 1 : 0);
+        return months >= 12
+            ? $"{months / 12} year{(months / 12 == 1 ? "" : "s")}"
+            : $"{Math.Max(0, months)} month{(months == 1 ? "" : "s")}";
     }
 
     private List<HrValidationIssue> ValidateWorkspace(bool asDraft)

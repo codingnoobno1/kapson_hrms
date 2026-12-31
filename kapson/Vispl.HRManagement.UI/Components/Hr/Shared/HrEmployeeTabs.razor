@@ -1,10 +1,10 @@
 <div class="emp-top-tabs" role="navigation" aria-label="Employee module views">
     <a class="emp-top-tab @(ActiveTab == "explorer" ? "active" : null)" href="@Href("people")">
-        <HrIcon Name="clipboard-list" Size="16" />
+        <span class="emp-emoji" aria-hidden="true">📋</span>
         <span>Employees Explorer</span>
     </a>
     <a class="emp-top-tab @(ActiveTab == "hierarchy" ? "active" : null)" href="@Href("employees/hierarchy")">
-        <HrIcon Name="building" Size="16" />
+        <span class="emp-emoji" aria-hidden="true">🏢</span>
         <span>Organization Hierarchy</span>
     </a>
     <a class="emp-top-tab @(ActiveTab == "editor" ? "active" : null)" href="@Href("employees/new")">
