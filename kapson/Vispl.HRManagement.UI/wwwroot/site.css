@@ -5421,3 +5421,14 @@ html[data-hr-dark="true"] .hr-breadcrumb, html[data-hr-dark="true"] .hr-breadcru
 .emp-table:not(.emp-doc-table) th:is(:nth-child(4), :nth-child(9), :nth-child(10)) { white-space: normal; }
 @media (max-width: 860px) { .emp-workspace-card { grid-template-rows: auto 1fr; } }
 @media (max-width: 760px) { .hr-topbar-brand { overflow: hidden; } }
+
+/* Leaving and PF/ESI checkboxes and spacing, from the client's Figma E05 and E08 screens. */
+:is(.emp-check-bold, .emp-scheme-toggle) input[type="checkbox"] {
+    appearance: none; display: inline-grid; place-items: center; width: 15px; height: 15px; border: 1px solid #6f6f6f; border-radius: 1px; background: #fff; cursor: pointer;
+}
+:is(.emp-check-bold, .emp-scheme-toggle) input[type="checkbox"]:checked::before { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid #325ec6; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+:is(.emp-check-bold, .emp-scheme-toggle) input[type="checkbox"]:focus-visible { outline: 2px solid #325ec6; outline-offset: 2px; }
+.emp-check-bold { gap: 5px; margin: 5px 0 8px; font-size: .78rem; }
+.emp-check-bold.emp-mt-md { margin-top: 18px; }
+.emp-check-bold + .emp-sub-banner { margin: 0 0 9px; }
+.emp-sub-banner ~ .emp-check-bold ~ .emp-grid-4 .emp-field input:disabled { background: #fff !important; }

@@ -190,7 +190,7 @@ public sealed class WorkspaceStore(Db db, FileStore files) : IEmployeeWorkspaceR
             }).ToList();
 
         if ((await Db.QueryAsync(connection, null, """
-            SELECT TOP 1 x.*, l.Code AS Reason FROM dbo.EmployeeLeavingDetail x LEFT JOIN dbo.LeavingReason l ON l.LeavingReasonNo = x.LeavingReasonNo
+            SELECT TOP 1 x.*, l.ReasonName AS Reason FROM dbo.EmployeeLeavingDetail x LEFT JOIN dbo.LeavingReason l ON l.LeavingReasonNo = x.LeavingReasonNo
             WHERE x.EmployeeNo = @id ORDER BY x.LeavingDetailNo DESC
             """, id)).SingleOrDefault() is { } left)
         {
@@ -567,7 +567,10 @@ public sealed class WorkspaceStore(Db db, FileStore files) : IEmployeeWorkspaceR
         var values = new Dictionary<string, object?>
         {
             ["EmployeeNo"] = id, ["LeavingDate"] = a.LeavingOn, ["SettlementType"] = leaving.IsDismissed ? "Terminated" : "Resigned",
-            ["LeavingReasonNo"] = await w.FindAsync("LeavingReasonNo", "dbo.LeavingReason", "Code", leaving.LeavingReasonCode, "Leaving Reason"),
+            // The Leaving tab offers reasons by name, unlike the previous-company form, which uses codes.
+            ["LeavingReasonNo"] = Blank(leaving.LeavingReasonCode) is not { } reason ? null
+                : await w.ScalarAsync("SELECT TOP 1 LeavingReasonNo FROM dbo.LeavingReason WHERE ReasonName = @reason OR Code = @reason ORDER BY CASE WHEN ReasonName = @reason THEN 0 ELSE 1 END", ("@reason", reason))
+                  ?? throw new ArgumentException($"\"{reason}\" is not in the Leaving Reason master. Choose one from the list, or add it there first."),
             ["Remarks"] = MasterStore.Limit(leaving.IsDismissed ? leaving.DismissRemarks : leaving.LeavingRemarks, "Leaving Remarks", 500),
             ["SubmittedByNo"] = int.TryParse(a.UpdatedBy, out var user) ? await w.ScalarAsync("SELECT EmployeeNo FROM dbo.Users WHERE UserNo = @user", ("@user", user)) : null
         };
