@@ -36,7 +36,6 @@
     private const string TabEmployee = "employee";
     private const string TabSalaryManagement = "salary-management";
     private const string TabEmployeeReport = "employee-report";
-    private const string TabTheme = "theme";
 
     // The frame loads at the same moment as the page inside it. A shared scope would put both on one
     // DbContext, which refuses overlapping queries — so the frame's data comes from its own scope.
@@ -67,11 +66,8 @@
 
     private string _themeTenantKey = string.Empty;
     private string _themeUserId = string.Empty;
-    private string _savedThemeKey = HrThemeCatalog.DefaultKey;
-    private string? _savedCustomHex;
     private string _activeThemeKey = HrThemeCatalog.DefaultKey;
     private string? _activeCustomHex;
-    private bool _savingTheme;
     private bool _themeAppliedToDom;
 
     private sealed record NavItem(string Label, string Icon, string Suffix);
@@ -148,8 +144,6 @@
                 var savedTheme = await UserThemes.GetAsync(_themeTenantKey, _themeUserId);
                 if (savedTheme is not null)
                 {
-                    _savedThemeKey = savedTheme.ThemeKey;
-                    _savedCustomHex = savedTheme.CustomPrimaryHex;
                     _activeThemeKey = savedTheme.ThemeKey;
                     _activeCustomHex = savedTheme.CustomPrimaryHex;
 
@@ -442,47 +436,6 @@
         {
             // Ignore prerender / disconnected circuit JS interop calls.
         }
-    }
-
-    private async Task PreviewThemeAsync((string ThemeKey, string? CustomHex) selection)
-    {
-        _activeThemeKey = selection.ThemeKey;
-        _activeCustomHex = selection.CustomHex;
-        await ApplyThemeToDomAsync(_activeThemeKey, _activeCustomHex, persistCache: false);
-    }
-
-    private async Task SaveThemeAsync((string ThemeKey, string? CustomHex) selection)
-    {
-        if (_savingTheme) return;
-        _savingTheme = true;
-        try
-        {
-            _activeThemeKey = selection.ThemeKey;
-            _activeCustomHex = selection.CustomHex;
-
-            if (!string.IsNullOrWhiteSpace(_themeTenantKey) && !string.IsNullOrWhiteSpace(_themeUserId))
-            {
-                await UserThemes.SaveAsync(_themeTenantKey, _themeUserId, _activeThemeKey, _activeCustomHex);
-            }
-
-            _savedThemeKey = _activeThemeKey;
-            _savedCustomHex = _activeCustomHex;
-            await ApplyThemeToDomAsync(_savedThemeKey, _savedCustomHex, persistCache: true);
-            Toast.Success("Theme saved to your account.");
-        }
-        catch (Exception ex)
-        {
-            Toast.Error($"Could not save theme: {ex.Message}");
-        }
-        finally
-        {
-            _savingTheme = false;
-        }
-    }
-
-    private async Task ResetDefaultThemeAsync()
-    {
-        await SaveThemeAsync((HrThemeCatalog.DefaultKey, null));
     }
 }
 

@@ -107,7 +107,7 @@ public sealed class MasterStore(Db db) : IMasterOptionRepository
             [
                 new("shortName", "t.GradeShortName", (w, v) => { w.Values["GradeShortName"] = Limit(v, "Grade Short Name", 10); return Task.CompletedTask; }),
                 Number("minBasic", "MinBasicSalary", "Minimum Basic Salary", 9_999_999_999), Number("maxBasic", "MaxBasicSalary", "Maximum Basic Salary", 9_999_999_999),
-                Number("fixedBasic", "FixedBasicSalary", "Fixed Basic Salary", 9_999_999_999),
+                Number("fixedBasic", "FixedBasicSalary", "Fixed Basic Salary", 9_999_999_999, zeroIsNull: true),
                 new("holidayBenefit", "CASE WHEN t.HolidayBenefit = 'No Benefit' THEN t.HolidayBenefit ELSE t.HolidayBenefit + ' Benefit' END",
                     (w, v) => { w.Values["HolidayBenefit"] = v is null or "No Benefit" ? "No Benefit" : v.Replace(" Benefit", ""); return Task.CompletedTask; }),
                 Number("cancelBenefitLeaves", "LeavesToCancelBenefitOfAllowedLeaves", "No. Of Leaves To Cancel Benefit", int.MaxValue, whole: true),
@@ -247,6 +247,10 @@ public sealed class MasterStore(Db db) : IMasterOptionRepository
             {
                 await field.Store(writer, metadata.GetValueOrDefault(field.Key));
             }
+            if (map.Category == C.Grade && (decimal)writer.Values["MaxBasicSalary"]! < (decimal)writer.Values["MinBasicSalary"]!)
+            {
+                throw new ArgumentException("Maximum Basic Salary cannot be less than Minimum Basic Salary.");
+            }
             if (IsAllowance(map.Category))
             {
                 writer.Values["AccountType"] = option.Category == C.DeductionType ? "D" : "A";
@@ -285,7 +289,7 @@ public sealed class MasterStore(Db db) : IMasterOptionRepository
     {
         var map = MapOf(option.Id);
         await using var connection = await db.OpenAsync();
-        return await UsageAsync(connection, map.Table, option.Id % KeySpan, map.OwnedRows, "dbo.City", "dbo.State", "dbo.SubDepartment");
+        return await UsageAsync(connection, map.Table, option.Id % KeySpan, map.OwnedRows, "dbo.City", "dbo.State", "dbo.SubDepartment", "dbo.StateCityLink");
     }
 
     public Task DeleteAsync(string tenantKey, IReadOnlyCollection<long> ids, CancellationToken cancellationToken = default) =>
@@ -438,7 +442,7 @@ public sealed class MasterStore(Db db) : IMasterOptionRepository
     private static Field YesNo(string key, string column) =>
         new(key, $"CASE t.{column} WHEN 1 THEN 'Yes' ELSE 'No' END", (w, v) => { w.Values[column] = v == "Yes" ? 1 : 0; return Task.CompletedTask; });
 
-    private static Field Number(string key, string column, string label, decimal max, bool whole = false) =>
+    private static Field Number(string key, string column, string label, decimal max, bool whole = false, bool zeroIsNull = false) =>
         new(key, "t." + column, (w, v) =>
         {
             var number = 0m;
@@ -446,7 +450,7 @@ public sealed class MasterStore(Db db) : IMasterOptionRepository
             {
                 throw new ArgumentException($"{label} is not valid.");
             }
-            w.Values[column] = number;
+            w.Values[column] = zeroIsNull && number == 0 ? null : number;
             return Task.CompletedTask;
         });
 
